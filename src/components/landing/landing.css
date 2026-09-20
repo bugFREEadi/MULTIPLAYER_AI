@@ -498,8 +498,8 @@
   transform-origin: 52% 45%;
   will-change: transform;
   backface-visibility: hidden;
-  /* ~26s alternate: large enough pan/zoom to read as ambient motion in a few seconds */
-  animation: hero-kenburns 26s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  /* linear = constant velocity both ways under alternate; ~16s for a slightly quicker pace */
+  animation: hero-kenburns 16s linear infinite alternate;
   animation-play-state: paused;
 }
 
