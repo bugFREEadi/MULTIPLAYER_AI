@@ -498,7 +498,8 @@
   transform-origin: 52% 45%;
   will-change: transform;
   backface-visibility: hidden;
-  animation: hero-kenburns 38s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  /* ~26s alternate: large enough pan/zoom to read as ambient motion in a few seconds */
+  animation: hero-kenburns 26s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
   animation-play-state: paused;
 }
 
@@ -511,7 +512,7 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
   to {
-    transform: translate3d(-1.2%, 0.8%, 0) scale(1.08);
+    transform: translate3d(-4.5%, 2.8%, 0) scale(1.18);
   }
 }
 
