@@ -8,6 +8,7 @@ import SessionViewClient from "./session-view-client";
 /**
  * Picks IncidentSessionView / ArchitectureSessionView / generic SessionViewClient
  * from sessions.session_template after the first detail fetch.
+ * Org custom types (orgSessionTemplateId) use SessionViewClient + CustomTemplatePanels.
  */
 export default function SessionRouter({ sessionId }: { sessionId: string }) {
   const [template, setTemplate] = useState<string | null | undefined>(
@@ -21,13 +22,17 @@ export default function SessionRouter({ sessionId }: { sessionId: string }) {
       try {
         const res = await fetch(`/api/sessions/${sessionId}`);
         const data = (await res.json().catch(() => null)) as {
-          session?: { sessionTemplate?: string | null };
+          session?: {
+            sessionTemplate?: string | null;
+            orgSessionTemplateId?: string | null;
+          };
           error?: string;
         } | null;
         if (!res.ok || !data?.session) {
           throw new Error(data?.error ?? `Failed to load (${res.status})`);
         }
         if (!cancelled) {
+          // Prefer built-in wrappers only when session_template is set (not custom).
           setTemplate(data.session.sessionTemplate ?? null);
         }
       } catch (err) {
@@ -66,5 +71,7 @@ export default function SessionRouter({ sessionId }: { sessionId: string }) {
   if (template === "architecture_decision") {
     return <ArchitectureSessionView sessionId={sessionId} />;
   }
+  // Other built-ins, org custom types, and generic → SessionViewClient
+  // (reads session.sessionTemplate / orgSessionTemplateId itself).
   return <SessionViewClient sessionId={sessionId} />;
 }

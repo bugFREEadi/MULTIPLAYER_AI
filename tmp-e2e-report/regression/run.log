@@ -1,0 +1,34 @@
+◇ injected env (13) from .env.local // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 📡 observe env with Radar: https://dotenvx.com/radar
+PASS  1.1a: Signed-in Sessions list / shell loads
+NOTE  Sessions nav backgroundColor=rgba(0, 0, 0, 0)
+PASS  1.1b: Session detail opens (Live)
+PASS  1.6: Session view shows user + agent bubbles after send
+MOCK  4/7: AI loop + streaming — mock path OK (pipeline OK under mock; real-key retest later)
+PASS  1.8: Cost meter present in session header
+MOCK  13: Cost numbers are mock under MOCK_AI_RESPONSES (pipeline OK under mock; real-key retest later)
+PASS  1.1c: Timeline scrubber panel present
+PASS  1.2a: Org invite create + accept (two Clerk users)
+PASS  1.2b: Add org teammate to session as Reviewer
+PASS  1.2c: Reviewer sees Suggest (not Send)
+PASS  1.2d: Owner Accept suggestion → message/stream
+BROKEN 1.1d: Could not get both tabs Live — live1=false live2=false
+PASS  1.3a: Policies settings page loads (redesign)
+PASS  1.3b: Create keyword checkpoint policy
+PASS  1.3c: Keyword checkpoint pauses session (UI)
+PASS  1.4a: Branch from event navigates to child session
+PASS  1.4b: Compare Branches loads (overlap pairs=0)
+PASS  1.4c: Compare shows branch/event content
+PASS  1.5: Handoff generates brief (UI)
+MOCK  12: Handoff brief quality is mock (pipeline OK under mock; real-key retest later)
+PASS  1.9: Tools / Tool Mesh page loads
+PASS  redesign-tools: Tools page has no emerald leftover chrome
+PASS  1.10: Incident template session shows template chrome
+PASS  2.4: Agents settings page loads
+BROKEN 2.4b: Create agent failed — 400 {"error":"model_provider is required"}
+PASS  2.1: Memory extract endpoint OK
+MOCK  18: Memory extraction quality is mock (pipeline OK under mock; real-key retest later)
+PASS  2.1b: Memory settings page loads
+PASS  2.3: Delegation API OK (UI input missing)
+MOCK  19: Delegation plan quality is mock (pipeline OK under mock; real-key retest later)

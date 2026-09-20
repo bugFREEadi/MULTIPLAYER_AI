@@ -1,6 +1,7 @@
 "use client";
 
 import { useCompletion } from "@ai-sdk/react";
+import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import {
   useCallback,
@@ -9,20 +10,67 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { RoleBadge } from "@/components/app-shell";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  ChatBubble,
+  ChatBubbleAvatar,
+  ChatBubbleMessage,
+} from "@/components/ui/chat-bubble";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
-import type { SessionTemplateId } from "@/lib/session-templates";
+import {
+  isSessionTemplateId,
+  templateUsesRelatedContext,
+  type SessionTemplateId,
+} from "@/lib/session-templates";
 import {
   eventsThrough,
   filterVisibleTimelineEvents,
   resolvedCheckpointIds as resolvedCheckpointIdsFromEvents,
 } from "@/lib/timeline-replay";
+import { CustomTemplatePanels } from "./custom-template-panels";
 import { TemplateStructuredPanels } from "./template-panels";
 import { RelatedContextPanel } from "./related-context-panel";
 import { PatternScaffoldPanel } from "./pattern-scaffold-panel";
 import TimelineScrubber from "./timeline-scrubber";
+
+/**
+ * Attach Clerk session JWT when available. Cookie auth alone has been flaky on
+ * some POSTs (handoff/memory) after long-lived live SSE — Authorization is the
+ * documented Clerk fallback and does not weaken server-side RBAC.
+ */
+async function withClerkRequestInit(
+  getToken: () => Promise<string | null>,
+  init?: RequestInit
+): Promise<RequestInit> {
+  const token = await getToken();
+  const headers = new Headers(init?.headers);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  return {
+    ...init,
+    credentials: "include",
+    headers,
+  };
+}
 
 type SessionEvent = {
   id: string;
@@ -43,6 +91,7 @@ type SessionDetail = {
   status: string;
   visibility?: string | null;
   sessionTemplate?: string | null;
+  orgSessionTemplateId?: string | null;
   parentSessionId?: string | null;
   forkedFromEventSeq?: number | null;
 };
@@ -50,6 +99,7 @@ type SessionDetail = {
 type Membership = {
   role: string;
   userId?: string;
+  isGuest?: boolean | null;
 };
 
 type Permissions = {
@@ -85,7 +135,74 @@ type SessionMember = {
   role: string;
   name: string | null;
   email: string | null;
+  isExternal?: boolean | null;
+  guestOrgName?: string | null;
+  isGuest?: boolean | null;
 };
+
+function memberRoleLabel(member: SessionMember): string {
+  if (member.isExternal) {
+    return member.guestOrgName?.trim()
+      ? `External · ${member.guestOrgName.trim()} · ${member.role}`
+      : `External · ${member.role}`;
+  }
+  if (member.isGuest) {
+    return `Guest · ${member.role}`;
+  }
+  return member.role;
+}
+
+function memberDisplayName(member: SessionMember): string {
+  return (
+    member.name?.trim() ||
+    member.email?.trim() ||
+    member.userId.slice(0, 8)
+  );
+}
+
+function memberInitials(member: SessionMember): string {
+  const raw = member.name?.trim() || member.email?.trim() || member.userId;
+  const parts = raw.split(/[\s@._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return raw.slice(0, 2).toUpperCase();
+}
+
+function MetaPill({
+  children,
+  tone,
+}: {
+  children: ReactNode;
+  tone?: "warn" | "info" | "muted" | "ok";
+}) {
+  const cls =
+    tone === "warn"
+      ? "border-[var(--accent-cream-border)] bg-[var(--accent-cream)] text-[var(--accent-cream-fg)]"
+      : tone === "info"
+        ? "border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--muted-foreground)]"
+        : tone === "ok"
+          ? "border-[var(--accent-pink)]/30 bg-[var(--accent-pink-muted)] text-[var(--accent-pink)]"
+          : "border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--muted-foreground)]";
+  return (
+    <Badge
+      variant="outline"
+      className={`rounded-md px-2 py-0.5 text-[11px] font-medium normal-case tracking-normal ${cls}`}
+    >
+      {children}
+    </Badge>
+  );
+}
+
+/** Visual-only mock detection — does not change stored event payloads. */
+function mockDisplay(content: string): { isMock: boolean; text: string } {
+  const isMock =
+    content.includes("[MOCK") ||
+    /MOCK HANDOFF/i.test(content) ||
+    /^MOCK\b/i.test(content.trim());
+  const text = content.replace(/^\[MOCK[^\]]*\]\s*/i, "");
+  return { isMock, text };
+}
 
 type RecalledMemoryFact = {
   id: string;
@@ -112,9 +229,76 @@ function eventContent(event: SessionEvent): string {
     return `[tool_call] ${tool}`;
   }
   if (event.eventType === "role_change") {
-    return "Pilot control transferred";
+    const to =
+      typeof payload.new_pilot_name === "string" && payload.new_pilot_name.trim()
+        ? payload.new_pilot_name.trim()
+        : typeof payload.new_pilot_user_id === "string"
+          ? payload.new_pilot_user_id.slice(0, 8)
+          : "someone";
+    const from =
+      typeof payload.previous_pilot_name === "string" &&
+      payload.previous_pilot_name.trim()
+        ? payload.previous_pilot_name.trim()
+        : typeof payload.previous_pilot_user_id === "string"
+          ? payload.previous_pilot_user_id.slice(0, 8)
+          : null;
+    if (from) {
+      return `${from} transferred pilot control to ${to}`;
+    }
+    return `${to} took pilot control`;
   }
   return JSON.stringify(payload);
+}
+
+/** Active pilot: latest take_control event, else role=pilot, else owner. */
+function deriveCurrentPilot(
+  members: SessionMember[],
+  events: SessionEvent[]
+): { userId: string; label: string } | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.eventType !== "role_change") continue;
+    if (e.payload.action !== "take_control") continue;
+    const id =
+      typeof e.payload.new_pilot_user_id === "string"
+        ? e.payload.new_pilot_user_id
+        : null;
+    if (!id) continue;
+    const member = members.find((m) => m.userId === id);
+    const nameFromPayload =
+      typeof e.payload.new_pilot_name === "string"
+        ? e.payload.new_pilot_name.trim()
+        : "";
+    return {
+      userId: id,
+      label:
+        nameFromPayload ||
+        member?.name?.trim() ||
+        member?.email?.trim() ||
+        id.slice(0, 8),
+    };
+  }
+  const pilot = members.find((m) => m.role === "pilot");
+  if (pilot) {
+    return {
+      userId: pilot.userId,
+      label:
+        pilot.name?.trim() ||
+        pilot.email?.trim() ||
+        pilot.userId.slice(0, 8),
+    };
+  }
+  const owner = members.find((m) => m.role === "owner");
+  if (owner) {
+    return {
+      userId: owner.userId,
+      label:
+        owner.name?.trim() ||
+        owner.email?.trim() ||
+        owner.userId.slice(0, 8),
+    };
+  }
+  return null;
 }
 
 function isUserSide(event: SessionEvent) {
@@ -200,19 +384,57 @@ function pendingCheckpointsFromEvents(events: SessionEvent[]): PendingDecision[]
 function roleBadgeClass(role: string) {
   switch (role) {
     case "owner":
-      return "bg-neutral-900 text-white";
+      return "bg-[var(--role-owner-bg)] text-[var(--role-owner-fg)]";
     case "pilot":
-      return "bg-emerald-800 text-white";
+      return "bg-[var(--role-pilot-bg)] text-[var(--role-pilot-fg)]";
     case "co_pilot":
-      return "bg-emerald-100 text-emerald-900";
+      return "bg-[var(--role-copilot-bg)] text-[var(--role-copilot-fg)]";
     case "reviewer":
-      return "bg-amber-100 text-amber-900";
+      return "bg-[var(--role-reviewer-bg)] text-[var(--role-reviewer-fg)]";
     case "observer":
+      return "bg-[var(--role-observer-bg)] text-[var(--role-observer-fg)]";
     case "auditor":
-      return "bg-neutral-200 text-neutral-700";
+      return "bg-[var(--role-auditor-bg)] text-[var(--role-auditor-fg)]";
     default:
-      return "bg-neutral-100 text-neutral-600";
+      return "bg-[#262626] text-[#d4d4d4] border border-[var(--border)]";
   }
+}
+
+/** Light collapse for heavy intelligence panels — section label, not accordion chrome. */
+function SoftCollapse({
+  label,
+  testId,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  testId: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible
+      data-testid={testId}
+      open={open}
+      onOpenChange={() => onToggle()}
+    >
+      <CollapsibleTrigger
+        type="button"
+        data-testid={`${testId}-toggle`}
+        className="rail-row"
+      >
+        <span>{label}</span>
+        <span aria-hidden className="rail-row-meta">
+          {open ? "−" : "+"}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 px-1 pt-1 pb-2">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 function streamingFetch(
@@ -269,6 +491,7 @@ export default function SessionViewClient({
   sessionId: string;
   expectedTemplate?: SessionTemplateId;
 }) {
+  const { getToken } = useAuth();
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
   const [permissions, setPermissions] = useState<Permissions | null>(null);
@@ -317,10 +540,36 @@ export default function SessionViewClient({
   );
   const [invitingGuest, setInvitingGuest] = useState(false);
   const [guestOrgName, setGuestOrgName] = useState("");
+  const [collaboratorEmail, setCollaboratorEmail] = useState("");
+  const [collaboratorRole, setCollaboratorRole] = useState<
+    "pilot" | "co_pilot" | "reviewer" | "observer"
+  >("reviewer");
+  const [collaboratorOrgName, setCollaboratorOrgName] = useState("");
+  const [collaboratorInviteUrl, setCollaboratorInviteUrl] = useState<
+    string | null
+  >(null);
+  const [invitingCollaborator, setInvitingCollaborator] = useState(false);
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberRole, setMemberRole] = useState<
+    "owner" | "pilot" | "co_pilot" | "reviewer" | "observer" | "auditor"
+  >("reviewer");
+  const [addingMember, setAddingMember] = useState(false);
+  const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
   const [completingSession, setCompletingSession] = useState(false);
   const [extractingPlaybook, setExtractingPlaybook] = useState(false);
   const [extractedPatternId, setExtractedPatternId] = useState<string | null>(
     null
+  );
+  /** Intelligence rail — light collapse for heavy panels. */
+  const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({});
+  function togglePanel(id: string) {
+    setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [showFirstSessionHint, setShowFirstSessionHint] = useState(false);
+  const [dismissingHint, setDismissingHint] = useState(false);
+  const [inviteTab, setInviteTab] = useState<"team" | "guest" | "external">(
+    "team"
   );
   const canManageMembers = Boolean(permissions?.canManageMembers);
   /** null = live view; otherwise reconstruct state for events with seq ≤ N */
@@ -336,8 +585,15 @@ export default function SessionViewClient({
 
   const canWrite = Boolean(permissions?.canWriteUserMessage);
   const canSuggest = Boolean(permissions?.canPostSuggestion);
+  /** Writers (owner/pilot/co_pilot) always send messages — never the suggest box. */
+  const inputMode: "message" | "suggest" | "none" = canWrite
+    ? "message"
+    : canSuggest
+      ? "suggest"
+      : "none";
   const canResolve = Boolean(permissions?.canResolveSuggestion);
-  const canTakeControl = Boolean(permissions?.canTakeControl);
+  const canTakeControl =
+    Boolean(permissions?.canTakeControl) && !membership?.isGuest;
   const canBranch = Boolean(permissions?.canBranch);
   const canMerge = Boolean(permissions?.canMerge);
   const canGenerateHandoff = Boolean(permissions?.canGenerateHandoff);
@@ -345,7 +601,7 @@ export default function SessionViewClient({
   const sessionCompleted = session?.status === "completed";
   const isReplaying = replayThroughSeq != null;
   const inputEnabled =
-    (canWrite || canSuggest) &&
+    inputMode !== "none" &&
     !sessionPaused &&
     !sessionCompleted &&
     !isReplaying;
@@ -357,6 +613,7 @@ export default function SessionViewClient({
       membership?: Membership;
       permissions?: Permissions;
       members?: SessionMember[];
+      showFirstSessionHint?: boolean;
       error?: string;
     } | null;
     if (!detailRes.ok || !detailData?.session) {
@@ -368,6 +625,7 @@ export default function SessionViewClient({
     setMembership(detailData.membership ?? null);
     setPermissions(detailData.permissions ?? null);
     setMembers(detailData.members ?? []);
+    setShowFirstSessionHint(Boolean(detailData.showFirstSessionHint));
 
     const branchesRes = await fetch(`/api/sessions/${sessionId}/branches`);
     if (branchesRes.ok) {
@@ -410,9 +668,13 @@ export default function SessionViewClient({
       error?: string;
     } | null;
     if (!res.ok) {
-      throw new Error(
-        data?.error ?? `Failed to load pending decisions (${res.status})`
+      // Soft-fail: a read error must not block Live / event bootstrap (guest path).
+      console.warn(
+        "[session] pending-decisions",
+        data?.error ?? res.status
       );
+      setPendingDecisions([]);
+      return;
     }
     setPendingDecisions(data?.pendingCheckpoints ?? []);
   }, [sessionId]);
@@ -480,13 +742,17 @@ export default function SessionViewClient({
   } = useCompletion({
     api: `/api/sessions/${sessionId}/stream`,
     streamProtocol: "text",
-    fetch: (input, init) =>
-      streamingFetch(input, init, (_piece, accumulated) => {
-        flushSync(() => {
-          streamTextRef.current = accumulated;
-          setStreamText(accumulated);
-        });
-      }),
+    fetch: async (input, init) =>
+      streamingFetch(
+        input,
+        await withClerkRequestInit(getToken, init),
+        (_piece, accumulated) => {
+          flushSync(() => {
+            streamTextRef.current = accumulated;
+            setStreamText(accumulated);
+          });
+        }
+      ),
     onFinish: async () => {
       try {
         const lastSeq = eventsRef.current.reduce(
@@ -589,12 +855,17 @@ export default function SessionViewClient({
     ? replayPendingDecisions
     : pendingDecisions;
 
-  const activeTemplate =
+  const activeTemplate: SessionTemplateId | null =
     expectedTemplate ??
-    (session?.sessionTemplate === "incident_response" ||
-    session?.sessionTemplate === "architecture_decision"
+    (session?.sessionTemplate && isSessionTemplateId(session.sessionTemplate)
       ? session.sessionTemplate
       : null);
+  const hasOrgCustomTemplate = Boolean(session?.orgSessionTemplateId);
+  const showRelatedContext =
+    templateUsesRelatedContext(activeTemplate) ||
+    displayEvents.some((e) => e.eventType === "related_context");
+  const showTemplatePanel =
+    Boolean(activeTemplate) || hasOrgCustomTemplate || showRelatedContext;
 
   useEffect(() => {
     if (replayThroughSeq != null && replayThroughSeq >= liveMaxSeq) {
@@ -610,7 +881,7 @@ export default function SessionViewClient({
     setError(null);
     setDraft("");
 
-    if (canSuggest && !canWrite) {
+    if (inputMode === "suggest") {
       try {
         const res = await fetch(`/api/sessions/${sessionId}/suggestions`, {
           method: "POST",
@@ -630,7 +901,7 @@ export default function SessionViewClient({
       return;
     }
 
-    if (!canWrite) {
+    if (inputMode !== "message") {
       setError("Your role cannot post messages in this session");
       return;
     }
@@ -710,9 +981,10 @@ export default function SessionViewClient({
     setTakingControl(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/take-control`, {
-        method: "POST",
-      });
+      const res = await fetch(
+        `/api/sessions/${sessionId}/take-control`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
       const data = (await res.json().catch(() => null)) as {
         members?: SessionMember[];
         error?: string;
@@ -792,9 +1064,10 @@ export default function SessionViewClient({
     setGeneratingHandoff(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/handoff`, {
-        method: "POST",
-      });
+      const res = await fetch(
+        `/api/sessions/${sessionId}/handoff`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
       const data = (await res.json().catch(() => null)) as {
         event?: SessionEvent;
         error?: string;
@@ -828,9 +1101,10 @@ export default function SessionViewClient({
     setExtractingMemory(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/memory`, {
-        method: "POST",
-      });
+      const res = await fetch(
+        `/api/sessions/${sessionId}/memory`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         inserted?: unknown[];
@@ -875,11 +1149,14 @@ export default function SessionViewClient({
     setDelegating(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/delegate`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ goal: delegateGoal.trim() }),
-      });
+      const res = await fetch(
+        `/api/sessions/${sessionId}/delegate`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal: delegateGoal.trim() }),
+        })
+      );
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         graph?: { id: string; goal: string; status: string };
@@ -903,9 +1180,10 @@ export default function SessionViewClient({
     setCompletingNodeId(nodeId);
     setError(null);
     try {
-      const res = await fetch(`/api/task-nodes/${nodeId}/complete`, {
-        method: "POST",
-      });
+      const res = await fetch(
+        `/api/task-nodes/${nodeId}/complete`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         graph?: { id: string; goal: string; status: string };
@@ -929,9 +1207,10 @@ export default function SessionViewClient({
     setCompletingSession(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/complete`, {
-        method: "POST",
-      });
+      const res = await fetch(
+        `/api/sessions/${sessionId}/complete`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
       const data = (await res.json().catch(() => null)) as {
         session?: SessionDetail;
         error?: string;
@@ -954,11 +1233,14 @@ export default function SessionViewClient({
     setExtractingPlaybook(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/extract-playbook`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({}),
-      });
+      const res = await fetch(
+        `/api/sessions/${sessionId}/extract-playbook`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({}),
+        })
+      );
       const data = (await res.json().catch(() => null)) as {
         pattern?: { id: string; name: string };
         error?: string;
@@ -1013,203 +1295,350 @@ export default function SessionViewClient({
     }
   }
 
+  async function onInviteCollaborator() {
+    if (!canManageMembers || invitingCollaborator) return;
+    const email = collaboratorEmail.trim();
+    if (!email) {
+      setError("Enter an email for the external collaborator");
+      return;
+    }
+    setInvitingCollaborator(true);
+    setError(null);
+    setCollaboratorInviteUrl(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/collaborator-invites`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email,
+            role: collaboratorRole,
+            external_org_name: collaboratorOrgName.trim() || null,
+            expires_in_hours: 72,
+          }),
+        }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        invite?: { inviteUrl?: string };
+        visibility?: string;
+      } | null;
+      if (!res.ok || !data?.invite?.inviteUrl) {
+        throw new Error(data?.error ?? `Invite failed (${res.status})`);
+      }
+      setCollaboratorInviteUrl(data.invite.inviteUrl);
+      setSession((prev) =>
+        prev
+          ? { ...prev, visibility: data.visibility ?? "client_facing" }
+          : prev
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to invite external collaborator"
+      );
+    } finally {
+      setInvitingCollaborator(false);
+    }
+  }
+
+  async function onAddTeamMember() {
+    if (!canManageMembers || addingMember) return;
+    const email = memberEmail.trim();
+    if (!email) {
+      setError("Enter a teammate email to add");
+      return;
+    }
+    setAddingMember(true);
+    setError(null);
+    setAddMemberNotice(null);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/members`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, role: memberRole }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        members?: SessionMember[];
+        member?: SessionMember | null;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? `Add member failed (${res.status})`);
+      }
+      if (data?.members) {
+        setMembers(data.members);
+      }
+      const label =
+        data?.member?.name ||
+        data?.member?.email ||
+        email;
+      setAddMemberNotice(`Added ${label} as ${memberRole}`);
+      setMemberEmail("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add member");
+    } finally {
+      setAddingMember(false);
+    }
+  }
+
   const displayStream = isReplaying ? "" : streamText || completion;
   const showPendingUser = !isReplaying ? pendingUser : null;
+  const currentPilot = useMemo(
+    () => deriveCurrentPilot(members, displayEvents),
+    [members, displayEvents]
+  );
+
   const inputPlaceholder = isReplaying
     ? "Return to live to send messages"
     : sessionCompleted
       ? "Session completed — extract a playbook or browse Patterns"
       : sessionPaused
         ? "Session paused — resolve checkpoint to continue"
-        : !inputEnabled
-          ? "View only — observers cannot post"
-          : canSuggest && !canWrite
+        : inputMode === "none"
+          ? "View only — your role cannot post"
+          : inputMode === "suggest"
             ? "Suggest a next message…"
             : "Message the session…";
   const submitLabel = isStreaming
     ? "Streaming…"
-    : canSuggest && !canWrite
+    : inputMode === "suggest"
       ? "Suggest"
       : "Send";
 
+  const statusLabel = sessionCompleted
+    ? "Completed"
+    : sessionPaused
+      ? "Paused"
+      : liveReady
+        ? "Live"
+        : "Connecting…";
+
   return (
-    <main className="mx-auto flex h-screen max-w-3xl flex-col px-4 py-4">
-      <header className="mb-4 flex items-start justify-between gap-3 border-b border-neutral-200 pb-3">
-        <div className="min-w-0">
-          <Link href="/sessions" className="text-sm text-neutral-500 hover:underline">
-            ← Sessions
-          </Link>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {session?.title?.trim() || "Untitled session"}
-          </h1>
-          {sessionCompleted ? (
-            <p
-              data-testid="session-completed-badge"
-              className="mt-1 text-xs font-medium uppercase tracking-wide text-emerald-800"
-            >
-              Completed
-              {extractedPatternId ? (
-                <>
-                  {" · "}
-                  <Link
-                    href="/settings/patterns"
-                    className="underline"
-                    data-testid="extracted-playbook-link"
-                  >
-                    View playbook in Pattern library
-                  </Link>
-                </>
-              ) : null}
-            </p>
-          ) : null}
-          {activeTemplate ? (
-            <p
-              data-testid="session-template-badge"
-              className="mt-1 text-xs font-medium uppercase tracking-wide text-indigo-800"
-            >
-              Template · {activeTemplate.replaceAll("_", " ")}
-            </p>
-          ) : null}
-          {session?.parentSessionId ? (
-            <p className="mt-1 text-xs text-neutral-500">
-              Branched from{" "}
-              <Link
-                href={`/sessions/${session.parentSessionId}`}
-                className="underline"
-              >
-                parent
-              </Link>
-              {session.forkedFromEventSeq != null
-                ? ` @ #${session.forkedFromEventSeq}`
-                : ""}
-              {" · "}
-              <Link
-                href={`/sessions/compare?left=${session.parentSessionId}&right=${sessionId}`}
-                className="underline"
-              >
-                Compare
-              </Link>
-            </p>
-          ) : null}
-          {childBranches.length > 0 ? (
-            <p className="mt-1 text-xs text-neutral-500">
-              Branches:{" "}
-              {childBranches.map((b, i) => (
-                <span key={b.id}>
-                  {i > 0 ? ", " : null}
-                  <Link href={`/sessions/${b.id}`} className="underline">
-                    @{b.forkedFromEventSeq}
-                  </Link>
-                  {canMerge ? (
+    <main
+      className="flex h-full min-h-0 flex-col px-4 py-3 sm:px-5 sm:py-4"
+      data-section="sessions"
+    >
+      <header className="mb-4 shrink-0 border-b border-[var(--border-subtle)] pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-2">
+            <h1 className="truncate text-xl font-semibold tracking-tight text-[var(--foreground)]">
+              {session?.title?.trim() || "Untitled session"}
+            </h1>
+            <div className="session-meta-line">
+              {sessionCompleted ? (
+                <span
+                  data-testid="session-completed-badge"
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <span className="session-live-dot opacity-50" aria-hidden />
+                  Completed
+                  {extractedPatternId ? (
                     <>
-                      {" "}
-                      (
+                      <span className="session-meta-dot" aria-hidden>
+                        ·
+                      </span>
                       <Link
-                        href={`/sessions/compare?left=${sessionId}&right=${b.id}`}
-                        className="underline"
+                        href="/settings/patterns"
+                        className="text-xs text-[var(--muted-foreground)] underline hover:text-[var(--foreground)]"
+                        data-testid="extracted-playbook-link"
                       >
-                        compare/merge
+                        View playbook
                       </Link>
-                      )
                     </>
                   ) : null}
                 </span>
-              ))}
-            </p>
-          ) : null}
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            {membership?.role ? (
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${roleBadgeClass(membership.role)}`}
-              >
-                you · {membership.role}
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`session-live-dot ${liveReady && !sessionPaused ? "" : "opacity-40"}`}
+                    aria-hidden
+                  />
+                  {statusLabel}
+                </span>
+              )}
+              {membership?.role ? (
+                <>
+                  <span className="session-meta-dot" aria-hidden>
+                    ·
+                  </span>
+                  <span>You · {membership.role.replaceAll("_", " ")}</span>
+                </>
+              ) : null}
+              {currentPilot ? (
+                <>
+                  <span className="session-meta-dot" aria-hidden>
+                    ·
+                  </span>
+                  <span data-testid="current-pilot">
+                    Pilot · {currentPilot.label}
+                    {currentPilot.userId === membership?.userId ? " (you)" : ""}
+                  </span>
+                </>
+              ) : null}
+              <span className="session-meta-dot" aria-hidden>
+                ·
               </span>
-            ) : null}
-            <span className="text-xs text-neutral-500">
-              {liveReady ? "live" : "…"}
-            </span>
-          </div>
-          {members.length > 0 ? (
-            <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="member-badges">
-              {members.map((member) => (
-                <li
-                  key={member.userId}
-                  className={`rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${roleBadgeClass(member.role)}`}
-                  title={member.email ?? member.userId}
+              <span
+                data-testid="session-cost-meter"
+                className="font-mono text-[11px] tabular-nums text-[var(--text-tertiary)]"
+                title="Running sum of cost_usd on session events"
+              >
+                ${formatUsd(sessionCostUsd)}
+              </span>
+              {session?.visibility === "client_facing" ? (
+                <>
+                  <span className="session-meta-dot" aria-hidden>
+                    ·
+                  </span>
+                  <MetaPill tone="warn">
+                    <span data-testid="client-facing-banner">Client-facing</span>
+                  </MetaPill>
+                </>
+              ) : null}
+              {activeTemplate ? (
+                <>
+                  <span className="session-meta-dot" aria-hidden>
+                    ·
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className="h-5 rounded-md px-1.5 text-[11px] font-normal normal-case tracking-normal text-[var(--muted-foreground)]"
+                  >
+                    <span data-testid="session-template-badge">
+                      Template · {activeTemplate.replaceAll("_", " ")}
+                    </span>
+                  </Badge>
+                </>
+              ) : hasOrgCustomTemplate ? (
+                <>
+                  <span className="session-meta-dot" aria-hidden>
+                    ·
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className="h-5 rounded-md px-1.5 text-[11px] font-normal normal-case tracking-normal text-[var(--muted-foreground)]"
+                  >
+                    <span data-testid="session-template-badge">
+                      Custom session type
+                    </span>
+                  </Badge>
+                </>
+              ) : null}
+            </div>
+            {session?.parentSessionId ? (
+              <p className="text-meta opacity-80">
+                Branched from{" "}
+                <Link
+                  href={`/sessions/${session.parentSessionId}`}
+                  className="underline hover:text-[var(--foreground)]"
                 >
-                  {(member.name || member.email || member.userId.slice(0, 8)) +
-                    (member.userId === membership?.userId ? " (you)" : "")}{" "}
-                  · {member.role}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          <p
-            data-testid="session-cost-meter"
-            className="rounded-md border border-neutral-200 bg-white px-2 py-1 font-mono text-xs tabular-nums text-neutral-800"
-            title="Running sum of cost_usd on session events"
-          >
-            Cost · ${formatUsd(sessionCostUsd)}
-          </p>
-          <p className="font-mono text-xs text-neutral-400">
-            {sessionId.slice(0, 8)}…
-          </p>
-          <div className="flex flex-col items-end gap-1.5">
+                  parent
+                </Link>
+                {session.forkedFromEventSeq != null
+                  ? ` @ #${session.forkedFromEventSeq}`
+                  : ""}
+                {" · "}
+                <Link
+                  href={`/sessions/compare?left=${session.parentSessionId}&right=${sessionId}`}
+                  className="underline hover:text-[var(--foreground)]"
+                >
+                  Compare
+                </Link>
+              </p>
+            ) : null}
+            {childBranches.length > 0 ? (
+              <p className="text-meta opacity-80">
+                Branches:{" "}
+                {childBranches.map((b, i) => (
+                  <span key={b.id}>
+                    {i > 0 ? ", " : null}
+                    <Link
+                      href={`/sessions/${b.id}`}
+                      className="underline hover:text-[var(--foreground)]"
+                    >
+                      @{b.forkedFromEventSeq}
+                    </Link>
+                    {canMerge ? (
+                      <>
+                        {" "}
+                        (
+                        <Link
+                          href={`/sessions/compare?left=${sessionId}&right=${b.id}`}
+                          className="underline hover:text-[var(--foreground)]"
+                        >
+                          compare/merge
+                        </Link>
+                        )
+                      </>
+                    ) : null}
+                  </span>
+                ))}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
             {canGenerateHandoff ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 data-testid="generate-handoff"
                 disabled={generatingHandoff || isReplaying}
                 onClick={() => void onGenerateHandoff()}
-                className="rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs text-sky-900 disabled:opacity-50"
               >
-                {generatingHandoff ? "Generating…" : "Generate handoff"}
-              </button>
+                {generatingHandoff ? "Generating…" : "Handoff"}
+              </Button>
             ) : null}
             {canGenerateHandoff ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 data-testid="extract-memory"
                 disabled={extractingMemory || isReplaying}
                 onClick={() => void onExtractMemory()}
-                className="rounded-md border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs text-teal-900 disabled:opacity-50"
               >
-                {extractingMemory ? "Extracting…" : "Extract memory"}
-              </button>
+                {extractingMemory ? "Extracting…" : "Memory"}
+              </Button>
             ) : null}
             {canManageMembers && !sessionCompleted ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 data-testid="complete-session"
                 disabled={completingSession || sessionPaused || isReplaying}
                 onClick={() => void onCompleteSession()}
-                className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-800 disabled:opacity-50"
               >
-                {completingSession ? "Completing…" : "Mark completed"}
-              </button>
+                {completingSession ? "Completing…" : "Complete"}
+              </Button>
             ) : null}
             {canManageMembers && sessionCompleted ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 data-testid="make-repeatable"
                 disabled={extractingPlaybook || isReplaying}
                 onClick={() => void onExtractPlaybook()}
-                className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs text-emerald-900 disabled:opacity-50"
               >
-                {extractingPlaybook
-                  ? "Extracting…"
-                  : "Make this repeatable"}
-              </button>
+                {extractingPlaybook ? "Extracting…" : "Make repeatable"}
+              </Button>
             ) : null}
             {canTakeControl ? (
-              <button
+              <Button
                 type="button"
+                variant={membership?.role === "pilot" ? "outline" : "default"}
+                size="sm"
                 data-testid="take-control"
                 disabled={takingControl || membership?.role === "pilot"}
                 onClick={() => void onTakeControl()}
-                className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-800 disabled:opacity-50"
+                className={
+                  membership?.role === "pilot" ? undefined : "btn-section"
+                }
               >
                 {membership?.role === "pilot" || membership?.role === "owner"
                   ? membership?.role === "pilot"
@@ -1218,594 +1647,1078 @@ export default function SessionViewClient({
                   : takingControl
                     ? "Taking…"
                     : "Take control"}
-              </button>
+              </Button>
             ) : null}
+            <span className="text-meta ml-1 font-mono text-[11px] opacity-70">
+              {sessionId.slice(0, 8)}…
+            </span>
           </div>
         </div>
       </header>
 
       {error ? (
-        <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="mb-3 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}
         </p>
       ) : null}
 
-      {session?.visibility === "client_facing" ? (
-        <p
-          data-testid="client-facing-banner"
-          className="mb-3 rounded-md border-2 border-amber-500 bg-amber-100 px-3 py-2 text-sm text-amber-950"
-        >
-          Client-facing session — guests with a magic link can view this
-          session. Internal-only work should stay on a separate session.
-        </p>
-      ) : null}
-
-      {canManageMembers && !isReplaying ? (
-        <section
-          data-testid="guest-invite-panel"
-          className="mb-3 rounded-md border border-amber-200 bg-white px-3 py-2"
-        >
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-900">
-            Invite guest
-          </h2>
-          <p className="mt-1 text-xs text-neutral-600">
-            Magic link only — no Clerk account. Sets session to client-facing.
-          </p>
-          <div className="mt-2 flex flex-wrap items-end gap-2">
-            <label className="text-xs">
-              Role
-              <select
-                value={guestRole}
-                onChange={(e) =>
-                  setGuestRole(e.target.value as "observer" | "reviewer")
-                }
-                className="mt-0.5 block border border-neutral-300 px-2 py-1"
-              >
-                <option value="observer">observer</option>
-                <option value="reviewer">reviewer</option>
-              </select>
-            </label>
-            <label className="text-xs">
-              Guest org (optional)
-              <input
-                value={guestOrgName}
-                onChange={(e) => setGuestOrgName(e.target.value)}
-                className="mt-0.5 block border border-neutral-300 px-2 py-1"
-                placeholder="Acme Client"
-              />
-            </label>
-            <button
-              type="button"
-              data-testid="invite-guest"
-              disabled={invitingGuest}
-              onClick={() => void onInviteGuest()}
-              className="rounded-md bg-amber-900 px-3 py-1.5 text-xs text-white disabled:opacity-50"
-            >
-              {invitingGuest ? "Creating…" : "Generate link"}
-            </button>
-          </div>
-          {guestInviteUrl ? (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+        {/* PRIMARY — chat column */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {sessionPaused && !isReplaying ? (
             <p
-              data-testid="guest-invite-url"
-              className="mt-2 break-all font-mono text-xs text-amber-950"
+              data-testid="checkpoint-paused"
+              className="mb-2 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-1.5 text-sm text-[var(--danger)]"
             >
-              {guestInviteUrl}
+              Session paused — a checkpoint is waiting for resolution. New
+              messages are blocked until it is approved or rejected.
             </p>
           ) : null}
-        </section>
-      ) : null}
 
-      {sessionPaused && !isReplaying ? (
-        <p
-          data-testid="checkpoint-paused"
-          className="mb-3 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900"
-        >
-          Session paused — a checkpoint is waiting for resolution. New messages
-          are blocked until it is approved or rejected.
-        </p>
-      ) : null}
+          {shownPendingDecisions.length > 0 ? (
+            <div className="mb-2 rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-xs text-[var(--warn)]">
+              {shownPendingDecisions.length} pending decision
+              {shownPendingDecisions.length === 1 ? "" : "s"}
+              {isReplaying ? " (as of scrub)" : ""} — see Governance in the
+              side rail.
+            </div>
+          ) : null}
 
-      <TimelineScrubber
-        events={events}
-        throughSequence={replayThroughSeq}
-        onScrub={(seq) => setReplayThroughSeq(seq)}
-        onReturnLive={() => setReplayThroughSeq(null)}
-      />
-
-      <section
-        data-testid="pending-decisions"
-        className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2"
-      >
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-900">
-          Pending decisions
-          {isReplaying ? " (as of scrub)" : ""}
-        </h2>
-        {shownPendingDecisions.length === 0 ? (
-          <p className="mt-1 text-sm text-amber-800/80">
-            No open checkpoints.
-          </p>
-        ) : (
-          <ul className="mt-2 space-y-2">
-            {shownPendingDecisions.map((item) => (
-              <li
-                key={item.id}
-                data-testid={`pending-decision-${item.id}`}
-                className="text-sm text-amber-950"
-              >
-                <span className="font-medium">
-                  #{item.sequenceNumber} · {item.policyName}
-                </span>
-                {item.reason ? (
-                  <span className="block text-amber-900/90">{item.reason}</span>
-                ) : null}
-                <span className="block text-xs text-amber-800">
-                  Requires: {item.requiredRole ?? "—"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section
-        data-testid="memory-panel"
-        className="mb-3 rounded-md border border-teal-200 bg-teal-50/60 px-3 py-2"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-teal-900">
-            Team memory
-          </h2>
-          <Link
-            href="/settings/memory"
-            className="text-xs text-teal-800 underline"
-          >
-            Curation queue
-          </Link>
-        </div>
-        {memoryFacts.length === 0 ? (
-          <p className="mt-1 text-sm text-teal-900/70">
-            No curated facts recalled for this context yet. Extract from this
-            session, then approve facts in settings.
-          </p>
-        ) : (
-          <ul className="mt-2 space-y-2">
-            {memoryFacts.map((fact) => (
-              <li
-                key={fact.id}
-                data-testid={`recalled-fact-${fact.id}`}
-                className="text-sm text-teal-950"
-              >
-                <span className="font-medium">{fact.fact}</span>
-                <span className="mt-0.5 block text-xs text-teal-800">
-                  {fact.scope}
-                  {fact.sourceSessionId ? (
-                    <>
-                      {" · "}
-                      <Link
-                        href={`/sessions/${fact.sourceSessionId}`}
-                        className="underline"
-                      >
-                        {fact.sourceSessionTitle?.trim() || "source session"}
-                      </Link>
-                      {fact.sourceEventSeq != null
-                        ? ` #${fact.sourceEventSeq}`
-                        : null}
-                    </>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section
-        data-testid="delegation-panel"
-        className="mb-3 rounded-md border border-violet-200 bg-violet-50/50 px-3 py-2"
-      >
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-violet-900">
-          Delegation / Manager Agent
-        </h2>
-        {canGenerateHandoff &&
-        (!taskGraph || taskGraph.status === "completed") ? (
-          <div className="mt-2 flex flex-wrap gap-2">
-            <input
-              data-testid="delegate-goal-input"
-              value={delegateGoal}
-              onChange={(e) => setDelegateGoal(e.target.value)}
-              placeholder="State a goal to delegate…"
-              className="min-w-[12rem] flex-1 border border-violet-200 bg-white px-2 py-1.5 text-sm"
-            />
-            <button
-              type="button"
-              data-testid="delegate-submit"
-              disabled={delegating || !delegateGoal.trim() || isReplaying}
-              onClick={() => void onDelegate()}
-              className="rounded-md bg-violet-900 px-3 py-1.5 text-xs text-white disabled:opacity-50"
-            >
-              {delegating ? "Planning…" : "Delegate"}
-            </button>
-          </div>
-        ) : null}
-        {taskGraph ? (
-          <div className="mt-2">
-            <p className="text-sm text-violet-950">
-              <span className="font-medium">{taskGraph.status}</span>
-              {" · "}
-              {taskGraph.goal}
-            </p>
-            <ul className="mt-2 space-y-2">
-              {taskNodes.map((node) => (
-                <li
-                  key={node.id}
-                  data-testid={`task-node-${node.id}`}
-                  className="rounded border border-violet-100 bg-white px-2 py-1.5 text-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <span className="font-medium">{node.title}</span>
-                      <span className="ml-2 text-xs text-violet-700">
-                        {node.status} · {node.assignedToType}
-                        {(node.dependsOn?.length ?? 0) > 0
-                          ? ` · waits on ${node.dependsOn!.length}`
-                          : null}
-                      </span>
-                    </span>
-                    <span className="flex gap-2">
-                      {node.childSessionId ? (
-                        <Link
-                          href={`/sessions/${node.childSessionId}`}
-                          className="text-xs underline"
+          <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2 sm:px-2">
+            {loading ? (
+              <p className="text-sm text-[var(--muted-foreground)]">Loading messages…</p>
+            ) : visibleEvents.length === 0 &&
+              !showPendingUser &&
+              !displayStream ? (
+              <div className="settings-empty mx-auto max-w-md py-10 text-sm">
+                {activeTemplate
+                  ? "No messages yet. Use the side panels or send a message."
+                  : "No messages yet. Send one to start the turn."}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {visibleEvents.map((event) => {
+                  if (event.eventType === "role_change") {
+                    return (
+                      <li key={event.id} className="flex justify-center py-1">
+                        <p
+                          data-testid="role-change-event"
+                          className="max-w-[90%] rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-center text-[12px] text-[var(--muted-foreground)]"
                         >
-                          Open session
-                        </Link>
-                      ) : null}
-                      {canGenerateHandoff &&
-                      (node.status === "in_progress" ||
-                        node.status === "pending") ? (
-                        <button
-                          type="button"
-                          data-testid={`complete-node-${node.id}`}
-                          disabled={completingNodeId === node.id || isReplaying}
-                          onClick={() => void onCompleteNode(node.id)}
-                          className="text-xs text-violet-900 underline disabled:opacity-50"
-                        >
-                          {completingNodeId === node.id
-                            ? "Completing…"
-                            : "Mark complete"}
-                        </button>
-                      ) : null}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <p className="mt-1 text-sm text-violet-900/70">
-            No active task graph. Submit a goal to run the Manager Agent
-            (mock decomposition in mock mode).
-          </p>
-        )}
-      </section>
-
-      <PatternScaffoldPanel events={displayEvents} />
-      {activeTemplate ? (
-        <>
-          <RelatedContextPanel events={displayEvents} />
-          <TemplateStructuredPanels
-            sessionId={sessionId}
-            templateId={activeTemplate}
-            events={displayEvents}
-            canEdit={canWrite && !sessionPaused && !isReplaying}
-            onEventsChanged={async () => {
-              await loadEvents(0);
-            }}
-          />
-        </>
-      ) : null}
-
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-neutral-200 bg-neutral-50 px-3 py-4">
-        {loading ? (
-          <p className="text-sm text-neutral-500">Loading messages…</p>
-        ) : visibleEvents.length === 0 && !showPendingUser && !displayStream ? (
-          <p className="text-center text-sm text-neutral-500">
-            {activeTemplate
-              ? "No messages yet. Use the panels above or send a message."
-              : "No messages yet. Send one to start the turn."}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {visibleEvents.map((event) => {
-              if (event.eventType === "role_change") {
-                return (
-                  <li key={event.id} className="flex justify-center">
-                    <p className="text-center text-xs text-neutral-500">
-                      #{event.sequenceNumber} · {eventContent(event)}
-                    </p>
-                  </li>
-                );
-              }
-
-              if (event.eventType === "handoff_brief") {
-                const since =
-                  typeof event.payload.since_sequence === "number"
-                    ? event.payload.since_sequence
-                    : 0;
-                const through =
-                  typeof event.payload.through_sequence === "number"
-                    ? event.payload.through_sequence
-                    : event.sequenceNumber;
-                const eventCount =
-                  typeof event.payload.event_count === "number"
-                    ? event.payload.event_count
-                    : null;
-
-                return (
-                  <li key={event.id} className="flex justify-center">
-                    <div
-                      data-testid="handoff-brief-card"
-                      className="w-full max-w-[90%] rounded-xl border-2 border-sky-400 bg-sky-50 px-3 py-3 text-sm text-sky-950"
-                    >
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700">
-                        Handoff brief · #{event.sequenceNumber}
-                      </p>
-                      <p className="mb-2 text-xs text-sky-800">
-                        Events {since === 0 ? "from start" : `after #${since}`}{" "}
-                        through #{through}
-                        {eventCount != null ? ` · ${eventCount} events` : ""}
-                      </p>
-                      <p className="whitespace-pre-wrap">{eventContent(event)}</p>
-                    </div>
-                  </li>
-                );
-              }
-
-              if (event.eventType === "manager_brief") {
-                const facts = Array.isArray(event.payload.recalled_facts)
-                  ? event.payload.recalled_facts
-                  : [];
-                return (
-                  <li key={event.id} className="flex justify-center">
-                    <div
-                      data-testid="manager-brief-card"
-                      className="w-full max-w-[90%] rounded-xl border-2 border-violet-300 bg-violet-50 px-3 py-3 text-sm text-violet-950"
-                    >
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-violet-700">
-                        Chief of Staff · #{event.sequenceNumber}
-                      </p>
-                      <p className="mb-2 text-xs text-violet-800">
-                        {typeof event.payload.note === "string"
-                          ? event.payload.note
-                          : "Planning recall"}
-                      </p>
-                      {facts.length === 0 ? (
-                        <p className="text-xs text-violet-700">
-                          No curated memory facts matched this goal.
+                          #{event.sequenceNumber} · {eventContent(event)}
                         </p>
-                      ) : (
-                        <ul className="space-y-1 text-xs">
-                          {facts.map((f, i) => {
-                            const fact =
-                              f &&
-                              typeof f === "object" &&
-                              "fact" in f &&
-                              typeof (f as { fact: unknown }).fact === "string"
-                                ? (f as { fact: string }).fact
-                                : JSON.stringify(f);
-                            return <li key={i}>• {fact}</li>;
-                          })}
-                        </ul>
-                      )}
-                    </div>
-                  </li>
-                );
-              }
+                      </li>
+                    );
+                  }
 
-              if (event.eventType === "delegation_synthesis") {
-                return (
-                  <li key={event.id} className="flex justify-center">
-                    <div
-                      data-testid="delegation-synthesis-card"
-                      className="w-full max-w-[90%] rounded-xl border-2 border-violet-400 bg-violet-50 px-3 py-3 text-sm text-violet-950"
-                    >
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-violet-700">
-                        Delegation synthesis · #{event.sequenceNumber}
-                      </p>
-                      <p className="whitespace-pre-wrap">
-                        {eventContent(event)}
-                      </p>
-                    </div>
-                  </li>
-                );
-              }
+                  if (event.eventType === "handoff_brief") {
+                    const since =
+                      typeof event.payload.since_sequence === "number"
+                        ? event.payload.since_sequence
+                        : 0;
+                    const through =
+                      typeof event.payload.through_sequence === "number"
+                        ? event.payload.through_sequence
+                        : event.sequenceNumber;
+                    const eventCount =
+                      typeof event.payload.event_count === "number"
+                        ? event.payload.event_count
+                        : null;
+                    const brief = mockDisplay(eventContent(event));
 
-              if (event.eventType === "checkpoint_raised") {
-                const requiredRole =
-                  typeof event.payload.required_role === "string"
-                    ? event.payload.required_role
-                    : null;
-                const canResolveCheckpoint =
-                  !isReplaying &&
-                  requiredRole != null &&
-                  membership?.role === requiredRole;
-                const reason =
-                  typeof event.payload.reason === "string"
-                    ? event.payload.reason
-                    : "Checkpoint raised";
-                const policyName =
-                  typeof event.payload.policy_name === "string"
-                    ? event.payload.policy_name
-                    : "Policy";
-
-                return (
-                  <li key={event.id} className="flex justify-center">
-                    <div
-                      data-testid="checkpoint-card"
-                      className="w-full max-w-[90%] rounded-xl border-2 border-rose-400 bg-rose-50 px-3 py-3 text-sm text-rose-950"
-                    >
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-rose-700">
-                        Checkpoint · #{event.sequenceNumber}
-                      </p>
-                      <p className="font-medium">{policyName}</p>
-                      <p className="mt-1 text-sm">{reason}</p>
-                      <p className="mt-1 text-xs text-rose-700">
-                        Requires role: {requiredRole ?? "—"}
-                      </p>
-                      <div className="mt-3 flex gap-2">
-                        <button
-                          type="button"
-                          disabled={
-                            !canResolveCheckpoint ||
-                            resolvingCheckpointId === event.id
-                          }
-                          onClick={() =>
-                            void onResolveCheckpoint(event, "approve")
-                          }
-                          className="rounded-md bg-rose-900 px-2.5 py-1 text-xs text-white disabled:opacity-40"
+                    return (
+                      <li key={event.id} className="flex justify-center">
+                        <div
+                          data-testid="handoff-brief-card"
+                          className="relative w-full max-w-[90%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-4 text-[15px] text-[var(--foreground)]"
                         >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          disabled={
-                            !canResolveCheckpoint ||
-                            resolvingCheckpointId === event.id
-                          }
-                          onClick={() =>
-                            void onResolveCheckpoint(event, "reject")
-                          }
-                          className="rounded-md border border-rose-400 bg-white px-2.5 py-1 text-xs text-rose-900 disabled:opacity-40"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                      {!canResolveCheckpoint ? (
-                        <p className="mt-2 text-[11px] text-rose-700">
-                          Waiting for a {requiredRole} to resolve.
-                        </p>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              }
-
-              if (event.eventType === "suggestion") {
-                return (
-                  <li key={event.id} className="flex justify-center">
-                    <div className="w-full max-w-[90%] rounded-xl border border-dashed border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-                      <p className="mb-1 text-[10px] uppercase tracking-wide text-amber-700">
-                        Suggestion · #{event.sequenceNumber}
-                      </p>
-                      <p className="whitespace-pre-wrap">{eventContent(event)}</p>
-                      {canResolve ? (
-                        <div className="mt-2 flex gap-2">
-                          <button
-                            type="button"
-                            disabled={isStreaming || resolvingId === event.id}
-                            onClick={() => void onAcceptSuggestion(event)}
-                            className="rounded-md bg-amber-900 px-2.5 py-1 text-xs text-white disabled:opacity-50"
-                          >
-                            Accept
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isStreaming || resolvingId === event.id}
-                            onClick={() => void onDismissSuggestion(event)}
-                            className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs text-amber-900 disabled:opacity-50"
-                          >
-                            Dismiss
-                          </button>
+                          {brief.isMock ? (
+                            <span className="absolute top-2 right-2 text-[10px] text-[var(--text-tertiary)]">
+                              mock
+                            </span>
+                          ) : null}
+                          <p className="mb-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
+                            Handoff brief · #{event.sequenceNumber}
+                          </p>
+                          <p className="mb-3 text-[13px] text-[var(--muted-foreground)]">
+                            Events{" "}
+                            {since === 0 ? "from start" : `after #${since}`}{" "}
+                            through #{through}
+                            {eventCount != null
+                              ? ` · ${eventCount} events`
+                              : ""}
+                          </p>
+                          <p className="whitespace-pre-wrap leading-relaxed">
+                            {brief.text}
+                          </p>
                         </div>
-                      ) : null}
-                    </div>
+                      </li>
+                    );
+                  }
+
+                  if (event.eventType === "manager_brief") {
+                    const facts = Array.isArray(event.payload.recalled_facts)
+                      ? event.payload.recalled_facts
+                      : [];
+                    return (
+                      <li key={event.id} className="flex justify-center">
+                        <div
+                          data-testid="manager-brief-card"
+                          className="w-full max-w-[90%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-4 text-[15px] text-[var(--foreground)]"
+                        >
+                          <p className="mb-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
+                            Chief of Staff · #{event.sequenceNumber}
+                          </p>
+                          <p className="mb-3 text-[13px] text-[var(--muted-foreground)]">
+                            {typeof event.payload.note === "string"
+                              ? event.payload.note
+                              : "Planning recall"}
+                          </p>
+                          {facts.length === 0 ? (
+                            <p className="text-[13px] text-[var(--muted-foreground)]">
+                              No curated memory facts matched this goal.
+                            </p>
+                          ) : (
+                            <ul className="space-y-1 text-xs">
+                              {facts.map((f, i) => {
+                                const fact =
+                                  f &&
+                                  typeof f === "object" &&
+                                  "fact" in f &&
+                                  typeof (f as { fact: unknown }).fact ===
+                                    "string"
+                                    ? (f as { fact: string }).fact
+                                    : JSON.stringify(f);
+                                return <li key={i}>• {fact}</li>;
+                              })}
+                            </ul>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  if (event.eventType === "delegation_synthesis") {
+                    const synth = mockDisplay(eventContent(event));
+                    return (
+                      <li key={event.id} className="flex justify-center">
+                        <div
+                          data-testid="delegation-synthesis-card"
+                          className="relative w-full max-w-[90%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-4 text-[15px] text-[var(--foreground)]"
+                        >
+                          {synth.isMock ? (
+                            <span className="absolute top-2 right-2 text-[10px] text-[var(--text-tertiary)]">
+                              mock
+                            </span>
+                          ) : null}
+                          <p className="mb-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
+                            Delegation synthesis · #{event.sequenceNumber}
+                          </p>
+                          <p className="whitespace-pre-wrap">{synth.text}</p>
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  if (event.eventType === "checkpoint_raised") {
+                    const requiredRole =
+                      typeof event.payload.required_role === "string"
+                        ? event.payload.required_role
+                        : null;
+                    const canResolveCheckpoint =
+                      !isReplaying &&
+                      requiredRole != null &&
+                      membership?.role === requiredRole;
+                    const reason =
+                      typeof event.payload.reason === "string"
+                        ? event.payload.reason
+                        : "Checkpoint raised";
+                    const policyName =
+                      typeof event.payload.policy_name === "string"
+                        ? event.payload.policy_name
+                        : "Policy";
+
+                    return (
+                      <li key={event.id} className="flex justify-center">
+                        <div
+                          data-testid="checkpoint-card"
+                          className="w-full max-w-[90%] rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-3 text-sm text-[var(--foreground)]"
+                        >
+                          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--danger)]">
+                            Checkpoint · #{event.sequenceNumber}
+                          </p>
+                          <p className="font-medium">{policyName}</p>
+                          <p className="mt-1 text-sm">{reason}</p>
+                          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                            Requires role: {requiredRole ?? "—"}
+                          </p>
+                          <div className="mt-3 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={
+                                !canResolveCheckpoint ||
+                                resolvingCheckpointId === event.id
+                              }
+                              onClick={() =>
+                                void onResolveCheckpoint(event, "approve")
+                              }
+                              className="rounded-md bg-[var(--danger)] px-2.5 py-1 text-xs text-[var(--background)] disabled:opacity-40"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                !canResolveCheckpoint ||
+                                resolvingCheckpointId === event.id
+                              }
+                              onClick={() =>
+                                void onResolveCheckpoint(event, "reject")
+                              }
+                              className="rounded-md border border-[var(--danger-border)] bg-transparent px-2.5 py-1 text-xs text-[var(--danger)] disabled:opacity-40"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                          {!canResolveCheckpoint ? (
+                            <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
+                              Waiting for a {requiredRole} to resolve.
+                            </p>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  if (event.eventType === "suggestion") {
+                    return (
+                      <li key={event.id} className="flex justify-center">
+                        <div className="w-full max-w-[90%] rounded-xl border border-dashed border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-sm text-[var(--foreground)]">
+                          <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
+                            Suggestion · #{event.sequenceNumber}
+                          </p>
+                          <p className="whitespace-pre-wrap">
+                            {eventContent(event)}
+                          </p>
+                          {canResolve ? (
+                            <div className="mt-2 flex gap-2">
+                              <button
+                                type="button"
+                                disabled={
+                                  isStreaming || resolvingId === event.id
+                                }
+                                onClick={() => void onAcceptSuggestion(event)}
+                                className="rounded-md bg-[var(--warn)] px-2.5 py-1 text-xs text-[var(--background)] disabled:opacity-50"
+                              >
+                                Accept
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  isStreaming || resolvingId === event.id
+                                }
+                                onClick={() => void onDismissSuggestion(event)}
+                                className="rounded-md border border-[var(--warn-border)] bg-transparent px-2.5 py-1 text-xs text-[var(--warn)] disabled:opacity-50"
+                              >
+                                Dismiss
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  }
+
+                  const userSide = isUserSide(event);
+                  const rawContent = eventContent(event);
+                  const { isMock, text: bubbleText } = mockDisplay(rawContent);
+                  const timeLabel = event.createdAt
+                    ? new Date(event.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : null;
+                  const bubbleVariant = userSide ? "sent" : "received";
+                  const avatarFallback = userSide
+                    ? (() => {
+                        const self = members.find(
+                          (m) => m.userId === membership?.userId
+                        );
+                        return self ? memberInitials(self) : "YO";
+                      })()
+                    : "AI";
+                  return (
+                    <li key={event.id} className="group list-none">
+                      <ChatBubble variant={bubbleVariant}>
+                        <ChatBubbleAvatar
+                          fallback={avatarFallback}
+                          sent={userSide}
+                        />
+                        <div
+                          className={`flex max-w-[min(80%,26rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
+                        >
+                          <ChatBubbleMessage variant={bubbleVariant}>
+                            {bubbleText}
+                          </ChatBubbleMessage>
+                          <div
+                            className={`mt-1 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-[var(--text-tertiary)] ${
+                              userSide ? "justify-end" : "justify-start"
+                            }`}
+                          >
+                            <span>
+                              {userSide ? "You" : "Agent"} · #
+                              {event.sequenceNumber}
+                            </span>
+                            {timeLabel ? <span>· {timeLabel}</span> : null}
+                            {isMock ? (
+                              <span className="text-[10px] text-[var(--text-tertiary)]">
+                                mock
+                              </span>
+                            ) : null}
+                            {canBranch ? (
+                              <button
+                                type="button"
+                                data-testid={`branch-from-${event.sequenceNumber}`}
+                                disabled={
+                                  branchingSeq === event.sequenceNumber
+                                }
+                                onClick={() => void onBranchFromEvent(event)}
+                                title="Branch from here"
+                                className="ml-0.5 rounded px-1 py-px opacity-0 transition-opacity group-hover:opacity-100 hover:text-[var(--foreground)] disabled:opacity-40"
+                              >
+                                {branchingSeq === event.sequenceNumber
+                                  ? "Branching…"
+                                  : "⑂ Branch"}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </ChatBubble>
+                    </li>
+                  );
+                })}
+
+                {showPendingUser ? (
+                  <li className="list-none">
+                    <ChatBubble variant="sent">
+                      <ChatBubbleAvatar fallback="YO" sent />
+                      <div className="flex max-w-[min(80%,26rem)] flex-col items-end">
+                        <ChatBubbleMessage variant="sent">
+                          {showPendingUser}
+                        </ChatBubbleMessage>
+                        <p className="mt-1 px-1 text-[11px] text-[var(--text-tertiary)]">
+                          You · sending
+                        </p>
+                      </div>
+                    </ChatBubble>
                   </li>
-                );
+                ) : null}
+
+                {!isReplaying && (isStreaming || displayStream) ? (
+                  <li className="list-none">
+                    <ChatBubble variant="received">
+                      <ChatBubbleAvatar fallback="AI" />
+                      <div className="flex max-w-[min(80%,26rem)] flex-col items-start">
+                        <ChatBubbleMessage
+                          variant="received"
+                          data-testid="streaming-agent"
+                        >
+                          {displayStream || (isStreaming ? "…" : "")}
+                        </ChatBubbleMessage>
+                        <p className="mt-1 px-1 text-[11px] text-[var(--text-tertiary)]">
+                          Agent · {isStreaming ? "typing…" : "delivered"}
+                        </p>
+                      </div>
+                    </ChatBubble>
+                  </li>
+                ) : null}
+              </ul>
+            )}
+            <div ref={bottomRef} />
+          </div>
+
+          <form onSubmit={onSubmit} className="mt-3 flex items-center gap-2">
+            <Input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={inputPlaceholder}
+              disabled={isStreaming || loading || !inputEnabled}
+              className="section-ring-focus h-10 min-w-0 flex-1 rounded-md border-[var(--border-subtle)] bg-[var(--background)] px-3 text-[15px] placeholder:text-[var(--text-tertiary)]"
+            />
+            <Button
+              type="submit"
+              disabled={
+                isStreaming || loading || !draft.trim() || !inputEnabled
               }
+              className="btn-section h-10 rounded-md px-4 text-sm font-medium"
+            >
+              {submitLabel}
+            </Button>
+          </form>
+          {showFirstSessionHint ? (
+            <div
+              data-testid="first-session-hint"
+              className="mt-2 flex items-start gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--muted-foreground)]"
+            >
+              <p className="min-w-0 flex-1 leading-snug">
+                Tip: open{" "}
+                <span className="text-[var(--foreground)]">People</span> to
+                invite a teammate, or hover a message and try{" "}
+                <span className="text-[var(--foreground)]">Branch</span>.
+              </p>
+              <button
+                type="button"
+                disabled={dismissingHint}
+                data-testid="dismiss-first-session-hint"
+                onClick={() => {
+                  void (async () => {
+                    setDismissingHint(true);
+                    try {
+                      const res = await fetch("/api/me/hints", {
+                        method: "PATCH",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                          action: "dismiss_first_session",
+                        }),
+                      });
+                      if (res.ok) {
+                        setShowFirstSessionHint(false);
+                      }
+                    } finally {
+                      setDismissingHint(false);
+                    }
+                  })();
+                }}
+                className="shrink-0 rounded px-1.5 py-0.5 text-xs text-[var(--text-tertiary)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] disabled:opacity-50"
+                aria-label="Dismiss tip"
+              >
+                Got it
+              </button>
+            </div>
+          ) : null}
+        </div>
 
-              const userSide = isUserSide(event);
-              return (
-                <li
-                  key={event.id}
-                  className={`flex ${userSide ? "justify-end" : "justify-start"}`}
+        {/* SECONDARY — side rail */}
+        <aside className="flex w-full shrink-0 flex-col gap-0 overflow-y-auto border-[var(--border-subtle)] lg:w-80 lg:max-h-full lg:border-l lg:pl-5">
+          {/* PEOPLE */}
+          <section
+            data-testid="members-panel"
+            data-rail="people"
+            className="rail-panel space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="rail-panel-title">People</h2>
+              {canManageMembers && !isReplaying ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="open-invite-modal"
+                  onClick={() => {
+                    setInviteTab("team");
+                    setInviteModalOpen(true);
+                  }}
+                  className="h-7 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 >
-                  <div
-                    className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${
-                      userSide
-                        ? "bg-neutral-900 text-white"
-                        : "border border-neutral-200 bg-white text-neutral-900"
-                    }`}
+                  + Invite
+                </Button>
+              ) : null}
+            </div>
+            {members.length > 0 ? (
+              <ul className="space-y-1" data-testid="member-badges">
+                {members.map((member) => {
+                  const isActivePilot = currentPilot?.userId === member.userId;
+                  const display = memberDisplayName(member);
+                  return (
+                    <li
+                      key={member.userId}
+                      data-testid={
+                        isActivePilot
+                          ? "member-badge-active-pilot"
+                          : member.isExternal
+                            ? "member-badge-external"
+                            : member.isGuest
+                              ? "member-badge-guest"
+                              : `member-badge-${member.role}`
+                      }
+                      className={`flex items-center gap-2 rounded-md px-1.5 py-1 ${
+                        isActivePilot
+                          ? "bg-[var(--surface-hover)]"
+                          : "hover:bg-[var(--surface-hover)]"
+                      }`}
+                      title={
+                        memberRoleLabel(member) +
+                        " · " +
+                        (member.email ?? member.userId) +
+                        (isActivePilot ? " · current pilot" : "")
+                      }
+                    >
+                      <Avatar size="sm">
+                        <AvatarFallback
+                          className={`text-[10px] font-semibold ${roleBadgeClass(member.role)}`}
+                        >
+                          {memberInitials(member)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-medium text-[var(--foreground)]">
+                          {display}
+                          {member.userId === membership?.userId ? " (you)" : ""}
+                        </p>
+                        {member.email && member.name?.trim() ? (
+                          <p className="text-meta truncate text-[11px]">
+                            {member.email}
+                          </p>
+                        ) : null}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <span className="origin-left scale-90">
+                            <RoleBadge role={member.role} />
+                          </span>
+                          {member.isExternal ? (
+                            <span className="text-[11px] text-[var(--muted-foreground)]">
+                              External
+                              {member.guestOrgName?.trim()
+                                ? ` · ${member.guestOrgName.trim()}`
+                                : ""}
+                            </span>
+                          ) : null}
+                          {member.isGuest ? (
+                            <span className="text-[11px] text-[var(--muted-foreground)]">
+                              Guest
+                            </span>
+                          ) : null}
+                          {isActivePilot ? (
+                            <span className="text-[11px] text-[var(--muted-foreground)]">
+                              pilot
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-[var(--muted-foreground)]">
+                No members loaded.
+              </p>
+            )}
+          </section>
+
+          <Separator className="my-3 bg-[var(--border-subtle)]" />
+
+          {/* GOVERNANCE */}
+          <section data-rail="governance" className="rail-panel space-y-3">
+            <h2 className="rail-panel-title">Governance</h2>
+            <div data-testid="scrubber-panel">
+              <TimelineScrubber
+                events={events}
+                throughSequence={replayThroughSeq}
+                onScrub={(seq) => setReplayThroughSeq(seq)}
+                onReturnLive={() => setReplayThroughSeq(null)}
+              />
+            </div>
+            <div data-testid="pending-decisions" className="space-y-1.5">
+              <p className="text-xs font-medium text-[var(--muted-foreground)]">
+                Pending decisions{isReplaying ? " (as of scrub)" : ""}
+              </p>
+              {shownPendingDecisions.length === 0 ? (
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  No open checkpoints.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {shownPendingDecisions.map((item) => (
+                    <li
+                      key={item.id}
+                      data-testid={`pending-decision-${item.id}`}
+                      className="rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-2 py-1.5 text-xs text-[var(--foreground)]"
+                    >
+                      <span className="font-medium">
+                        #{item.sequenceNumber} · {item.policyName}
+                      </span>
+                      {item.reason ? (
+                        <span className="mt-0.5 block text-[var(--muted-foreground)]">
+                          {item.reason}
+                        </span>
+                      ) : null}
+                      <span className="mt-0.5 block text-[10px] text-[var(--warn)]">
+                        Requires: {item.requiredRole ?? "—"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          <Separator className="my-3 bg-[var(--border-subtle)]" />
+
+          {/* INTELLIGENCE */}
+          <section data-rail="intelligence" className="rail-panel space-y-1">
+            <h2 className="rail-panel-title mb-1">Intelligence</h2>
+
+            <SoftCollapse
+              label="Team Memory"
+              testId="memory-panel"
+              open={Boolean(openPanels["memory"])}
+              onToggle={() => togglePanel("memory")}
+            >
+              <div className="mb-1">
+                <Link
+                  href="/settings/memory"
+                  className="section-link text-[11px] underline-offset-2 hover:underline"
+                >
+                  Curation queue
+                </Link>
+              </div>
+              {memoryFacts.length === 0 ? (
+                <p className="text-xs text-[var(--muted-foreground)]">No recalled facts yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {memoryFacts.map((fact) => (
+                    <li
+                      key={fact.id}
+                      data-testid={`recalled-fact-${fact.id}`}
+                      className="text-xs text-[var(--foreground)]"
+                    >
+                      <span className="font-medium">{fact.fact}</span>
+                      <span className="mt-0.5 block text-[10px] text-[var(--muted-foreground)]">
+                        {fact.scope}
+                        {fact.sourceSessionId ? (
+                          <>
+                            {" · "}
+                            <Link
+                              href={`/sessions/${fact.sourceSessionId}`}
+                              className="underline"
+                            >
+                              {fact.sourceSessionTitle?.trim() ||
+                                "source session"}
+                            </Link>
+                            {fact.sourceEventSeq != null
+                              ? ` #${fact.sourceEventSeq}`
+                              : null}
+                          </>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SoftCollapse>
+
+            <SoftCollapse
+              label="Delegation"
+              testId="delegation-panel"
+              open={Boolean(openPanels["delegation"])}
+              onToggle={() => togglePanel("delegation")}
+            >
+              {canGenerateHandoff &&
+              (!taskGraph || taskGraph.status === "completed") ? (
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    data-testid="delegate-goal-input"
+                    value={delegateGoal}
+                    onChange={(e) => setDelegateGoal(e.target.value)}
+                    placeholder="State a goal to delegate…"
+                    className="section-ring-focus min-w-[12rem] flex-1 rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-sm"
+                  />
+                  <button
+                    type="button"
+                    data-testid="delegate-submit"
+                    disabled={delegating || !delegateGoal.trim() || isReplaying}
+                    onClick={() => void onDelegate()}
+                    className="btn-section rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
                   >
-                    <p className="mb-1 text-[10px] uppercase tracking-wide opacity-60">
-                      {userSide ? "You" : "Agent"} · #{event.sequenceNumber}
-                    </p>
-                    {eventContent(event)}
-                    {canBranch ? (
-                      <button
-                        type="button"
-                        data-testid={`branch-from-${event.sequenceNumber}`}
-                        disabled={branchingSeq === event.sequenceNumber}
-                        onClick={() => void onBranchFromEvent(event)}
-                        className={`mt-2 block text-[10px] uppercase tracking-wide underline opacity-70 hover:opacity-100 disabled:opacity-40 ${
-                          userSide ? "text-neutral-300" : "text-neutral-500"
-                        }`}
+                    {delegating ? "Planning…" : "Delegate"}
+                  </button>
+                </div>
+              ) : null}
+              {taskGraph ? (
+                <div className="mt-2">
+                  <p className="text-sm text-[var(--foreground)]">
+                    <span className="font-medium">{taskGraph.status}</span>
+                    {" · "}
+                    {taskGraph.goal}
+                  </p>
+                  <ul className="mt-2 space-y-2">
+                    {taskNodes.map((node) => (
+                      <li
+                        key={node.id}
+                        data-testid={`task-node-${node.id}`}
+                        className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-sm"
                       >
-                        {branchingSeq === event.sequenceNumber
-                          ? "Branching…"
-                          : "Branch from here"}
-                      </button>
-                    ) : null}
-                  </div>
-                </li>
-              );
-            })}
-
-            {showPendingUser ? (
-              <li className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl bg-neutral-900 px-3 py-2 text-sm whitespace-pre-wrap text-white">
-                  <p className="mb-1 text-[10px] uppercase tracking-wide opacity-60">
-                    You · sending
-                  </p>
-                  {showPendingUser}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            <span className="font-medium">{node.title}</span>
+                            <span className="ml-2 text-xs text-[var(--muted-foreground)]">
+                              {node.status} · {node.assignedToType}
+                              {(node.dependsOn?.length ?? 0) > 0
+                                ? ` · waits on ${node.dependsOn!.length}`
+                                : null}
+                            </span>
+                          </span>
+                          <span className="flex gap-2">
+                            {node.childSessionId ? (
+                              <Link
+                                href={`/sessions/${node.childSessionId}`}
+                                className="text-xs underline"
+                              >
+                                Open session
+                              </Link>
+                            ) : null}
+                            {canGenerateHandoff &&
+                            (node.status === "in_progress" ||
+                              node.status === "pending") ? (
+                              <button
+                                type="button"
+                                data-testid={`complete-node-${node.id}`}
+                                disabled={
+                                  completingNodeId === node.id || isReplaying
+                                }
+                                onClick={() => void onCompleteNode(node.id)}
+                                className="text-xs text-[var(--muted-foreground)] underline disabled:opacity-50"
+                              >
+                                {completingNodeId === node.id
+                                  ? "Completing…"
+                                  : "Mark complete"}
+                              </button>
+                            ) : null}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </li>
-            ) : null}
+              ) : (
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                  No active task graph.
+                </p>
+              )}
+            </SoftCollapse>
 
-            {!isReplaying && (isStreaming || displayStream) ? (
-              <li className="flex justify-start">
-                <div
-                  data-testid="streaming-agent"
-                  className="max-w-[80%] rounded-2xl border border-neutral-200 bg-white px-3 py-2 text-sm whitespace-pre-wrap text-neutral-900"
-                >
-                  <p className="mb-1 text-[10px] uppercase tracking-wide opacity-60">
-                    Agent · streaming
-                  </p>
-                  {displayStream || (isStreaming ? "…" : "")}
-                </div>
-              </li>
+            <SoftCollapse
+              label="Pattern Scaffold"
+              testId="pattern-panel"
+              open={Boolean(openPanels["pattern"])}
+              onToggle={() => togglePanel("pattern")}
+            >
+              <PatternScaffoldPanel events={displayEvents} />
+            </SoftCollapse>
+
+            {showTemplatePanel ? (
+              <SoftCollapse
+                label="Template Context"
+                testId="template-panel"
+                open={Boolean(openPanels["template"])}
+                onToggle={() => togglePanel("template")}
+              >
+                {showRelatedContext ? (
+                  <RelatedContextPanel events={displayEvents} />
+                ) : null}
+                {hasOrgCustomTemplate ? (
+                  <CustomTemplatePanels
+                    sessionId={sessionId}
+                    events={displayEvents}
+                    canEdit={canWrite && !sessionPaused && !isReplaying}
+                    onEventsChanged={async () => {
+                      await loadEvents(0);
+                    }}
+                  />
+                ) : activeTemplate ? (
+                  <TemplateStructuredPanels
+                    sessionId={sessionId}
+                    templateId={activeTemplate}
+                    events={displayEvents}
+                    canEdit={canWrite && !sessionPaused && !isReplaying}
+                    onEventsChanged={async () => {
+                      await loadEvents(0);
+                    }}
+                  />
+                ) : null}
+              </SoftCollapse>
             ) : null}
-          </ul>
-        )}
-        <div ref={bottomRef} />
+          </section>
+        </aside>
       </div>
 
-      <form onSubmit={onSubmit} className="mt-3 flex gap-2">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={inputPlaceholder}
-          disabled={isStreaming || loading || !inputEnabled}
-          className="min-w-0 flex-1 rounded-md border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-500 disabled:bg-neutral-100"
-        />
-        <button
-          type="submit"
-          disabled={isStreaming || loading || !draft.trim() || !inputEnabled}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-50"
+      {canManageMembers && !isReplaying ? (
+        <div
+          className={
+            inviteModalOpen
+              ? "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              : "hidden"
+          }
+          role="dialog"
+          aria-modal={inviteModalOpen}
+          aria-label="Invite people"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setInviteModalOpen(false);
+          }}
         >
-          {submitLabel}
-        </button>
-      </form>
+          <div className="w-full max-w-lg rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-xl">
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+              <h3 className="text-sm font-semibold text-[var(--foreground)]">
+                Invite to session
+              </h3>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setInviteModalOpen(false)}
+              >
+                Close
+              </Button>
+            </div>
+            <div className="flex gap-1 border-b border-[var(--border)] px-2 pt-2">
+              {(
+                [
+                  ["team", "Team member"],
+                  ["guest", "Guest"],
+                  ["external", "External collaborator"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setInviteTab(id)}
+                  className={`rounded-t-md px-3 py-1.5 text-xs ${
+                    inviteTab === id
+                      ? "bg-[var(--surface-2)] text-[var(--foreground)]"
+                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="px-4 py-3">
+              <div
+                data-testid="add-member-panel"
+                hidden={inviteTab !== "team"}
+              >
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    Same-org teammates only — existing Clerk users in your org
+                    (by email).
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      Email
+                      <input
+                        type="email"
+                        data-testid="add-member-email"
+                        value={memberEmail}
+                        onChange={(e) => setMemberEmail(e.target.value)}
+                        className="mt-0.5 block w-full min-w-[12rem] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[var(--foreground)]"
+                        placeholder="teammate@company.com"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      Role
+                      <NativeSelect
+                        data-testid="add-member-role"
+                        size="sm"
+                        value={memberRole}
+                        onChange={(e) =>
+                          setMemberRole(
+                            e.target.value as
+                              | "owner"
+                              | "pilot"
+                              | "co_pilot"
+                              | "reviewer"
+                              | "observer"
+                              | "auditor"
+                          )
+                        }
+                        className="mt-0.5 w-[9rem]"
+                      >
+                        <NativeSelectOption value="owner">
+                          owner
+                        </NativeSelectOption>
+                        <NativeSelectOption value="pilot">
+                          pilot
+                        </NativeSelectOption>
+                        <NativeSelectOption value="co_pilot">
+                          co_pilot
+                        </NativeSelectOption>
+                        <NativeSelectOption value="reviewer">
+                          reviewer
+                        </NativeSelectOption>
+                        <NativeSelectOption value="observer">
+                          observer
+                        </NativeSelectOption>
+                        <NativeSelectOption value="auditor">
+                          auditor
+                        </NativeSelectOption>
+                      </NativeSelect>
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="add-member"
+                      disabled={addingMember || !memberEmail.trim()}
+                      onClick={() => void onAddTeamMember()}
+                      className="btn-section rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                    >
+                      {addingMember ? "Adding…" : "Add"}
+                    </button>
+                  </div>
+                  {addMemberNotice ? (
+                    <p
+                      data-testid="add-member-notice"
+                      className="mt-2 text-xs text-[var(--ok)]"
+                    >
+                      {addMemberNotice}
+                    </p>
+                  ) : null}
+                </div>
+
+              <div
+                data-testid="guest-invite-panel"
+                hidden={inviteTab !== "guest"}
+              >
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    No account — magic link, temporary. Sets session to
+                    client-facing.
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      Role
+                      <NativeSelect
+                        size="sm"
+                        value={guestRole}
+                        onChange={(e) =>
+                          setGuestRole(
+                            e.target.value as "observer" | "reviewer"
+                          )
+                        }
+                        className="mt-0.5 w-[9rem]"
+                      >
+                        <NativeSelectOption value="observer">
+                          observer
+                        </NativeSelectOption>
+                        <NativeSelectOption value="reviewer">
+                          reviewer
+                        </NativeSelectOption>
+                      </NativeSelect>
+                    </label>
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      Guest org (optional)
+                      <input
+                        value={guestOrgName}
+                        onChange={(e) => setGuestOrgName(e.target.value)}
+                        className="mt-0.5 block rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[var(--foreground)]"
+                        placeholder="Acme Client"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="invite-guest"
+                      disabled={invitingGuest}
+                      onClick={() => void onInviteGuest()}
+                      className="rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-xs text-[var(--warn)] disabled:opacity-50"
+                    >
+                      {invitingGuest ? "Creating…" : "Generate link"}
+                    </button>
+                  </div>
+                  {guestInviteUrl ? (
+                    <p
+                      data-testid="guest-invite-url"
+                      className="mt-2 break-all font-mono text-xs text-[var(--warn)]"
+                    >
+                      {guestInviteUrl}
+                    </p>
+                  ) : null}
+                </div>
+
+              <div
+                data-testid="collaborator-invite-panel"
+                hidden={inviteTab !== "external"}
+              >
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    Clerk account required; session-only; does not join your org.
+                    Sets session client-facing.
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      Email
+                      <input
+                        type="email"
+                        data-testid="collaborator-invite-email"
+                        value={collaboratorEmail}
+                        onChange={(e) => setCollaboratorEmail(e.target.value)}
+                        className="mt-0.5 block w-full min-w-[12rem] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[var(--foreground)]"
+                        placeholder="freelancer@example.com"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      Role
+                      <NativeSelect
+                        data-testid="collaborator-invite-role"
+                        size="sm"
+                        value={collaboratorRole}
+                        onChange={(e) =>
+                          setCollaboratorRole(
+                            e.target.value as
+                              | "pilot"
+                              | "co_pilot"
+                              | "reviewer"
+                              | "observer"
+                          )
+                        }
+                        className="mt-0.5 w-[9rem]"
+                      >
+                        <NativeSelectOption value="pilot">
+                          pilot
+                        </NativeSelectOption>
+                        <NativeSelectOption value="co_pilot">
+                          co_pilot
+                        </NativeSelectOption>
+                        <NativeSelectOption value="reviewer">
+                          reviewer
+                        </NativeSelectOption>
+                        <NativeSelectOption value="observer">
+                          observer
+                        </NativeSelectOption>
+                      </NativeSelect>
+                    </label>
+                    <label className="text-xs text-[var(--muted-foreground)]">
+                      External org (optional)
+                      <input
+                        data-testid="collaborator-invite-org"
+                        value={collaboratorOrgName}
+                        onChange={(e) => setCollaboratorOrgName(e.target.value)}
+                        className="mt-0.5 block rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[var(--foreground)]"
+                        placeholder="Partner Co"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="invite-collaborator"
+                      disabled={
+                        invitingCollaborator || !collaboratorEmail.trim()
+                      }
+                      onClick={() => void onInviteCollaborator()}
+                      className="rounded-md border border-[var(--info-border)] bg-[var(--info-bg)] px-3 py-1.5 text-xs text-[var(--info)] disabled:opacity-50"
+                    >
+                      {invitingCollaborator ? "Creating…" : "Generate link"}
+                    </button>
+                  </div>
+                  {collaboratorInviteUrl ? (
+                    <p
+                      data-testid="collaborator-invite-url"
+                      className="mt-2 break-all font-mono text-xs text-[var(--info)]"
+                    >
+                      {collaboratorInviteUrl}
+                    </p>
+                  ) : null}
+                </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

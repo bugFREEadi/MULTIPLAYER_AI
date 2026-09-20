@@ -1,0 +1,50 @@
+◇ injected env (13) from .env.local // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  enable debug logging with { debug: true }
+NOTE: Clerk Testing Token acquired via clerkSetup()
+NOTE: Created Clerk test user user_3JCntH9zoxrlB8Bck3lBoi6XwJ5
+NOTE: Clerk UI sign-in succeeded (e2e.pass.1789174128860+clerk_test@example.com)
+NOTE: Running signed-in UI subset
+NOTE: Signed-in session url=http://localhost:3000/sessions
+NOTE: Handoff button not present after new session (may need events first)
+NOTE: Starting API feature matrix (real server + DB + mock AI)
+NOTE: API session 67b39c65-42eb-4700-864e-75cc66749f8b
+NOTE: Stream status 200
+NOTE: User + agent events present
+NOTE: Cross-org add-member correctly rejected (intentional org-scoped membership) — not a bug
+NOTE: Reviewer correctly blocked from user_message
+NOTE: Reviewer suggestion skipped — cross-org member was never added (expected)
+NOTE: Take control skipped — cross-org member was never added (expected)
+NOTE: Checkpoint policy created
+NOTE: Checkpoint raised / paused
+NOTE: Owner approve checkpoint OK (or already resolved)
+NOTE: Branch 838e9717-358c-447d-afc0-47c82426d43d
+NOTE: Branch isolation OK
+NOTE: Handoff API OK under ALLOW_DEV_AUTH
+NOTE: Cost payload keys=sessionId,costUsd,costUsdFormatted spend=0.007552
+NOTE: Tools OK keys=tools,available
+NOTE: Template incident_response OK
+NOTE: Template architecture_decision OK
+NOTE: Agent 52d79ce4-257e-4335-aaee-526844516073
+NOTE: Agent detail status 200
+NOTE: Memory extract OK {"inserted":[{"id":"b14b6c2e-0da3-424a-bac0-77ec4627f958","orgId":"2dd981bd-632e-437d-a39d-96a3b75ce78e","scope":"compan
+NOTE: Memory fact curated
+NOTE: Delegation nodes=3
+NOTE: Guest invitePath /guest/invite/mIDNZznk4plc8uK_skDLfkUL2QoRjo-I003enwKytVE
+NOTE: Context spine related_context=true (github may be disconnected)
+ISSUE #1: [broken] Create pattern failed
+NOTE: Playbook extract OK
+NOTE: Analytics keys=analytics
+NOTE: /api/org/budget → 200
+NOTE: /api/org/session-templates → 200
+NOTE: /api/org/invites → 200
+NOTE: Guest UI url=http://localhost:3000/guest/s/67b39c65-42eb-4700-864e-75cc66749f8b textLen=3174
+ISSUE #2: [broken] Guest UI hit 5xx
+NOTE: Compare page loaded url=http://localhost:3000/sessions/compare?left=67b39c65-42eb-4700-864e-75cc66749f8b&right=838e9717-358c-447d-afc0-47c82426d43d
+NOTE: Compare visual overlap card pairs=0
+NOTE: Compare Branches: no heavy visual overlap detected
+NOTE: Team settings reachable while signed in
+NOTE: No Next.js Issues badge visible on /sign-in in this headless run
+NOTE: Guest Next.js Dev Tools menu items: all: initial; | direction: ltr; | } | * Bootstrap Reboot v4.4.1 (https://getbootstrap.com/) | * Copyright 2011-2019 The Bootstrap Authors | * Copyright 2011-2019 Twitter, Inc. | * Licensed under MIT (https://github.com/twbs/bootstrap/blob/master/LICENSE) | */ | *, | *::before, | *::after { | box-sizing: border-box; | } | font-family: sans-serif; | line-height: 1.15; | -webkit-text-size-adjust: 100%; | -webkit-tap-highlight-color: rgba(0, 0, 0, 0); | } | article, | aside,
+
+DONE issues=2 → /Users/adityashukla/Desktop/MULTIPLAYER_AI/tmp-e2e-report/report.md

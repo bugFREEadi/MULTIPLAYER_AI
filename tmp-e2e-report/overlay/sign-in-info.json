@@ -1,0 +1,14 @@
+{
+  "info": {
+    "badgeAria": "Open Next.js Dev Tools",
+    "toastText": "[data-next-badge-root]{--timing:cubic-bezier(0.23,0.88,0.26,0.92);--duration-long:250ms;--color-outer-border:#171717;--color-inner-border:hsla(0,0%,100%,0.14);--color-hover-alpha-subtle:hsla(0,0%,100%,0.13);--color-hover-alpha-error:hsla(0,0%,100%,0.2);--color-hover-alpha-error-2:hsla(0,0%,100%,0.25);--mark-size:calc(var(--size) - var(--size-2) * 2);--focus-color:var(--color-blue-800);--focus-ring:2px solid var(--focus-color);&:has([data-next-badge][data-error='true']){--focus-color:#fff}}[data-",
+    "hasIssueDot": false,
+    "snippet": "<style>[data-next-badge-root]{--timing:cubic-bezier(0.23,0.88,0.26,0.92);--duration-long:250ms;--color-outer-border:#171717;--color-inner-border:hsla(0,0%,100%,0.14);--color-hover-alpha-subtle:hsla(0,0%,100%,0.13);--color-hover-alpha-error:hsla(0,0%,100%,0.2);--color-hover-alpha-error-2:hsla(0,0%,100%,0.25);--mark-size:calc(var(--size) - var(--size-2) * 2);--focus-color:var(--color-blue-800);--focus-ring:2px solid var(--focus-color);&:has([data-next-badge][data-error='true']){--focus-color:#fff}}[data-disabled-icon]{display:flex;align-items:center;justify-content:center;padding-right:4px}[data-next-badge]{width:var(--size);height:var(--size);display:flex;align-items:center;position:relative;background:rgba(0,0,0,0.8);box-shadow:0 0 0 1px var(--color-outer-border),inset 0 0 0 1px var(--color-inner-border),0px 16px 32px -8px rgba(0,0,0,0.24);backdrop-filter:blur(48px);border-radius:var(--rounded-full);user-select:none;cursor:pointer;scale:1;overflow:hidden;will-change:scale,box-shadow,width,background;transition:scale var(--duration-short) var(--timing),width var(--duration-long) var(--timing),box-shadow var(--duration-long) var(--timing),background var(--duration-short) ease;&:active[data-error='false']{scale:0.95}&[data-animate='true']:not(:hover){scale:1.02}&[data-error='false']:has([data-next-mark]:focus-visible){outline:var(--focus-ring);outline-offset:3px}&[data-error='true']{background:#ca2a30;--color-inner-border:#e5484d;[data-next-mark]{background:var(--color-hover-alp"
+  },
+  "menu": [
+    "RouteStatic",
+    "BundlerTurbopack",
+    "Route Info",
+    "Preferences"
+  ]
+}

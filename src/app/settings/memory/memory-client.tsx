@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type MemoryFact = {
   id: string;
@@ -14,14 +18,14 @@ type MemoryFact = {
   createdAt: string | null;
 };
 
+const FILTERS = ["pending", "curated", "rejected", "all"] as const;
+
 export default function MemoryCurationClient() {
   const [facts, setFacts] = useState<MemoryFact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"pending" | "curated" | "rejected" | "all">(
-    "pending"
-  );
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("pending");
 
   const load = useCallback(async () => {
     setError(null);
@@ -68,110 +72,123 @@ export default function MemoryCurationClient() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-6 py-10">
-      <header className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-neutral-500">
-            <Link href="/sessions" className="hover:underline">
-              Sessions
-            </Link>
-            {" / "}
-            Settings
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight">Memory</h1>
-          <p className="mt-1 text-sm text-neutral-600">
-            Review pending facts before they become authoritative org memory.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link href="/settings/agents" className="text-neutral-600 hover:underline">
-            Agents
-          </Link>
-          <Link href="/settings/tools" className="text-neutral-600 hover:underline">
-            Tools
-          </Link>
-        </div>
-      </header>
+    <main className="h-full overflow-y-auto">
+      <div className="settings-page space-y-8" data-section="memory">
+        <PageHeader
+          section="memory"
+          title="Memory"
+          description="Review pending facts before they become authoritative org memory."
+        />
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(["pending", "curated", "rejected", "all"] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setFilter(s)}
-            className={`rounded border px-2.5 py-1 text-xs ${
-              filter === s
-                ? "border-neutral-900 bg-neutral-900 text-white"
-                : "border-neutral-300 text-neutral-700"
-            }`}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-
-      {error ? (
-        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-
-      {loading ? (
-        <p className="text-sm text-neutral-500">Loading…</p>
-      ) : facts.length === 0 ? (
-        <p className="text-sm text-neutral-500">No facts in this view.</p>
-      ) : (
-        <ul className="space-y-3">
-          {facts.map((fact) => (
-            <li
-              key={fact.id}
-              data-testid={`memory-fact-${fact.id}`}
-              className="border border-neutral-200 p-4"
+        <div
+          className="settings-tabs"
+          role="tablist"
+          aria-label="Memory status filter"
+        >
+          {FILTERS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={filter === s}
+              aria-pressed={filter === s}
+              data-active={filter === s}
+              onClick={() => setFilter(s)}
+              className="settings-tab"
             >
-              <p className="text-sm text-neutral-900">{fact.fact}</p>
-              <p className="mt-2 text-xs text-neutral-500">
-                {fact.scope}
-                {fact.sourceSessionId ? (
-                  <>
-                    {" · "}
-                    <Link
-                      href={`/sessions/${fact.sourceSessionId}`}
-                      className="underline"
-                    >
-                      source session
-                    </Link>
-                    {fact.sourceEventSeq != null
-                      ? ` #${fact.sourceEventSeq}`
-                      : null}
-                  </>
-                ) : null}
-                {" · "}
-                {fact.status}
-              </p>
-              {fact.status === "pending" ? (
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={busyId === fact.id}
-                    onClick={() => void curate(fact.id, "curated")}
-                    className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs text-white disabled:opacity-50"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === fact.id}
-                    onClick={() => void curate(fact.id, "rejected")}
-                    className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs disabled:opacity-50"
-                  >
-                    Reject
-                  </button>
-                </div>
-              ) : null}
-            </li>
+              {s}
+            </button>
           ))}
-        </ul>
-      )}
+        </div>
+
+        {error ? (
+          <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-base text-[#ffb4b2]">
+            {error}
+          </p>
+        ) : null}
+
+        {loading ? (
+          <p className="card-prose">Loading…</p>
+        ) : facts.length === 0 ? (
+          <div className="settings-empty" data-testid="memory-empty">
+            <p className="text-lg font-semibold text-[var(--foreground)]">
+              No facts in this view.
+            </p>
+            <p className="card-prose mx-auto mt-2 max-w-md">
+              {filter === "pending"
+                ? "When sessions extract memory, pending facts will appear here for review."
+                : filter === "curated"
+                  ? "Approved facts will show up here once you curate them."
+                  : filter === "rejected"
+                    ? "Rejected facts will appear here after you dismiss them."
+                    : "No memory facts match this filter yet."}
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-4">
+            {facts.map((fact) => (
+              <li key={fact.id} data-testid={`memory-fact-${fact.id}`}>
+                <Card className="settings-card gap-0 py-0 section-card-hover transition-colors">
+                  <p className="card-prose text-[var(--foreground)]">
+                    {fact.fact}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant="secondary"
+                      className="rounded-full bg-[var(--surface-2)] text-[var(--muted-foreground)]"
+                    >
+                      {fact.scope}
+                    </Badge>
+                    <Badge
+                      className={
+                        fact.status === "pending"
+                          ? "rounded-full border border-[var(--accent-cream-border)] bg-[var(--accent-cream)] text-[var(--accent-cream-fg)]"
+                          : fact.status === "rejected"
+                            ? "rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[#ffb4b2]"
+                            : "rounded-full badge-section"
+                      }
+                    >
+                      {fact.status}
+                    </Badge>
+                    {fact.sourceSessionId ? (
+                      <Link
+                        href={`/sessions/${fact.sourceSessionId}`}
+                        className="text-sm section-link underline-offset-2 hover:underline"
+                      >
+                        source session
+                        {fact.sourceEventSeq != null
+                          ? ` #${fact.sourceEventSeq}`
+                          : ""}
+                      </Link>
+                    ) : null}
+                  </div>
+                  {fact.status === "pending" ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        disabled={busyId === fact.id}
+                        onClick={() => void curate(fact.id, "curated")}
+                        className="btn-section font-semibold"
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busyId === fact.id}
+                        onClick={() => void curate(fact.id, "rejected")}
+                        className="border-[var(--border)]"
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  ) : null}
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </main>
   );
 }

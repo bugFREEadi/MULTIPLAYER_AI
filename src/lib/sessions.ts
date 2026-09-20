@@ -18,6 +18,8 @@ export type SessionMemberPublic = {
   name: string | null;
   email: string | null;
   isGuest: boolean | null;
+  isExternal: boolean | null;
+  guestOrgName: string | null;
 };
 
 /**
@@ -65,12 +67,25 @@ export async function requireSessionAccess(
     .limit(1);
 
   if (!membership) {
-    throw new AuthError("Forbidden: not a member of this session", 403);
+    const who = guest
+      ? "this guest identity"
+      : "your account";
+    throw new AuthError(
+      `Forbidden: ${who} is not a member of this session — ask an owner/pilot to invite you, or open a session you belong to`,
+      403
+    );
   }
 
   if (membership.isGuest && session.visibility === "internal_only") {
     throw new AuthError(
       "Forbidden: internal_only sessions are not visible to guests",
+      403
+    );
+  }
+
+  if (membership.isExternal && session.visibility === "internal_only") {
+    throw new AuthError(
+      "Forbidden: internal_only sessions are not visible to external collaborators",
       403
     );
   }
@@ -97,6 +112,8 @@ export async function listSessionMembers(
       userId: sessionMembers.userId,
       role: sessionMembers.role,
       isGuest: sessionMembers.isGuest,
+      isExternal: sessionMembers.isExternal,
+      guestOrgName: sessionMembers.guestOrgName,
       name: users.name,
       email: users.email,
     })
@@ -110,6 +127,8 @@ export async function listSessionMembers(
     name: row.name,
     email: row.email,
     isGuest: row.isGuest,
+    isExternal: row.isExternal,
+    guestOrgName: row.guestOrgName,
   }));
 }
 
@@ -139,7 +158,10 @@ export async function takeSessionControl(opts: {
 
     const actorRow = members.find((m) => m.userId === actor.id);
     if (!actorRow) {
-      throw new AuthError("Forbidden: not a member of this session", 403);
+      throw new AuthError(
+        "Forbidden: your account is not a member of this session — ask an owner/pilot to invite you, or open a session you belong to",
+        403
+      );
     }
 
     const previousPilots = members.filter((m) => m.role === "pilot");
@@ -199,6 +221,13 @@ export async function takeSessionControl(opts: {
     };
   });
 
+  const membersBeforeLabel = await listSessionMembers(sessionId);
+  const nameFor = (userId: string | null) => {
+    if (!userId) return null;
+    const m = membersBeforeLabel.find((row) => row.userId === userId);
+    return m?.name?.trim() || m?.email?.trim() || userId.slice(0, 8);
+  };
+
   const roleChangeEvent = await appendSessionEvent({
     sessionId,
     eventType: "role_change",
@@ -208,6 +237,8 @@ export async function takeSessionControl(opts: {
       action: "take_control",
       new_pilot_user_id: actor.id,
       previous_pilot_user_id: result.previousPilotUserId,
+      new_pilot_name: nameFor(actor.id),
+      previous_pilot_name: nameFor(result.previousPilotUserId),
       changes: result.changes,
     },
   });

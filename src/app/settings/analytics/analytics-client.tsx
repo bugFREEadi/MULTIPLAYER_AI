@@ -2,6 +2,29 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 type Analytics = {
   period: { since: string; until: string; days: number };
@@ -58,21 +81,41 @@ function VolumeBars({
 }: {
   points: Array<{ day: string; count: number }>;
 }) {
-  const max = Math.max(1, ...points.map((p) => p.count));
   const recent = points.slice(-14);
+  const hasData = recent.some((p) => p.count > 0);
+  const max = Math.max(1, ...recent.map((p) => p.count));
+
+  if (recent.length === 0 || !hasData) {
+    return (
+      <div
+        className="mt-5 flex h-32 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-4 text-center"
+        data-testid="session-volume-chart"
+      >
+        <p className="text-sm font-medium text-[var(--foreground)]">
+          No session volume yet
+        </p>
+        <p className="form-helper mt-1">
+          Bars appear here as sessions are created in this window.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="mt-3 flex h-28 items-end gap-1"
+      className="mt-5 flex h-32 items-end gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 pb-2 pt-4"
       data-testid="session-volume-chart"
     >
       {recent.map((p) => (
-        <div key={p.day} className="flex flex-1 flex-col items-center gap-1">
-          <div
-            className="w-full min-h-[2px] rounded-t bg-neutral-800"
-            style={{ height: `${(p.count / max) * 100}%` }}
-            title={`${p.day}: ${p.count}`}
-          />
-          <span className="text-[9px] text-neutral-400">
+        <div key={p.day} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+          <div className="flex h-full w-full items-end">
+            <div
+              className="section-fill w-full min-h-[3px] rounded-t-md opacity-90"
+              style={{ height: `${Math.max(4, (p.count / max) * 100)}%` }}
+              title={`${p.day}: ${p.count}`}
+            />
+          </div>
+          <span className="truncate text-[10px] text-[var(--muted-foreground)]">
             {p.day.slice(5)}
           </span>
         </div>
@@ -112,240 +155,309 @@ export default function AnalyticsClient() {
   }, [load]);
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-neutral-900">
-            Session intelligence
-          </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Aggregations over sessions, checkpoints, take-control, and cost —
-            no new tables.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <Link href="/sessions" className="text-neutral-600 hover:underline">
-            Sessions
-          </Link>
-          <Link
-            href="/settings/agents"
-            className="text-neutral-600 hover:underline"
-          >
-            Agents
-          </Link>
-          <Link
-            href="/settings/budget"
-            className="text-neutral-600 hover:underline"
-          >
-            Budget
-          </Link>
-        </div>
-      </header>
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <label className="text-sm text-neutral-700">
-          Window
-          <select
-            data-testid="analytics-days"
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className="ml-2 border border-neutral-300 bg-white px-2 py-1 text-sm"
-          >
-            <option value={7}>7 days</option>
-            <option value={30}>30 days</option>
-            <option value={90}>90 days</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          data-testid="analytics-refresh"
-          disabled={refreshing || loading}
-          onClick={() => {
-            setRefreshing(true);
-            void load();
-          }}
-          className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50"
-        >
-          {refreshing ? "Refreshing…" : "Refresh"}
-        </button>
-      </div>
-
-      {error ? (
-        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-
-      {loading || !analytics ? (
-        <p className="text-sm text-neutral-500">Loading analytics…</p>
-      ) : (
-        <div className="space-y-6" data-testid="analytics-dashboard">
-          <section className="rounded-md border border-neutral-200 bg-white px-4 py-4">
-            <h2 className="text-sm font-semibold text-neutral-900">
-              Session volume
-            </h2>
-            <p
-              className="mt-1 text-2xl font-semibold tabular-nums"
-              data-testid="analytics-session-total"
-            >
-              {analytics.sessionVolume.total}
-            </p>
-            <p className="text-xs text-neutral-500">
-              Sessions created in last {analytics.period.days} days
-            </p>
-            <VolumeBars points={analytics.sessionVolume.byDay} />
-          </section>
-
-          <section className="rounded-md border border-neutral-200 bg-white px-4 py-4">
-            <h2 className="text-sm font-semibold text-neutral-900">
-              Checkpoint approval rate
-            </h2>
-            <div className="mt-2 flex flex-wrap gap-6">
-              <div>
-                <p
-                  className="text-2xl font-semibold tabular-nums"
-                  data-testid="analytics-approval-rate"
+    <main className="h-full overflow-y-auto">
+      <div className="settings-page space-y-8" data-section="analytics">
+        <PageHeader
+          section="analytics"
+          title="Session intelligence"
+          description="Aggregations over sessions, checkpoints, take-control, and cost — no new tables."
+          actions={
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm font-medium text-[var(--muted-foreground)]">
+                <span>Window</span>
+                <NativeSelect
+                  data-testid="analytics-days"
+                  size="sm"
+                  value={String(days)}
+                  onChange={(e) => setDays(Number(e.target.value))}
+                  className="w-[8rem]"
                 >
-                  {pct(analytics.checkpoints.approvalRate)}
-                </p>
-                <p className="text-xs text-neutral-500">
-                  {analytics.checkpoints.approved} approved ·{" "}
-                  {analytics.checkpoints.rejected} rejected
-                </p>
+                  <NativeSelectOption value="7">7 days</NativeSelectOption>
+                  <NativeSelectOption value="30">30 days</NativeSelectOption>
+                  <NativeSelectOption value="90">90 days</NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <Button
+                type="button"
+                data-testid="analytics-refresh"
+                disabled={refreshing || loading}
+                variant="outline"
+                onClick={() => {
+                  setRefreshing(true);
+                  void load();
+                }}
+                className="border-[var(--border)] bg-[var(--surface-2)]"
+              >
+                {refreshing ? "Refreshing…" : "Refresh"}
+              </Button>
+            </div>
+          }
+        />
+
+        {error ? (
+          <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-base text-[#ffb4b2]">
+            {error}
+          </p>
+        ) : null}
+
+        {loading || !analytics ? (
+          <p className="card-prose">Loading analytics…</p>
+        ) : (
+          <div className="space-y-6" data-testid="analytics-dashboard">
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Card className="settings-card gap-0 py-0 lg:col-span-2">
+                <CardHeader className="space-y-1 px-0 pb-0 pt-0">
+                  <p className="text-section-label">Volume</p>
+                  <CardTitle className="text-lg font-semibold text-[var(--foreground)]">
+                    Session volume
+                  </CardTitle>
+                  <CardDescription className="card-prose mt-1">
+                    Sessions created in last {analytics.period.days} days
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="px-0 pb-0 pt-4">
+                  <p
+                    className="stat-value"
+                    data-testid="analytics-session-total"
+                  >
+                    {analytics.sessionVolume.total}
+                  </p>
+                  <VolumeBars points={analytics.sessionVolume.byDay} />
+                </CardContent>
+              </Card>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+                <Card className="settings-card gap-0 py-0">
+                  <p className="text-section-label">Interventions</p>
+                  <p className="mt-2 text-lg font-semibold text-[var(--foreground)]">
+                    Intervention frequency
+                  </p>
+                  <p
+                    className="stat-value mt-3"
+                    data-testid="analytics-take-control"
+                  >
+                    {analytics.interventions.takeControlCount}
+                  </p>
+                  <p className="form-helper mt-1">
+                    Take-control events (Step 9) in window
+                  </p>
+                </Card>
+
+                <Card className="settings-card gap-0 py-0">
+                  <p className="text-section-label">Spend</p>
+                  <p className="mt-2 text-lg font-semibold text-[var(--foreground)]">
+                    Cost
+                  </p>
+                  <p
+                    className="stat-value mt-3"
+                    data-testid="analytics-cost-total"
+                  >
+                    {usd(analytics.costs.totalUsd)}
+                  </p>
+                  <p className="form-helper mt-1">Event cost_usd in window</p>
+                </Card>
               </div>
             </div>
-            {analytics.checkpoints.byPolicy.length > 0 ? (
-              <table className="mt-3 w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-neutral-200 text-xs text-neutral-500">
-                    <th className="py-1 font-medium">Policy</th>
-                    <th className="py-1 font-medium">Approved</th>
-                    <th className="py-1 font-medium">Rejected</th>
-                    <th className="py-1 font-medium">Rate</th>
-                  </tr>
-                </thead>
-                <tbody data-testid="analytics-checkpoint-policies">
-                  {analytics.checkpoints.byPolicy.map((row) => (
-                    <tr
-                      key={row.policyId ?? "none"}
-                      className="border-b border-neutral-100"
+
+            <Card className="settings-card gap-0 py-0">
+              <CardHeader className="space-y-1 px-0 pb-0 pt-0">
+                <p className="text-section-label">Governance</p>
+                <CardTitle className="text-lg font-semibold text-[var(--foreground)]">
+                  Checkpoint approval rate
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-0 pb-0 pt-4">
+                <div className="flex flex-wrap items-end gap-6">
+                  <div>
+                    <p
+                      className="stat-value"
+                      data-testid="analytics-approval-rate"
                     >
-                      <td className="py-1.5">
-                        {row.policyName ?? "Unknown policy"}
-                      </td>
-                      <td className="py-1.5 tabular-nums">{row.approved}</td>
-                      <td className="py-1.5 tabular-nums">{row.rejected}</td>
-                      <td className="py-1.5 tabular-nums">
-                        {pct(row.approvalRate)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="mt-2 text-sm text-neutral-500">
-                No checkpoint resolutions in this window.
-              </p>
-            )}
-          </section>
+                      {pct(analytics.checkpoints.approvalRate)}
+                    </p>
+                    <p className="form-helper mt-1">
+                      {analytics.checkpoints.approved} approved ·{" "}
+                      {analytics.checkpoints.rejected} rejected
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge className="badge-section rounded-full">
+                      {analytics.checkpoints.total} total
+                    </Badge>
+                  </div>
+                </div>
 
-          <section className="rounded-md border border-neutral-200 bg-white px-4 py-4">
-            <h2 className="text-sm font-semibold text-neutral-900">
-              Intervention frequency
-            </h2>
-            <p
-              className="mt-1 text-2xl font-semibold tabular-nums"
-              data-testid="analytics-take-control"
-            >
-              {analytics.interventions.takeControlCount}
-            </p>
-            <p className="text-xs text-neutral-500">
-              Take-control events (Step 9) in window
-            </p>
-          </section>
+                {analytics.checkpoints.byPolicy.length > 0 ? (
+                  <div className="mt-5 overflow-hidden rounded-xl border border-[var(--border)]">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-[var(--border)] bg-[var(--surface-2)] hover:bg-[var(--surface-2)]">
+                          <TableHead className="text-[var(--muted-foreground)]">
+                            Policy
+                          </TableHead>
+                          <TableHead className="text-[var(--muted-foreground)]">
+                            Approved
+                          </TableHead>
+                          <TableHead className="text-[var(--muted-foreground)]">
+                            Rejected
+                          </TableHead>
+                          <TableHead className="text-[var(--muted-foreground)]">
+                            Rate
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody data-testid="analytics-checkpoint-policies">
+                        {analytics.checkpoints.byPolicy.map((row) => (
+                          <TableRow
+                            key={row.policyId ?? "none"}
+                            className="border-[var(--border)]"
+                          >
+                            <TableCell className="font-medium text-[var(--foreground)]">
+                              {row.policyName ?? "Unknown policy"}
+                            </TableCell>
+                            <TableCell className="tabular-nums text-[var(--muted-foreground)]">
+                              {row.approved}
+                            </TableCell>
+                            <TableCell className="tabular-nums text-[var(--muted-foreground)]">
+                              {row.rejected}
+                            </TableCell>
+                            <TableCell className="tabular-nums text-[var(--foreground)]">
+                              {pct(row.approvalRate)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ) : (
+                  <div className="settings-empty mt-5 py-10">
+                    <p className="text-base font-medium text-[var(--foreground)]">
+                      No checkpoint resolutions in this window.
+                    </p>
+                    <p className="mt-1 text-meta">
+                      Policy-level approval rates will show once checkpoints are
+                      resolved.
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
-          <section className="rounded-md border border-neutral-200 bg-white px-4 py-4">
-            <h2 className="text-sm font-semibold text-neutral-900">
-              Cost
-            </h2>
-            <p
-              className="mt-1 text-2xl font-semibold tabular-nums"
-              data-testid="analytics-cost-total"
-            >
-              {usd(analytics.costs.totalUsd)}
-            </p>
-            <p className="text-xs text-neutral-500">
-              Event cost_usd in window
-            </p>
+            <Card className="settings-card gap-0 py-0">
+              <CardHeader className="space-y-1 px-0 pb-0 pt-0">
+                <p className="text-section-label">Cost detail</p>
+                <CardTitle className="text-lg font-semibold text-[var(--foreground)]">
+                  Breakdown
+                </CardTitle>
+                <CardDescription className="card-prose mt-1">
+                  Per-agent metrics and recent session spend in this window.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6 px-0 pb-0 pt-5">
+                <div>
+                  <p className="text-section-label">
+                    Per agent (Step 17 metrics)
+                  </p>
+                  {analytics.costs.perAgent.length === 0 ? (
+                    <div className="settings-empty mt-3 py-8">
+                      <p className="text-base font-medium text-[var(--foreground)]">
+                        No agents yet.
+                      </p>
+                      <p className="mt-1 text-meta">
+                        Register agents in Agent Fleet to see run cost metrics
+                        here.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--border)]">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="border-[var(--border)] bg-[var(--surface-2)] hover:bg-[var(--surface-2)]">
+                            <TableHead className="text-[var(--muted-foreground)]">
+                              Agent
+                            </TableHead>
+                            <TableHead className="text-[var(--muted-foreground)]">
+                              Runs
+                            </TableHead>
+                            <TableHead className="text-[var(--muted-foreground)]">
+                              Avg cost
+                            </TableHead>
+                            <TableHead className="text-[var(--muted-foreground)]">
+                              Fail rate
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody data-testid="analytics-agent-costs">
+                          {analytics.costs.perAgent.map((a) => (
+                            <TableRow
+                              key={a.agentId}
+                              className="border-[var(--border)]"
+                            >
+                              <TableCell className="font-medium text-[var(--foreground)]">
+                                {a.name} v{a.version}
+                              </TableCell>
+                              <TableCell className="tabular-nums text-[var(--muted-foreground)]">
+                                {a.runCount}
+                              </TableCell>
+                              <TableCell className="tabular-nums text-[var(--muted-foreground)]">
+                                {usd(a.avgCostUsd)}
+                              </TableCell>
+                              <TableCell className="tabular-nums text-[var(--foreground)]">
+                                {pct(a.failRate)}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </div>
 
-            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-              Per agent (Step 17 metrics)
-            </h3>
-            {analytics.costs.perAgent.length === 0 ? (
-              <p className="mt-1 text-sm text-neutral-500">No agents yet.</p>
-            ) : (
-              <table className="mt-2 w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-neutral-200 text-xs text-neutral-500">
-                    <th className="py-1 font-medium">Agent</th>
-                    <th className="py-1 font-medium">Runs</th>
-                    <th className="py-1 font-medium">Avg cost</th>
-                    <th className="py-1 font-medium">Fail rate</th>
-                  </tr>
-                </thead>
-                <tbody data-testid="analytics-agent-costs">
-                  {analytics.costs.perAgent.map((a) => (
-                    <tr
-                      key={a.agentId}
-                      className="border-b border-neutral-100"
+                <Separator className="bg-[var(--border)]" />
+
+                <div>
+                  <p className="text-section-label">
+                    Per session (window spend)
+                  </p>
+                  {analytics.costs.perSession.length === 0 ? (
+                    <div className="settings-empty mt-3 py-8">
+                      <p className="text-base font-medium text-[var(--foreground)]">
+                        No sessions.
+                      </p>
+                      <p className="mt-1 text-meta">
+                        Session-level spend will list here once events accrue
+                        cost.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul
+                      className="mt-3 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+                      data-testid="analytics-session-costs"
                     >
-                      <td className="py-1.5">
-                        {a.name} v{a.version}
-                      </td>
-                      <td className="py-1.5 tabular-nums">{a.runCount}</td>
-                      <td className="py-1.5 tabular-nums">
-                        {usd(a.avgCostUsd)}
-                      </td>
-                      <td className="py-1.5 tabular-nums">
-                        {pct(a.failRate)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-
-            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-              Per session (window spend)
-            </h3>
-            {analytics.costs.perSession.length === 0 ? (
-              <p className="mt-1 text-sm text-neutral-500">No sessions.</p>
-            ) : (
-              <ul
-                className="mt-2 max-h-48 space-y-1 overflow-y-auto text-sm"
-                data-testid="analytics-session-costs"
-              >
-                {analytics.costs.perSession.slice(0, 20).map((s) => (
-                  <li
-                    key={s.sessionId}
-                    className="flex justify-between gap-2 border-b border-neutral-50 py-1"
-                  >
-                    <Link
-                      href={`/sessions/${s.sessionId}`}
-                      className="truncate underline"
-                    >
-                      {s.title?.trim() || s.sessionId.slice(0, 8)}
-                    </Link>
-                    <span className="shrink-0 tabular-nums text-neutral-700">
-                      {usd(s.costUsd)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      )}
+                      {analytics.costs.perSession.slice(0, 20).map((s) => (
+                        <li
+                          key={s.sessionId}
+                          className="flex justify-between gap-3 border-b border-[var(--border)] py-2.5 last:border-0"
+                        >
+                          <Link
+                            href={`/sessions/${s.sessionId}`}
+                            className="section-link truncate text-sm font-medium underline-offset-2 hover:underline"
+                          >
+                            {s.title?.trim() || s.sessionId.slice(0, 8)}
+                          </Link>
+                          <span className="shrink-0 font-mono text-sm tabular-nums text-[var(--muted-foreground)]">
+                            {usd(s.costUsd)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </div>
     </main>
   );
 }

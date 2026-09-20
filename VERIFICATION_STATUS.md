@@ -76,6 +76,7 @@ Also includes Clerk Core 3 migration (`Show`, `ClerkProvider` inside `<body>`, r
 **FULLY VERIFIED** (2026-09-06) — checkpoint policies + pause/resume.
 - Table `checkpoint_policies` (migration `0001`); triggers `keyword` | `manual` evaluated now; `tool_call` / `budget_threshold` reserved for Steps 14 / 13
 - Single evaluator `evaluatePolicies` in `src/lib/checkpoints.ts` — extend trigger union later, do not replace
+- Keyword match supports `trigger_config.keyword` (legacy string) **and** `trigger_config.keywords` (string[]); `/settings/policies` seeds a default eng/ops keyword set with chip add/remove UI (2026-09-09 UX)
 - `checkpoint_raised` / `checkpoint_resolved` via `appendSessionEvent` → Redis/SSE fan-out; session `status=paused_checkpoint` blocks new turns
 - `POST /api/sessions/:id/checkpoints/:eventId/resolve` — only `required_role` may approve/reject; approve resumes and runs the deferred agent turn
 - UI: rose checkpoint card with Approve/Reject; pause banner; org policy CRUD at `/settings/policies`
@@ -100,13 +101,14 @@ Also includes Clerk Core 3 migration (`Show`, `ClerkProvider` inside `<body>`, r
 - Real LLM brief quality/token usage unchecked until `MOCK_AI_RESPONSES=false` + valid `ANTHROPIC_API_KEY`
 
 ### Step 13
-**MOCK-VERIFIED ONLY — needs re-verification with real API key** (2026-09-06).
+**MOCK-VERIFIED ONLY — needs re-verification with real API key** (2026-09-06; spend-check UX fix 2026-09-09).
 - Table `budget_limits` (migration `0003`): `org_id` PK, `monthly_limit_usd`, `alert_threshold_pct` (default 80), plus job-maintained `soft_locked` / `alert_active`
 - Shared Sonnet 5 pricing (`$2` / `$10` per MTok) in `src/lib/pricing.ts` — mock fake tokens and real usage both use the same cost formula; agent_message / agent_tool_call (and handoff) persist `token_usage` + `cost_usd`
 - `GET /api/sessions/:id/cost` — `sum(cost_usd)`; UI cost meter sums event `costUsd` from history + Step 8 live fan-out
 - Org dashboard `/settings/budget` + `GET|PUT|POST /api/org/budget`; Inngest hourly `scheduled-budget-checks`
+- **Spend-check fix (2026-09-09):** dashboard alert/soft-lock badges read **persisted** `budget_limits` flags (updated by `evaluateOrgBudget` via Save / POST Run spend check / cron). Soft-lock **enforcement** still uses live monthly spend so writes do not wait on the job. Button no longer silently disabled when no limit; shows explicit check result notice.
 - Soft-lock (402) blocks **new** sessions/messages/branches when monthly spend ≥ limit; existing session status unchanged (not killed)
-- Verified (mock): meter matches event sum; alert at threshold; soft-lock blocks new session/message; existing session stays `active`
+- Verified (mock): meter matches event sum; alert at threshold; soft-lock blocks new session/message; existing session stays `active`; Run spend check persists flags and updates UI
 - Real Anthropic `token_usage` numbers still need re-check against this aggregation once `MOCK_AI_RESPONSES=false` + valid key
 
 ### Step 14
@@ -324,6 +326,40 @@ Verified (`scripts/verify-step24.ts` with `shim-server-only`):
 3. After adding another session + cost, re-fetch reflects the new totals
 
 No MOCK exception for this step.
+
+---
+
+## Post–Phase 2 product gaps (2026-09-09) — NOT Phase 3
+
+### Invite paths (three + org join)
+
+Documented in `src/lib/collaborator-invites.ts` header comment:
+
+| Path | Who | Auth | Org effect | Session list |
+|---|---|---|---|---|
+| **Add team member** | Same-org Clerk user | Existing account | none | Sees all org sessions (existing) |
+| **Invite external collaborator** | Freelancer / contractor | Clerk sign-in/up; email must match | **never** moves `users.org_id` | Membership-only (their own org + invited sessions) |
+| **Invite guest** | Client, temporary | Magic-link cookie (`mp_guest_session`) | n/a | Guest cookie session only |
+| **Invite to organization** (`/settings/team`) | Employee / teammate | Clerk; accept sets `users.org_id` | joins host org | Then same-org behavior |
+
+Security verified (`scripts/verify-invites-and-types.ts`):
+- External accept → `session_members.is_external=true`; org_id unchanged
+- External cannot `requireSessionAccess` other host sessions by URL
+- Invite forces `client_facing`; external blocked from `internal_only`
+- Org invite moves teammate into host org
+- Guest cookie still ignored on `requireAppUser` routes (unchanged)
+
+UI: session side rail — Add team member / Invite external collaborator / Invite guest. Org invites: `/settings/team`.
+
+### Session types (built-ins + custom)
+
+- Built-ins expanded in `src/lib/session-templates.ts` (incident, architecture, bug_triage, post_mortem, code_review, product_decision, competitive_research, legal_review, client_deliverable) + Generic
+- **Context Spine:** only templates with `relatedContext: true` (incident_response, architecture_decision) seed related_context
+- Custom org types: table `org_session_templates`; UI `/settings/session-types`; New Session picker sections Generic | Built-in | Org custom
+- Custom sessions use shared timeline + `CustomTemplatePanels` (field_defs on `template_state`)
+- Session type ≠ Pattern (patterns remain agents + checkpoints)
+
+Verified: custom type create + seed; builtins relatedContext flags; tsc clean
 
 ---
 

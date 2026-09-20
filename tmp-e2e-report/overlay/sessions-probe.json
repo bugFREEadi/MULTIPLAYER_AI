@@ -1,0 +1,278 @@
+{
+  "info": {
+    "count": 59,
+    "interesting": [
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ":host {\n  all: initial;\n\n  /* the direction property is not reset by 'all' */\n  direction: ltr;\n}\n\n/",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ":host {\n  /* \n   * Although the style applied to the shadow host is isolated,\n   * the element that ",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ":host(.dark) {\n  --color-font: white;\n  --color-backdrop: rgba(0, 0, 0, 0.8);\n  --color-border-shado",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ":host {\n  /*\n   * CAUTION: THIS IS A WORKAROUND!\n   * The code frame renderer (next-code-frame) uses",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "/* devtool global css variables */\n:host {\n  /* variables */\n  --top-z-index: 2147483647;\n}\n\n/* glob",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".nextjs-toast {\n  position: fixed;\n  z-index: var(--top-z-index);\n  max-width: 420px;\n  box-shadow: ",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "[data-nextjs-toast] {\n  &[data-hidden='true'] {\n    display: none;\n  }\n}\n\n.dev-tools-indicator-menu ",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".resize-container {\n  position: absolute;\n  /* todo: better z index */\n  z-index: 10;\n  /* todo: is ",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "/* Panel container base styles with dynamic positioning and sizing */\n.dynamic-panel-container {\n  p",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".segment-explorer-content {\n  font-size: var(--size-14);\n  padding: 0 8px;\n  width: 100%;\n  height: ",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".segment-boundary-trigger {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  padding: 4px 6px;\n",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".tooltip-wrapper {\n  position: relative;\n  display: inline-block;\n  line-height: 1;\n}\n\n.tooltip {\n  ",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".instant-nav-panel {\n  display: flex;\n  flex-direction: column;\n  height: auto;\n}\n\n.instant-nav-cont",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".request-insights-panel {\n  display: grid;\n  grid-template-columns: minmax(210px, 320px) minmax(420p",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "/* Panel content padding styles */\n.panel-content {\n  padding: 16px;\n  padding-top: 8px;\n  overflow:",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": ".nextjs-data-copy-button{color:inherit;svg{width:var(--size-16);height:var(--size-16)}}.nextjs-data-",
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Route\nStatic\nBundler\nTurbopack\nRoute Info\nPreferences",
+        "cls": "panel-route"
+      },
+      {
+        "tag": "DIV",
+        "role": "menu",
+        "aria": "Next.js Dev Tools Items",
+        "data": null,
+        "text": "Route\nStatic\nBundler\nTurbopack\nRoute Info\nPreferences",
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Route\nStatic\nBundler\nTurbopack\nRoute Info",
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "role": "menuitem",
+        "aria": null,
+        "data": null,
+        "text": "Route\nStatic",
+        "cls": "dev-tools-indicator-item"
+      },
+      {
+        "tag": "SPAN",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Route",
+        "cls": "dev-tools-indicator-label"
+      },
+      {
+        "tag": "SPAN",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Static",
+        "cls": "dev-tools-indicator-value"
+      },
+      {
+        "tag": "DIV",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Bundler\nTurbopack",
+        "cls": "dev-tools-indicator-item"
+      },
+      {
+        "tag": "SPAN",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Bundler",
+        "cls": "dev-tools-indicator-label"
+      },
+      {
+        "tag": "SPAN",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Turbopack",
+        "cls": "dev-tools-indicator-value"
+      },
+      {
+        "tag": "DIV",
+        "role": "menuitem",
+        "aria": null,
+        "data": null,
+        "text": "Route Info",
+        "cls": "dev-tools-indicator-item"
+      },
+      {
+        "tag": "SPAN",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Route Info",
+        "cls": "dev-tools-indicator-label"
+      },
+      {
+        "tag": "DIV",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Preferences",
+        "cls": "dev-tools-indicator-footer"
+      },
+      {
+        "tag": "DIV",
+        "role": "menuitem",
+        "aria": null,
+        "data": null,
+        "text": "Preferences",
+        "cls": "dev-tools-indicator-item"
+      },
+      {
+        "tag": "SPAN",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "Preferences",
+        "cls": "dev-tools-indicator-label"
+      },
+      {
+        "tag": "DIV",
+        "role": null,
+        "aria": null,
+        "data": "true",
+        "text": "",
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "role": null,
+        "aria": null,
+        "data": null,
+        "text": "[data-next-badge-root]{--timing:cubic-bezier(0.23,0.88,0.26,0.92);--duration-long:250ms;--color-oute",
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "role": null,
+        "aria": "Close Next.js Dev Tools",
+        "data": "true",
+        "text": "",
+        "cls": ""
+      }
+    ]
+  },
+  "toast": 1,
+  "logs": [
+    {
+      "type": "warning",
+      "text": "Clerk: Clerk has been loaded with development keys. Development instances have strict usage limits and should not be used when deploying your application to production. Learn more: https://clerk.com/docs/deployments/overview"
+    }
+  ]
+}

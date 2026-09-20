@@ -13,8 +13,8 @@ type RouteContext = {
 /** GET /api/sessions/:id/events?since=N — events with sequence_number > N (default 0). */
 export async function GET(request: Request, context: RouteContext) {
   try {
-    const actor = await requireActor();
     const { id: sessionId } = await context.params;
+    const actor = await requireActor({ sessionId });
     await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
 
     const { searchParams } = new URL(request.url);
@@ -44,8 +44,8 @@ export async function GET(request: Request, context: RouteContext) {
  */
 export async function POST(request: Request, context: RouteContext) {
   try {
-    const actor = await requireActor();
     const { id: sessionId } = await context.params;
+    const actor = await requireActor({ sessionId });
     const { session } = await requireSessionPermission(
       actor.user,
       sessionId,

@@ -1,5 +1,6 @@
 import { SignUp } from "@clerk/nextjs";
 import Link from "next/link";
+import { safeAppRedirectPath } from "@/lib/safe-redirect";
 
 function hasRealClerkKeys() {
   return (
@@ -10,7 +11,11 @@ function hasRealClerkKeys() {
   );
 }
 
-export default function SignUpPage() {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   if (!hasRealClerkKeys()) {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 px-6">
@@ -26,11 +31,21 @@ export default function SignUpPage() {
     );
   }
 
+  const params = await searchParams;
+  const forceRedirectUrl =
+    safeAppRedirectPath(params.redirect_url) ?? "/post-auth";
+
+  const signInUrl =
+    forceRedirectUrl !== "/post-auth"
+      ? `/sign-in?redirect_url=${encodeURIComponent(forceRedirectUrl)}`
+      : "/sign-in";
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
       <SignUp
-        forceRedirectUrl="/sessions"
-        signInUrl="/sign-in"
+        forceRedirectUrl={forceRedirectUrl}
+        fallbackRedirectUrl="/post-auth"
+        signInUrl={signInUrl}
         appearance={{
           elements: {
             rootBox: "mx-auto",

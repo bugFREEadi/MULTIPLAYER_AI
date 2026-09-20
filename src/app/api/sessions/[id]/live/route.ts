@@ -20,8 +20,8 @@ export const runtime = "nodejs";
  */
 export async function GET(request: Request, context: RouteContext) {
   try {
-    const actor = await requireActor();
     const { id: sessionId } = await context.params;
+    const actor = await requireActor({ sessionId });
     await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
 
     const channel = sessionChannel(sessionId);

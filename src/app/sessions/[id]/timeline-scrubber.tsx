@@ -6,29 +6,31 @@ type ScrubEvent = {
   eventType: string;
 };
 
-function markerClass(eventType: string): string {
+function markerKind(
+  eventType: string
+): "regular" | "checkpoint" | "branch" {
   switch (eventType) {
-    case "user_message":
-      return "bg-neutral-900";
-    case "agent_message":
-    case "agent_tool_call":
-      return "bg-neutral-400";
     case "checkpoint_raised":
-      return "bg-rose-500";
     case "checkpoint_resolved":
-      return "bg-rose-300";
+      return "checkpoint";
     case "handoff_brief":
-      return "bg-sky-500";
+    case "role_change":
     case "suggestion":
-      return "bg-amber-400";
     case "template_state":
     case "template_update":
-      return "bg-indigo-400";
-    case "role_change":
-      return "bg-emerald-500";
+    case "pattern_scaffold":
+    case "playbook_extracted":
+      return "branch";
     default:
-      return "bg-neutral-300";
+      return "regular";
   }
+}
+
+function markerDotClass(eventType: string): string {
+  const kind = markerKind(eventType);
+  if (kind === "checkpoint") return "bg-[var(--accent-pink)]";
+  if (kind === "branch") return "bg-[#737373]";
+  return "bg-[#525252]";
 }
 
 function shortLabel(eventType: string): string {
@@ -60,7 +62,6 @@ function shortLabel(eventType: string): string {
 
 type Props = {
   events: ScrubEvent[];
-  /** null = live (at latest) */
   throughSequence: number | null;
   onScrub: (sequenceNumber: number) => void;
   onReturnLive: () => void;
@@ -68,7 +69,7 @@ type Props = {
 
 /**
  * Timeline scrubber — Feature 1.6 / 1.7 (Step 16).
- * Click a marker to reconstruct session state for events 0..N.
+ * Compact track; click a marker to reconstruct events 0..N.
  */
 export default function TimelineScrubber({
   events,
@@ -85,42 +86,45 @@ export default function TimelineScrubber({
     return (
       <section
         data-testid="timeline-scrubber"
-        className="mb-3 rounded-md border border-dashed border-neutral-300 px-3 py-2 text-xs text-neutral-500"
+        className="text-xs text-[var(--text-tertiary)]"
       >
-        Timeline empty — events appear here as the session progresses.
+        Timeline empty — events appear as the session progresses.
       </section>
     );
   }
 
+  const progressPct =
+    liveSeq > 0 ? Math.min(100, Math.max(0, (activeSeq / liveSeq) * 100)) : 0;
+
   return (
-    <section
-      data-testid="timeline-scrubber"
-      className="mb-3 rounded-md border border-neutral-200 bg-white px-3 py-2"
-    >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-          Timeline
-        </h2>
+    <section data-testid="timeline-scrubber" className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-[var(--muted-foreground)]">Timeline</p>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] text-neutral-500">
-            {isLive ? `live · #${liveSeq}` : `as of #${activeSeq} / #${liveSeq}`}
+          <span className="font-mono text-[10px] text-[var(--text-tertiary)]">
+            {isLive ? `live · #${liveSeq}` : `#${activeSeq} / #${liveSeq}`}
           </span>
           {!isLive ? (
             <button
               type="button"
               data-testid="return-to-live"
               onClick={onReturnLive}
-              className="rounded border border-neutral-300 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-700 hover:bg-neutral-50"
+              className="text-[10px] font-medium text-[var(--accent-pink)] hover:underline"
             >
-              Return to live
+              Live
             </button>
           ) : null}
         </div>
       </div>
 
-      <div className="relative">
-        <div className="absolute top-1/2 right-0 left-0 h-px -translate-y-1/2 bg-neutral-200" />
-        <ol className="relative flex flex-wrap items-center gap-1.5">
+      <div className="timeline-track">
+        <div className="timeline-track-line" aria-hidden>
+          <div
+            className="timeline-track-progress"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <ol className="relative z-[1] flex w-full flex-wrap items-center gap-1">
           {events.map((event) => {
             const selected = event.sequenceNumber === activeSeq;
             const past =
@@ -134,23 +138,25 @@ export default function TimelineScrubber({
                   aria-label={`Jump to event ${event.sequenceNumber} (${event.eventType})`}
                   aria-pressed={selected}
                   onClick={() => onScrub(event.sequenceNumber)}
-                  className={`group relative flex h-7 min-w-7 flex-col items-center justify-center rounded-md border px-1.5 transition ${
+                  className={`group relative flex h-6 min-w-6 flex-col items-center justify-center rounded px-1 transition ${
                     selected
-                      ? "border-neutral-900 bg-neutral-900 text-white"
+                      ? "bg-[var(--accent-pink-muted)] ring-1 ring-[var(--accent-pink)]/50"
                       : past
-                        ? "border-neutral-300 bg-neutral-50 text-neutral-700 hover:border-neutral-500"
-                        : "border-neutral-200 bg-white text-neutral-400 hover:border-neutral-400"
+                        ? "hover:bg-[var(--surface-hover)]"
+                        : "opacity-50 hover:opacity-80"
                   }`}
                 >
                   <span
-                    className={`mb-0.5 h-1.5 w-1.5 rounded-full ${
-                      selected ? "bg-white" : markerClass(event.eventType)
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      selected
+                        ? "bg-[var(--accent-pink)]"
+                        : markerDotClass(event.eventType)
                     }`}
                   />
-                  <span className="text-[9px] leading-none font-medium">
+                  <span className="mt-0.5 text-[8px] leading-none text-[var(--text-tertiary)]">
                     {event.sequenceNumber}
                   </span>
-                  <span className="pointer-events-none absolute -bottom-5 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-neutral-900 px-1.5 py-0.5 text-[9px] text-white group-hover:block">
+                  <span className="pointer-events-none absolute -bottom-5 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[9px] text-[var(--foreground)] ring-1 ring-[var(--border)] group-hover:block">
                     {shortLabel(event.eventType)}
                   </span>
                 </button>
@@ -160,20 +166,34 @@ export default function TimelineScrubber({
         </ol>
       </div>
 
+      <div className="timeline-legend" aria-label="Timeline legend">
+        <span className="timeline-legend-item">
+          <span className="timeline-legend-dot bg-[#525252]" />
+          Event
+        </span>
+        <span className="timeline-legend-item">
+          <span className="timeline-legend-dot bg-[var(--accent-pink)]" />
+          Checkpoint
+        </span>
+        <span className="timeline-legend-item">
+          <span className="timeline-legend-dot bg-[#737373]" />
+          System
+        </span>
+      </div>
+
       {!isLive ? (
         <p
           data-testid="replay-banner"
-          className="mt-3 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs text-indigo-950"
+          className="text-xs text-[var(--muted-foreground)]"
         >
-          Viewing session as of event #{activeSeq} —{" "}
+          Viewing as of #{activeSeq}.{" "}
           <button
             type="button"
             onClick={onReturnLive}
-            className="font-medium underline"
+            className="font-medium text-[var(--accent-pink)] underline-offset-2 hover:underline"
           >
             Return to live
           </button>
-          . New live events still arrive in the background.
         </p>
       ) : null}
     </section>

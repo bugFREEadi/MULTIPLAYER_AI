@@ -1,4 +1,4 @@
-import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { AuthError, jsonError, requireActor, requireAppUser } from "@/lib/auth";
 import {
   buildSessionContextText,
   retrieveMemoryForSession,
@@ -14,13 +14,17 @@ type RouteContext = {
 
 /**
  * GET /api/sessions/:id/memory — recall curated facts for current session context.
- * Any session member may view recalled memory.
+ * Any session member (including guests) may view recalled memory.
  */
 export async function GET(_request: Request, context: RouteContext) {
   try {
-    const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    const { session } = await requireSessionAccess(user, sessionId);
+    const actor = await requireActor({ sessionId });
+    const { session } = await requireSessionAccess(
+      actor.user,
+      sessionId,
+      actor.guestSessionId
+    );
     if (!session.orgId) {
       throw new AuthError("Session has no organization", 400);
     }
@@ -29,7 +33,7 @@ export async function GET(_request: Request, context: RouteContext) {
     const facts = await retrieveMemoryForSession({
       orgId: session.orgId,
       sessionId,
-      userId: user.id,
+      userId: actor.user.id,
       contextText: contextText || session.title || "session",
     });
 

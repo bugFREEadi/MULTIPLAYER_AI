@@ -1,0 +1,674 @@
+/* Cream editorial landing — shared layout + type system */
+.landing {
+  --bg: #f7f5f0;
+  --bg-soft: #f0ede6;
+  --bg-white: #fffefb;
+  --surface-dark: #111111;
+  --surface-dark-2: #1a1a1a;
+  --text: #141414;
+  --text-muted: #5c5a55;
+  --text-faint: #8a8780;
+  --text-on-dark: #f5f3ee;
+  --text-muted-on-dark: #a8a59e;
+  --accent: #e85d33;
+  --accent-hover: #d14e28;
+  --accent-soft: rgba(232, 93, 51, 0.12);
+  --border: rgba(20, 20, 20, 0.08);
+  --border-dark: rgba(255, 255, 255, 0.1);
+  --radius-card: 0px;
+
+  /* Type scale — exact inspected tokens (desktop) */
+  --eyebrow: 0.75rem;
+  --body-lg: 1.125rem;
+  --body: 1.0625rem;
+
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans), var(--font-grotesk), system-ui, sans-serif;
+  /* Do NOT set overflow-x/y here — non-visible overflow on either axis
+     creates a scroll container and kills position:sticky descendants. */
+}
+
+/* Shared text rendering for typed tiers */
+.landing .hl-display,
+.landing .heading-hero,
+.landing .hero-sub,
+.landing .hl-section,
+.landing .hl-closer,
+.landing .heading-section,
+.landing .hl-section-lg,
+.landing .heading-research,
+.landing .card-overline,
+.landing .card-title,
+.landing .hl-card,
+.landing .card-body,
+.landing .control-intro,
+.landing .control-num,
+.landing .control-title,
+.landing .control-body,
+.landing .step-title,
+.landing .step-body,
+.landing .gov-title,
+.landing .gov-body {
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ——— Hero H1: 70 / 500 / -2.24 / 71.4 ——— */
+.landing .hl-display,
+.landing .heading-hero {
+  font-size: 70px;
+  font-weight: 500;
+  letter-spacing: -2.24px;
+  line-height: 71.4px;
+  margin-top: 26px;
+  margin-bottom: 0;
+  max-width: 1146.25px;
+  width: 100%;
+  padding: 0;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--text);
+}
+
+/* ——— Hero sub: 22 / 400 / 34 / mt 22 / max-w ~882 ——— */
+.landing .hero-sub {
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 34px;
+  margin-top: 22px;
+  margin-bottom: 0;
+  max-width: 881.664px;
+  width: 100%;
+  padding: 0;
+  text-align: center;
+  text-wrap: pretty;
+  color: var(--text-muted);
+}
+
+/* ——— Section H2: confident scale matching research-adjacent weight ——— */
+.landing .hl-section,
+.landing .hl-closer,
+.landing .heading-section {
+  font-size: 52px;
+  font-weight: 500;
+  letter-spacing: -1.56px;
+  line-height: 1.08;
+  text-wrap: balance;
+  color: var(--text);
+}
+
+/* ——— Research H2: 72 / 400 / -1.344 / lh 1.15 / max-w ~654 ——— */
+.landing .hl-section-lg,
+.landing .heading-research {
+  font-size: 72px;
+  font-weight: 400;
+  font-style: normal;
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  letter-spacing: -1.344px;
+  line-height: 1.15;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 654.047px;
+  text-wrap: balance;
+  color: var(--text);
+}
+
+/* ——— Card overline / RESEARCH eyebrow: 11 / 600 / 1.98 ——— */
+.landing .card-overline,
+.landing .hl-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.98px;
+  line-height: 16.5px;
+  text-transform: uppercase;
+  margin: 0;
+  padding: 0;
+  color: var(--text-faint);
+}
+
+/* ——— Card / capability title: 30 / 400 / -0.6 / 33.6 ——— */
+.landing .card-title,
+.landing .hl-card,
+.landing .control-title,
+.landing .step-title,
+.landing .gov-title {
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: -0.6px;
+  line-height: 33.6px;
+  margin: 0;
+  padding: 0;
+  text-wrap: balance;
+  color: var(--text);
+}
+
+/* ——— Card / capability body: 17 / 300 / 28 ——— */
+.landing .card-body,
+.landing .control-body,
+.landing .step-body,
+.landing .gov-body {
+  font-size: 17px;
+  font-weight: 300;
+  line-height: 28px;
+  margin: 0;
+  padding: 0;
+  text-wrap: pretty;
+  color: var(--text-muted);
+}
+
+/* List-card bodies sit tighter: 16 / 300 / 25.28 */
+.landing .control-body,
+.landing .step-body {
+  font-size: 16px;
+  line-height: 25.28px;
+}
+
+.landing .card-body {
+  max-width: 269.336px;
+}
+
+/* Clear air between feature-card heading and description */
+.landing .card-title + .card-body {
+  margin-top: 1.5rem;
+}
+
+.landing .step-body {
+  max-width: 20rem;
+}
+
+.landing .control-body {
+  max-width: 36rem;
+}
+
+.landing .gov-body {
+  max-width: 32rem;
+}
+
+/* ——— Control plane / stepper intro: ~23 / 400 / 36 ——— */
+.landing .control-intro {
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 36px;
+  max-width: 48rem;
+  text-wrap: pretty;
+  color: var(--text-muted);
+}
+
+/* ——— Control plane / stepper number: 11 / 600 / 1.98 ——— */
+.landing .control-num {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.98px;
+  line-height: 16.5px;
+  color: var(--text-faint);
+}
+
+/* ——— Inactive L3 title (stepper / control plane) ——— */
+.landing .control-title-muted {
+  color: var(--text-muted);
+}
+
+/* ——— Compliance whisper: quieter than L4 ——— */
+.landing .compliance-whisper {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.98px;
+  line-height: 16.5px;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+}
+
+@media (max-width: 767px) {
+  .landing .hl-display,
+  .landing .heading-hero {
+    font-size: clamp(36px, 9vw, 70px);
+    line-height: 1.02;
+    letter-spacing: -0.032em;
+  }
+
+  .landing .hero-sub,
+  .landing .control-intro {
+    font-size: clamp(18px, 4.2vw, 23px);
+    line-height: 1.55;
+  }
+
+  .landing .hl-section,
+  .landing .hl-closer,
+  .landing .heading-section {
+    font-size: clamp(30px, 6vw, 52px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  .landing .hl-section-lg,
+  .landing .heading-research {
+    font-size: clamp(36px, 8vw, 72px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .landing .card-title,
+  .landing .hl-card,
+  .landing .control-title,
+  .landing .step-title,
+  .landing .gov-title {
+    font-size: clamp(22px, 4vw, 30px);
+    line-height: 1.12;
+  }
+}
+
+/* EB Garamond italic — soft / poetic accent technique */
+.landing .hl-accent {
+  font-family: var(--font-serif), Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-synthesis-weight: none;
+  color: var(--accent);
+  letter-spacing: normal;
+}
+
+/* Outfit bold — solid same-sans accent technique (MetaCognition “has to last”) */
+.landing .hl-accent-bold {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: inherit;
+}
+
+.landing .hl-color {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: inherit;
+  font-family: inherit;
+}
+
+.landing .landing-body {
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+@media (min-width: 640px) {
+  .landing .landing-body {
+    font-size: 1.1875rem;
+  }
+}
+
+.landing .landing-eyebrow {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 254, 251, 0.75);
+  padding: 0.4rem 0.95rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  backdrop-filter: blur(8px);
+}
+
+/* FAQ — shadcn accordion, editorial restyle */
+.landing .faq-accordion {
+  border-top: 1px solid var(--border);
+}
+
+.landing .faq-trigger {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--text);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  transition: color 0.15s ease;
+}
+
+.landing .faq-trigger:hover {
+  color: #0a0a0a;
+  text-decoration: none;
+}
+
+.landing .faq-trigger[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.landing .faq-answer {
+  max-width: 40rem;
+  font-size: 17px;
+  font-weight: 300;
+  line-height: 28px;
+  color: var(--text-muted);
+  text-wrap: pretty;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.landing a:focus-visible,
+.landing button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ——— Dark hero: invert the type tokens; accent stays ——— */
+.landing .hero-dark .hl-display,
+.landing .hero-dark .heading-hero {
+  color: var(--text-on-dark);
+}
+
+.landing .hero-dark .hero-sub {
+  color: var(--text-muted-on-dark);
+}
+
+.landing .hero-dark .landing-eyebrow {
+  border-color: var(--border-dark);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted-on-dark);
+}
+
+.landing .hero-dark .hero-models {
+  color: var(--text-muted-on-dark);
+  opacity: 0.7;
+}
+
+.landing-section {
+  padding-block: clamp(8.75rem, 16vw, 14.5rem);
+}
+
+/* Sticky right panel — desktop only; never nest under overflow/transform */
+@media (min-width: 1024px) {
+  .landing .sticky-panel {
+    position: sticky;
+    top: 7rem;
+    align-self: start;
+  }
+}
+
+/* Footer type hierarchy */
+.landing .footer-brand {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.landing .footer-tagline {
+  max-width: 28rem;
+  font-size: 17px;
+  font-weight: 300;
+  line-height: 28px;
+  color: var(--text-muted);
+  text-wrap: pretty;
+  font-synthesis-weight: none;
+}
+
+.landing .footer-status {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.landing .footer-heading {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.98px;
+  line-height: 16.5px;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.landing .footer-link {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.landing .footer-link:hover {
+  color: var(--text);
+}
+
+.landing .footer-legal {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+/* Mega wordmark — centered, unclipped, consistent tracking */
+.landing .footer-wordmark-band {
+  overflow: visible;
+  padding-top: 0.5rem;
+  padding-bottom: 1.25rem;
+}
+
+.landing .footer-wordmark {
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  text-align: center;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-size: clamp(2.75rem, 11.5vw, 8.25rem);
+  font-weight: 700;
+  font-style: normal;
+  line-height: 0.92;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(20, 20, 20, 0.07);
+  user-select: none;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+/* Moments pull-quote */
+.landing .moments-quote p {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 36px;
+  color: var(--text);
+  text-wrap: pretty;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.landing .moments-quote-attr {
+  margin-top: 0.75rem;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+/* ——— Hero photo: slow Ken Burns. Transform-only (compositor), alternates so
+   there is no loop seam, paused unless the hero is in view (.is-live). ——— */
+.landing .hero-photo {
+  transform-origin: 52% 45%;
+  will-change: transform;
+  backface-visibility: hidden;
+  animation: hero-kenburns 38s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  animation-play-state: paused;
+}
+
+.landing .hero-photo.is-live {
+  animation-play-state: running;
+}
+
+@keyframes hero-kenburns {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-1.2%, 0.8%, 0) scale(1.08);
+  }
+}
+
+/* ——— Hero atmosphere: drifting motes + ambient blooms. transform/opacity only,
+   screen-blended over the graded photo, paused unless .is-live. ——— */
+.landing .hero-atmo {
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.landing .hero-atmo .hero-mote,
+.landing .hero-atmo .hero-bloom {
+  position: absolute;
+  border-radius: 9999px;
+  transform: translate3d(-50%, -50%, 0);
+  will-change: transform, opacity;
+  animation-play-state: paused;
+}
+
+.landing .hero-atmo.is-live .hero-mote,
+.landing .hero-atmo.is-live .hero-bloom {
+  animation-play-state: running;
+}
+
+/* Motes — soft radial falloff instead of filter: blur (cheaper to composite) */
+.landing .hero-mote {
+  background: radial-gradient(
+    circle,
+    rgba(232, 93, 51, 0.9) 0%,
+    rgba(232, 93, 51, 0.35) 28%,
+    rgba(232, 93, 51, 0) 68%
+  );
+  animation-name: hero-mote-a, hero-mote-breathe;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+.landing .hero-mote-warm {
+  background: radial-gradient(
+    circle,
+    rgba(255, 205, 175, 0.85) 0%,
+    rgba(255, 190, 160, 0.3) 28%,
+    rgba(255, 190, 160, 0) 68%
+  );
+}
+/* depth: far = faint & big, near = brighter & small */
+.landing .hero-mote-d0 {
+  opacity: 0.1;
+  --mote-peak: 0.14;
+  --mote-low: 0.05;
+}
+.landing .hero-mote-d1 {
+  opacity: 0.16;
+  --mote-peak: 0.24;
+  --mote-low: 0.08;
+}
+.landing .hero-mote-d2 {
+  opacity: 0.3;
+  --mote-peak: 0.42;
+  --mote-low: 0.12;
+}
+.landing .hero-mote-a {
+  animation-name: hero-mote-a, hero-mote-breathe;
+}
+.landing .hero-mote-b {
+  animation-name: hero-mote-b, hero-mote-breathe;
+}
+.landing .hero-mote-c {
+  animation-name: hero-mote-c, hero-mote-breathe;
+}
+
+/* three drift paths — gentle, non-repeating-looking wander (alternate direction) */
+@keyframes hero-mote-a {
+  0% {
+    transform: translate3d(-50%, -50%, 0);
+  }
+  33% {
+    transform: translate3d(calc(-50% + 70px), calc(-50% - 40px), 0);
+  }
+  66% {
+    transform: translate3d(calc(-50% + 30px), calc(-50% - 110px), 0);
+  }
+  100% {
+    transform: translate3d(calc(-50% - 50px), calc(-50% - 60px), 0);
+  }
+}
+@keyframes hero-mote-b {
+  0% {
+    transform: translate3d(-50%, -50%, 0);
+  }
+  30% {
+    transform: translate3d(calc(-50% - 60px), calc(-50% - 50px), 0);
+  }
+  65% {
+    transform: translate3d(calc(-50% - 20px), calc(-50% - 120px), 0);
+  }
+  100% {
+    transform: translate3d(calc(-50% + 60px), calc(-50% - 80px), 0);
+  }
+}
+@keyframes hero-mote-c {
+  0% {
+    transform: translate3d(-50%, -50%, 0);
+  }
+  35% {
+    transform: translate3d(calc(-50% + 40px), calc(-50% + 30px), 0);
+  }
+  70% {
+    transform: translate3d(calc(-50% + 100px), calc(-50% - 30px), 0);
+  }
+  100% {
+    transform: translate3d(calc(-50% + 50px), calc(-50% - 90px), 0);
+  }
+}
+@keyframes hero-mote-breathe {
+  from {
+    opacity: var(--mote-low);
+  }
+  to {
+    opacity: var(--mote-peak);
+  }
+}
+
+/* Blooms — large ambient light fluctuation, opacity only */
+.landing .hero-bloom {
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(232, 93, 51, 0.28) 0%,
+    rgba(232, 93, 51, 0.1) 35%,
+    rgba(232, 93, 51, 0) 70%
+  );
+  animation-name: hero-bloom;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@keyframes hero-bloom {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.55;
+  }
+  60% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing .hero-photo {
+    animation: none !important;
+    will-change: auto;
+    transform: none;
+  }
+  .landing .hero-atmo {
+    display: none;
+  }
+}
+

@@ -1,0 +1,43 @@
+◇ injected env (13) from .env.local // tip: ◈ secrets for agents [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 🔐 encrypt with Dotenvx: https://dotenvx.com
+NOTE: Clerk Testing Token acquired via clerkSetup()
+ISSUE #1: [blocker] Sign-up did not establish a Clerk session
+ISSUE #2: [blocker] Full signed-in UI click-through blocked — Clerk session not available to automation
+NOTE: Starting API feature matrix (real server + DB + mock AI)
+NOTE: API session b40420be-c7a3-4793-a3f4-1a55f9b38f6c
+NOTE: Stream status 200
+NOTE: User + agent events present
+NOTE: Cross-org add-member correctly rejected (intentional org-scoped membership) — not a bug
+NOTE: Reviewer correctly blocked from user_message
+ISSUE #3: [broken] Reviewer could not post suggestion
+ISSUE #4: [broken] Take control failed for reviewer
+NOTE: Checkpoint policy created
+NOTE: Checkpoint raised / paused
+NOTE: Owner approve checkpoint OK (or already resolved)
+NOTE: Branch 9086c523-d08d-4bb5-9349-3ffcddf2e8a0
+NOTE: Branch isolation OK
+NOTE: Handoff API OK under ALLOW_DEV_AUTH
+NOTE: Cost payload keys=sessionId,costUsd,costUsdFormatted spend=0.007552
+NOTE: Tools OK keys=tools,available
+NOTE: Template incident_response OK
+NOTE: Template architecture_decision OK
+NOTE: Agent 7e98e25f-7585-42be-bd3b-25341b4de520
+NOTE: Agent detail status 200
+NOTE: Memory extract OK {"inserted":[{"id":"284f8214-7875-4ec5-aeda-68383a65b90b","orgId":"fc9e593c-c509-4b17-a99c-e20ba74ccb96","scope":"compan
+NOTE: Memory fact curated
+NOTE: Delegation nodes=3
+NOTE: Guest invitePath /guest/invite/fT6soy03E1Qs3nosWYDuS__UwCtyKNwXfMYJMH2o-2s
+NOTE: Context spine related_context=true (github may be disconnected)
+ISSUE #5: [broken] Create pattern failed
+NOTE: Playbook extract OK
+NOTE: Analytics keys=analytics
+NOTE: /api/org/budget → 200
+NOTE: /api/org/session-templates → 200
+NOTE: /api/org/invites → 200
+NOTE: Guest UI url=http://localhost:3000/guest/s/b40420be-c7a3-4793-a3f4-1a55f9b38f6c textLen=3174
+NOTE: Compare data leftEvents=14 rightEvents=3
+NOTE: No Next.js Issues badge visible on /sign-in in this headless run
+NOTE: Guest Next.js Dev Tools menu items: all: initial; | direction: ltr; | } | * Bootstrap Reboot v4.4.1 (https://getbootstrap.com/) | * Copyright 2011-2019 The Bootstrap Authors | * Copyright 2011-2019 Twitter, Inc. | * Licensed under MIT (https://github.com/twbs/bootstrap/blob/master/LICENSE) | */ | *, | *::before, | *::after { | box-sizing: border-box; | } | font-family: sans-serif; | line-height: 1.15; | -webkit-text-size-adjust: 100%; | -webkit-tap-highlight-color: rgba(0, 0, 0, 0); | } | article, | aside,
+
+DONE issues=5 → /Users/adityashukla/Desktop/MULTIPLAYER_AI/tmp-e2e-report/report.md

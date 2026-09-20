@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { orgs, users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { isGuestClerkId, resolveGuestUser } from "@/lib/guest-auth";
+import { acceptPendingOrgInviteByEmail } from "@/lib/org-invites";
 
 export type AppUser = typeof users.$inferSelect;
 export { AuthError };
@@ -34,6 +35,7 @@ function hasRealClerkKeys() {
 
 async function resolveIdentity(): Promise<AuthIdentity | null> {
   if (hasRealClerkKeys()) {
+    // Reads Clerk session cookie and/or Authorization: Bearer <session JWT>.
     const session = await auth();
     if (session.userId) {
       const clerkUser = await currentUser();
@@ -67,15 +69,20 @@ async function resolveIdentity(): Promise<AuthIdentity | null> {
 }
 
 /**
- * Resolve Clerk (or dev) app user — never a guest.
- * Prefer {@link requireActor} for session APIs that guests may call.
+ * Ensure a users row exists for this Clerk identity — does NOT create an org.
+ * Syncs name/email when Clerk profile changed.
  */
-export async function requireAppUser(): Promise<AppUser> {
+export async function ensureAppUserRow(): Promise<AppUser> {
   const identity = await resolveIdentity();
   if (!identity) {
+    console.warn("[auth] ensureAppUserRow: no identity (Clerk session missing)");
     throw new AuthError("Unauthorized", 401);
   }
   if (isGuestClerkId(identity.clerkId)) {
+    console.warn(
+      "[auth] ensureAppUserRow: guest clerk id rejected",
+      identity.clerkId.slice(0, 18)
+    );
     throw new AuthError("Unauthorized", 401);
   }
 
@@ -83,7 +90,7 @@ export async function requireAppUser(): Promise<AppUser> {
     where: eq(users.clerkId, identity.clerkId),
   });
 
-  if (existing?.orgId) {
+  if (existing) {
     if (
       (identity.name && identity.name !== existing.name) ||
       (identity.email && identity.email !== existing.email)
@@ -101,35 +108,15 @@ export async function requireAppUser(): Promise<AppUser> {
     return existing;
   }
 
-  if (existing && !existing.orgId) {
-    const [org] = await db
-      .insert(orgs)
-      .values({ name: `${identity.name ?? identity.email ?? "Personal"}'s Org` })
-      .returning();
-    const [updated] = await db
-      .update(users)
-      .set({
-        orgId: org.id,
-        name: identity.name ?? existing.name,
-        email: identity.email ?? existing.email,
-      })
-      .where(eq(users.id, existing.id))
-      .returning();
-    return updated;
-  }
-
-  const [org] = await db
-    .insert(orgs)
-    .values({ name: `${identity.name ?? identity.email ?? "Personal"}'s Org` })
-    .returning();
-
   const [created] = await db
     .insert(users)
     .values({
       clerkId: identity.clerkId,
-      orgId: org.id,
+      orgId: null,
       name: identity.name,
       email: identity.email,
+      onboardingCompletedAt: null,
+      onboardingStep: null,
     })
     .returning();
 
@@ -137,10 +124,74 @@ export async function requireAppUser(): Promise<AppUser> {
 }
 
 /**
- * Clerk member OR guest magic-link cookie.
- * Org settings / create-session must keep using {@link requireAppUser}.
+ * Path B: create a personal org and attach it. No-op if user already has orgId.
+ * Uses the user row's name/email (already synced by {@link ensureAppUserRow}).
  */
-export async function requireActor(): Promise<ActorContext> {
+export async function ensurePersonalOrg(user: AppUser): Promise<AppUser> {
+  if (user.orgId) {
+    return user;
+  }
+
+  const [org] = await db
+    .insert(orgs)
+    .values({
+      name: `${user.name ?? user.email ?? "Personal"}'s Org`,
+    })
+    .returning();
+
+  const [updated] = await db
+    .update(users)
+    .set({
+      orgId: org.id,
+      onboardingStep: user.onboardingStep ?? "workspace",
+    })
+    .where(eq(users.id, user.id))
+    .returning();
+
+  return updated;
+}
+
+/**
+ * Resolve Clerk (or dev) app user — never a guest.
+ * Prefer {@link requireActor} for session APIs that guests may call.
+ *
+ * Provisioning order:
+ * 1. Ensure users row (no org yet)
+ * 2. If no org: Path A — accept pending org invite by email (no personal org)
+ * 3. If still no org: Path B — create personal org
+ */
+export async function requireAppUser(): Promise<AppUser> {
+  let user = await ensureAppUserRow();
+
+  if (user.orgId) {
+    return user;
+  }
+
+  const joined = await acceptPendingOrgInviteByEmail({ user });
+  if (joined) {
+    return joined.user;
+  }
+
+  return ensurePersonalOrg(user);
+}
+
+/**
+ * Resolve the request actor for session APIs that guests may also call.
+ *
+ * Precedence (deliberate — do not invert):
+ * 1. Clerk / team identity wins whenever present. A guest cookie must NEVER
+ *    override or shadow a signed-in team member (create session, open other
+ *    sessions, etc.).
+ * 2. Only when there is no Clerk session do we accept the guest magic-link
+ *    cookie — and only for its single bound session when `sessionId` is given.
+ *
+ * Org settings / create-session / team-only mutators must keep using
+ * {@link requireAppUser} so guest cookies are ignored entirely.
+ */
+export async function requireActor(opts?: {
+  /** When set, guest cookie must match this session or access is denied. */
+  sessionId?: string;
+}): Promise<ActorContext> {
   try {
     const user = await requireAppUser();
     return { user, guestSessionId: null };
@@ -154,12 +205,27 @@ export async function requireActor(): Promise<ActorContext> {
   if (!guest) {
     throw new AuthError("Unauthorized", 401);
   }
+
+  if (opts?.sessionId && guest.sessionId !== opts.sessionId) {
+    throw new AuthError(
+      `Forbidden: guest access is limited to one invited session and cannot be used for this session`,
+      403
+    );
+  }
+
   return { user: guest.user, guestSessionId: guest.sessionId };
 }
 
 export function jsonError(error: unknown) {
   if (error instanceof AuthError) {
-    return Response.json({ error: error.message }, { status: error.status });
+    return Response.json(
+      {
+        error: error.message,
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.details ? { details: error.details } : {}),
+      },
+      { status: error.status }
+    );
   }
   console.error(error);
   const message = error instanceof Error ? error.message : "Internal server error";

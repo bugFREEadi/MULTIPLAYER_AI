@@ -31,7 +31,7 @@ export default function GuestSessionClient({
     }
     if (data?.actorKind !== "guest") {
       setError(
-        "This page is for guest magic-link access. Sign in as a team member via /sessions instead."
+        "This page is for guest magic-link access only. A team Clerk session is signed in here — use a separate browser profile for the guest invite (no team sign-in), or open the session from /sessions as a team member."
       );
       setReady(false);
       return;
@@ -52,8 +52,8 @@ export default function GuestSessionClient({
         </p>
         <p className="mt-3 text-sm text-red-700">{error}</p>
         <p className="mt-4 text-sm text-neutral-600">
-          Your invite may have expired, or this link is not valid for this
-          session.
+          Guest invites are single-session magic links. Do not mix them with a
+          team Clerk login in the same browser profile.
         </p>
       </main>
     );

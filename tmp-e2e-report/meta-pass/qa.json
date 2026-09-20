@@ -1,0 +1,139 @@
+{
+  "hlSection": {
+    "text": "Today’s AI is single-player in a multiplayer world.",
+    "fontSize": "52px",
+    "fontWeight": "500",
+    "lineHeight": "56.16px",
+    "fontFamily": "Outfit",
+    "fontStyle": "normal",
+    "color": "rgb(20, 20, 20)"
+  },
+  "controlIntro": {
+    "text": "You open Claude or ChatGPT alone. You prompt. You copy the answer into Slack or ",
+    "fontSize": "23px",
+    "fontWeight": "400",
+    "lineHeight": "36px",
+    "fontFamily": "Outfit",
+    "fontStyle": "normal",
+    "color": "rgb(92, 90, 85)"
+  },
+  "heroSub": {
+    "text": "Shared sessions where teams and agents co-pilot live, pause for human approval, ",
+    "fontSize": "22px",
+    "fontWeight": "400",
+    "lineHeight": "34px",
+    "fontFamily": "Outfit",
+    "fontStyle": "normal",
+    "color": "rgb(92, 90, 85)"
+  },
+  "cardBody": {
+    "text": "Invite pilots, reviewers, and observers into the same AI session. See reasoning ",
+    "fontSize": "17px",
+    "fontWeight": "300",
+    "lineHeight": "28px",
+    "fontFamily": "Outfit",
+    "fontStyle": "normal",
+    "color": "rgb(92, 90, 85)"
+  },
+  "accents": [
+    {
+      "text": "multiplayer",
+      "kind": "italic-serif",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "single-player",
+      "kind": "bold-sans",
+      "fontFamily": "Outfit",
+      "fontStyle": "normal",
+      "fontWeight": "700",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "AI interaction",
+      "kind": "italic-serif",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "record",
+      "kind": "bold-sans",
+      "fontFamily": "Outfit",
+      "fontStyle": "normal",
+      "fontWeight": "700",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "collaborative AI",
+      "kind": "italic-serif",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "team",
+      "kind": "bold-sans",
+      "fontFamily": "Outfit",
+      "fontStyle": "normal",
+      "fontWeight": "700",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "moments",
+      "kind": "italic-serif",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "hold",
+      "kind": "italic-serif",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "plain terms",
+      "kind": "bold-sans",
+      "fontFamily": "Outfit",
+      "fontStyle": "normal",
+      "fontWeight": "700",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "day one thousand",
+      "kind": "bold-sans",
+      "fontFamily": "Outfit",
+      "fontStyle": "normal",
+      "fontWeight": "700",
+      "color": "rgb(232, 93, 51)"
+    }
+  ],
+  "accentCounts": {
+    "italic": 5,
+    "bold": 5
+  },
+  "pricingDup": 1,
+  "buildCapable": false,
+  "wordmark": {
+    "text": "MULTIPLAYER",
+    "width": 1120,
+    "left": 160,
+    "overflowHidden": "visible",
+    "letterSpacing": "5.28px",
+    "textAlign": "center",
+    "clipped": "ok",
+    "parentOverflow": "visible",
+    "bandHeight": 149
+  },
+  "markerCount": 0,
+  "sectionCount": 11
+}

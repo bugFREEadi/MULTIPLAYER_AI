@@ -1,0 +1,38 @@
+ISSUE #1: [blocker] Sign-up did not establish a Clerk session
+ISSUE #2: [blocker] Full signed-in UI click-through blocked — Clerk session not available to automation
+NOTE: Starting API feature matrix (real server + DB + mock AI)
+NOTE: API session 643d517f-773d-4a5d-b491-fcb2f6301e08
+NOTE: Stream status 200
+NOTE: User + agent events present
+ISSUE #3: [broken] Adding reviewer member failed
+NOTE: Reviewer correctly blocked from user_message
+ISSUE #4: [broken] Reviewer could not post suggestion
+ISSUE #5: [broken] Take control failed for reviewer
+NOTE: Checkpoint policy created
+NOTE: Checkpoint raised / paused
+NOTE: Owner approve checkpoint OK (or already resolved)
+NOTE: Branch 1160d1de-eb8e-44a1-8777-a3918acb9962
+NOTE: Branch isolation OK
+NOTE: Handoff API OK under ALLOW_DEV_AUTH
+NOTE: Cost payload keys=sessionId,costUsd,costUsdFormatted spend=0.007552
+NOTE: Tools OK keys=tools,available
+NOTE: Template incident_response OK
+NOTE: Template architecture_decision OK
+NOTE: Agent f20a2ef8-ca1e-48ec-bb17-4bd2c161b73d
+NOTE: Agent detail status 200
+NOTE: Memory extract OK {"inserted":[{"id":"03ffbea3-89fb-4b9a-9616-fc0e6a394adb","orgId":"76ee23bd-ee4f-4918-8fbc-af82e893bf19","scope":"compan
+NOTE: Memory fact curated
+NOTE: Delegation nodes=3
+NOTE: Guest invitePath /guest/invite/TDGF8-GrB0UPvSDKjsvaPvMJjL0Sgj2YRWYyJ4Ct5mI
+NOTE: Context spine related_context=true (github may be disconnected)
+ISSUE #6: [broken] Create pattern failed
+NOTE: Playbook extract OK
+NOTE: Analytics keys=analytics
+NOTE: /api/org/budget → 200
+NOTE: /api/org/session-templates → 200
+NOTE: /api/org/invites → 200
+NOTE: Guest UI url=http://localhost:3000/guest/s/643d517f-773d-4a5d-b491-fcb2f6301e08 textLen=341
+NOTE: Compare data leftEvents=14 rightEvents=3
+NOTE: No Next.js Issues badge visible on /sign-in in this headless run
+
+DONE issues=6 → /Users/adityashukla/Desktop/MULTIPLAYER_AI/tmp-e2e-report/report.md

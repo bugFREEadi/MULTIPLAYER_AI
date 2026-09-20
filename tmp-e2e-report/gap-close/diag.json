@@ -1,0 +1,40 @@
+{
+  "liveA": true,
+  "liveB": true,
+  "onA": true,
+  "onB": true,
+  "eventsA": {
+    "status": 200,
+    "n": 1,
+    "last": 1
+  },
+  "eventsB": {
+    "status": 200,
+    "n": 1,
+    "last": 1
+  },
+  "eventsAfter": {
+    "n": 3,
+    "types": [
+      "user_message#1",
+      "user_message#2",
+      "agent_message#3"
+    ]
+  },
+  "liveReqs": {
+    "A": [
+      {
+        "status": 200,
+        "url": "http://localhost:3000/api/sessions/77a42c8e-a079-4d14-9293-c28c7a7d6d62/live",
+        "t": 1789174745510
+      }
+    ],
+    "B": [
+      {
+        "status": 200,
+        "url": "http://localhost:3000/api/sessions/77a42c8e-a079-4d14-9293-c28c7a7d6d62/live",
+        "t": 1789174748575
+      }
+    ]
+  }
+}

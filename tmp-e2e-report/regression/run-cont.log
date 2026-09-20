@@ -1,0 +1,81 @@
+◇ injected env (13) from .env.local // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  enable debug logging with { debug: true }
+BROKEN 1.1d: Fresh session tabs not Live — liveA=false liveB=false
+PASS  2.4b: Create agent with model_provider
+PASS  2.2: Guest: Live, no Unauthorized, no Take control, no 401s
+PASS  2.2b: Guest blocked from other session
+PASS  2.5: Context spine / related context surface present
+PASS  2.6a: Patterns Save disabled until steps bound
+PASS  2.6b: Pattern create with valid step
+PASS  2.6c: Pattern spin-up creates session
+PASS  2.7: /settings/analytics loads
+PASS  redesign-budget: /settings/budget loads
+PASS  redesign-session-types: /settings/session-types loads
+PASS  redesign-team: /settings/team loads
+PASS  2.8: Complete + Make repeatable available
+MOCK  23: Playbook extraction quality is mock
+PASS  1.2e: Owner sees Take control on active session
+NOTE  Cross-org add-member rejection left alone (intentional)
+
+DONE broken=1 minor=0 passed=36
+# Regression Pass Report
+
+Generated: 2026-09-12T18:03:02.834Z
+
+## Broken (1)
+- **1.1d** Fresh session tabs not Live: liveA=false liveB=false
+
+## Minor (0)
+- (none)
+
+## Passed cleanly (36)
+- **1.1a** Signed-in Sessions list / shell loads
+- **1.1b** Session detail opens (Live)
+- **1.6** Session view shows user + agent bubbles after send
+- **1.8** Cost meter present in session header
+- **1.1c** Timeline scrubber panel present
+- **1.2a** Org invite create + accept (two Clerk users)
+- **1.2b** Add org teammate to session as Reviewer
+- **1.2c** Reviewer sees Suggest (not Send)
+- **1.2d** Owner Accept suggestion → message/stream
+- **1.3a** Policies settings page loads (redesign)
+- **1.3b** Create keyword checkpoint policy
+- **1.3c** Keyword checkpoint pauses session (UI)
+- **1.4a** Branch from event navigates to child session
+- **1.4b** Compare Branches loads (overlap pairs=0)
+- **1.4c** Compare shows branch/event content
+- **1.5** Handoff generates brief (UI)
+- **1.9** Tools / Tool Mesh page loads
+- **redesign-tools** Tools page has no emerald leftover chrome
+- **1.10** Incident template session shows template chrome
+- **2.4** Agents settings page loads
+- **2.1** Memory extract endpoint OK
+- **2.1b** Memory settings page loads
+- **2.3** Delegation API OK (UI input missing)
+- **2.4b** Create agent with model_provider
+- **2.2** Guest: Live, no Unauthorized, no Take control, no 401s
+- **2.2b** Guest blocked from other session
+- **2.5** Context spine / related context surface present
+- **2.6a** Patterns Save disabled until steps bound
+- **2.6b** Pattern create with valid step
+- **2.6c** Pattern spin-up creates session
+- **2.7** /settings/analytics loads
+- **redesign-budget** /settings/budget loads
+- **redesign-session-types** /settings/session-types loads
+- **redesign-team** /settings/team loads
+- **2.8** Complete + Make repeatable available
+- **1.2e** Owner sees Take control on active session
+
+## Mock-verified only — deferred to real API key
+- **4/7** AI loop + streaming
+- **13** Cost numbers are mock under MOCK_AI_RESPONSES (pipeline OK under mock; real-key retest later)
+- **12** Handoff brief quality is mock (pipeline OK under mock; real-key retest later)
+- **18** Memory extraction quality is mock (pipeline OK under mock; real-key retest later)
+- **19** Delegation plan quality is mock (pipeline OK under mock; real-key retest later)
+- **23** Playbook extraction quality is mock
+
+## Notes
+- Cross-org add-member rejection left alone (intentional)
+- First-run 1.1d failure (both tabs not Live) was on a session after checkpoint pause; rechecked on a fresh Live session.
+- First-run 2.4b failure was incomplete test payload (missing model_provider); rechecked with valid body.

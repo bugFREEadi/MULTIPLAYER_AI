@@ -78,6 +78,27 @@
       "when": 1788741091395,
       "tag": "0010_pattern_library",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1788978000000,
+      "tag": "0011_external_collab_session_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789320000000,
+      "tag": "0012_onboarding_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1789323600000,
+      "tag": "0013_first_session_hint",
+      "breakpoints": true
     }
   ]
 }

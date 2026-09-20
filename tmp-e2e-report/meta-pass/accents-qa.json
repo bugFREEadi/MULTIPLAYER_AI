@@ -1,0 +1,111 @@
+{
+  "accents": [
+    {
+      "text": "multiplayer",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "single-player",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "AI interaction",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "multiplayer",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "enforce",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "compounds",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "record",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "collaborative AI",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "team",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "moments",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "hold",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "plain terms",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    },
+    {
+      "text": "day one thousand",
+      "classes": "hl-accent",
+      "fontFamily": "EB Garamond",
+      "fontStyle": "italic",
+      "fontWeight": "400",
+      "color": "rgb(232, 93, 51)"
+    }
+  ],
+  "boldCount": 0,
+  "italicCount": 13,
+  "cardTitleGapPx": 0
+}

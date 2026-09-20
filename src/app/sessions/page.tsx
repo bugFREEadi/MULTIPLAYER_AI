@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { FlashBanner } from "@/components/flash-banner";
+import { consumeFlash } from "@/lib/flash";
 import SessionsPageClient from "./sessions-client";
 
 function hasRealClerkKeys() {
@@ -10,7 +12,7 @@ function hasRealClerkKeys() {
   );
 }
 
-export default function SessionsPage() {
+export default async function SessionsPage() {
   if (!hasRealClerkKeys()) {
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 px-6">
@@ -26,5 +28,16 @@ export default function SessionsPage() {
     );
   }
 
-  return <SessionsPageClient />;
+  const flash = await consumeFlash();
+
+  return (
+    <>
+      {flash?.kind === "invite_expired" ? (
+        <FlashBanner
+          message={`Your invite to ${flash.orgName} expired. Ask them for a new link from Settings → Team.`}
+        />
+      ) : null}
+      <SessionsPageClient />
+    </>
+  );
 }

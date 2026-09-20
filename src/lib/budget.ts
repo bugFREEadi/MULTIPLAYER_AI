@@ -152,10 +152,9 @@ export async function getOrgBudgetStatus(orgId: string): Promise<OrgBudgetStatus
   const monthlyLimitUsd = parseUsd(limit.monthlyLimitUsd);
   const spendPctOfLimit =
     monthlyLimitUsd > 0 ? (spendUsd / monthlyLimitUsd) * 100 : 0;
-  const softLocked = spendUsd >= monthlyLimitUsd;
-  const alertActive =
-    softLocked || spendPctOfLimit >= limit.alertThresholdPct;
 
+  // Dashboard shows job-maintained flags (updated by evaluateOrgBudget /
+  // POST Run spend check / Save). Live spend% is still computed for the meter.
   return {
     orgId,
     monthStart,
@@ -164,15 +163,16 @@ export async function getOrgBudgetStatus(orgId: string): Promise<OrgBudgetStatus
     monthlyLimitUsd,
     alertThresholdPct: limit.alertThresholdPct,
     spendPctOfLimit,
-    alertActive,
-    softLocked,
+    alertActive: Boolean(limit.alertActive),
+    softLocked: Boolean(limit.softLocked),
     hasLimit: true,
   };
 }
 
 /**
- * Persist soft_locked / alert_active from live spend. Used by the cron job
- * and after budget upserts. Does not interrupt in-progress sessions.
+ * Persist soft_locked / alert_active from live spend. Used by the cron job,
+ * POST Run spend check, and after budget upserts. Does not interrupt
+ * in-progress sessions.
  */
 export async function evaluateOrgBudget(orgId: string): Promise<BudgetLimitRow> {
   const limit = await getBudgetLimit(orgId);
@@ -180,25 +180,32 @@ export async function evaluateOrgBudget(orgId: string): Promise<BudgetLimitRow> 
     throw new AuthError("No budget limit configured for this org", 404);
   }
 
-  const status = await getOrgBudgetStatus(orgId);
+  const { spendUsd, spendUsdFormatted } = await getOrgMonthlySpend(orgId);
+  const monthlyLimitUsd = parseUsd(limit.monthlyLimitUsd);
+  const spendPctOfLimit =
+    monthlyLimitUsd > 0 ? (spendUsd / monthlyLimitUsd) * 100 : 0;
+  const softLocked = spendUsd >= monthlyLimitUsd;
+  const alertActive =
+    softLocked || spendPctOfLimit >= limit.alertThresholdPct;
+
   const [updated] = await db
     .update(budgetLimits)
     .set({
-      softLocked: status.softLocked,
-      alertActive: status.alertActive,
+      softLocked,
+      alertActive,
       updatedAt: new Date(),
     })
     .where(eq(budgetLimits.orgId, orgId))
     .returning();
 
-  if (status.alertActive) {
+  if (alertActive) {
     console.warn(
       "[budget alert]",
       orgId,
-      `spend=${status.spendUsdFormatted}`,
-      `limit=${status.monthlyLimitUsd}`,
-      `pct=${status.spendPctOfLimit?.toFixed(1)}`,
-      status.softLocked ? "SOFT_LOCKED" : "ALERT"
+      `spend=${spendUsdFormatted}`,
+      `limit=${monthlyLimitUsd}`,
+      `pct=${spendPctOfLimit.toFixed(1)}`,
+      softLocked ? "SOFT_LOCKED" : "ALERT"
     );
   }
 
@@ -225,20 +232,24 @@ export async function evaluateAllOrgBudgets(): Promise<{
 
 /**
  * Soft-lock: block NEW sessions / turn-producing messages only.
- * Existing sessions stay alive; in-flight work is not cancelled.
+ * Uses live monthly spend (not stale dashboard flags) so enforcement does not
+ * wait on the cron / Run spend check. Existing sessions stay alive.
  */
 export async function assertOrgBudgetAllowsNewWork(orgId: string | null) {
   if (!orgId) return;
-  const status = await getOrgBudgetStatus(orgId);
-  if (!status.hasLimit) return;
-  if (status.softLocked) {
-    const limitLabel =
-      status.monthlyLimitUsd != null && status.monthlyLimitUsd < 0.01
-        ? status.monthlyLimitUsd.toFixed(6)
-        : status.monthlyLimitUsd?.toFixed(2);
-    throw new AuthError(
-      `Organization monthly budget of $${limitLabel} has been reached (spent $${status.spendUsdFormatted}). New sessions and messages are soft-locked until next month or the limit is raised.`,
-      402
-    );
-  }
+  const limit = await getBudgetLimit(orgId);
+  if (!limit) return;
+
+  const { spendUsd, spendUsdFormatted } = await getOrgMonthlySpend(orgId);
+  const monthlyLimitUsd = parseUsd(limit.monthlyLimitUsd);
+  if (spendUsd < monthlyLimitUsd) return;
+
+  const limitLabel =
+    monthlyLimitUsd < 0.01
+      ? monthlyLimitUsd.toFixed(6)
+      : monthlyLimitUsd.toFixed(2);
+  throw new AuthError(
+    `Organization monthly budget of $${limitLabel} has been reached (spent $${spendUsdFormatted}). New sessions and messages are soft-locked until next month or the limit is raised.`,
+    402
+  );
 }

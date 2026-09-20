@@ -1,0 +1,17 @@
+{
+  "sid": "04b92d10-bc5b-4a9e-9370-10d21a690c7d",
+  "invitePath": "/guest/invite/PZm8P6F38irT07Lh5EYhSi1x-9D4FBYBeBvSQN10WXQ",
+  "url": "http://localhost:3000/guest/s/04b92d10-bc5b-4a9e-9370-10d21a690c7d",
+  "hasUnauthorized": false,
+  "hasConnecting": false,
+  "hasTakeControl": 0,
+  "takeControlVisibleText": false,
+  "hasLive": true,
+  "hits401": [],
+  "bodySnippet": "You are viewing as a guest (reviewer) — no team account. Team sign-in\nguest-ui-fix\nLive\n·\nYou · reviewer\n·\nPilot · d0aa95ac\n·\n$0.001064\n·\nClient-facing\n04b92d10…\nG(\nsmoke guest ui\nYou · #1\n· 06:06 AM\nAI\nAcknowledged: smoke guest ui.\nAgent · #2\n· 06:06 AM\nmock\nSuggest\nPEOPLE\nD6\n\nd0aa95ac\n\nOwner\npilot\nG(\n\nGuest (UIFix) (you)\n\nReviewer\nGuest\nGOVERNANCE\n\nTimeline\n\nlive · #2\n1\n2\nEvent\nCheckpoint\nSystem\n\nPending decisions\n\nNo open checkpoints.\n\nINTELLIGENCE\nTeam Memory\n+\nDelegation\n+\nPattern Scaffold\n+",
+  "overlayProbe": {
+    "hasPortal": true,
+    "portalHTML": "<nextjs-portal style=\"--nextjs-dev-tools-scale: 1;\"></nextjs-portal>",
+    "badges": []
+  }
+}

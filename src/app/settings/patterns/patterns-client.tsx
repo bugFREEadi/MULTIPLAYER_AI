@@ -1,7 +1,31 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 type PatternStep = {
   agent_id?: string | null;
@@ -35,6 +59,15 @@ const emptyStep = (): DraftStep => ({
   role: "",
   checkpoint_policy_id: "",
 });
+
+/** Matches backend normalizeSteps: at least one binding per step. */
+function stepHasBinding(step: DraftStep): boolean {
+  return Boolean(
+    step.agent_id.trim() ||
+      step.role.trim() ||
+      step.checkpoint_policy_id.trim()
+  );
+}
 
 export default function PatternsClient() {
   const [patterns, setPatterns] = useState<Pattern[]>([]);
@@ -91,6 +124,12 @@ export default function PatternsClient() {
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
+    if (!name.trim() || steps.length === 0 || !steps.every(stepHasBinding)) {
+      setError(
+        "Each step needs an agent, role, and/or checkpoint policy before saving."
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -171,262 +210,407 @@ export default function PatternsClient() {
     return p?.name ?? id.slice(0, 8);
   }
 
+  const stepsBound = steps.length > 0 && steps.every(stepHasBinding);
+  const canCreate = Boolean(name.trim()) && stepsBound && !saving;
+
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-neutral-900">
-            Pattern library
-          </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            Manually authored scaffolds — spin up a session pre-wired with
-            agent + checkpoint policies. Playbook extraction lands in Step 23.
+    <main className="h-full overflow-y-auto">
+      <div className="settings-page space-y-8" data-section="patterns">
+        <PageHeader
+          section="patterns"
+          title="Pattern library"
+          description="Manually authored scaffolds — spin up a session pre-wired with agent + checkpoint policies."
+        />
+
+        {error ? (
+          <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-base text-[#ffb4b2]">
+            {error}
           </p>
-        </div>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link href="/sessions" className="text-neutral-600 hover:underline">
-            Sessions
-          </Link>
-          <Link
-            href="/settings/agents"
-            className="text-neutral-600 hover:underline"
-          >
-            Agents
-          </Link>
-          <Link
-            href="/settings/policies"
-            className="text-neutral-600 hover:underline"
-          >
-            Policies
-          </Link>
-        </div>
-      </header>
+        ) : null}
 
-      {error ? (
-        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
+        <Card className="settings-card gap-0 py-0">
+          <CardHeader className="space-y-2 px-0 pb-0 pt-0">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-section-label">Author</p>
+                <CardTitle className="mt-1 text-xl font-semibold text-[var(--foreground)]">
+                  Create pattern
+                </CardTitle>
+                <CardDescription className="card-prose mt-1.5">
+                  Each step needs at least one of agent, role, or checkpoint
+                  policy. Label is optional.
+                </CardDescription>
+              </div>
+              <Badge
+                variant="secondary"
+                className="badge-section rounded-full px-3 py-1 text-sm"
+              >
+                {steps.length} step{steps.length === 1 ? "" : "s"}
+              </Badge>
+            </div>
+          </CardHeader>
 
-      <form
-        onSubmit={onCreate}
-        data-testid="pattern-create-form"
-        className="mb-8 rounded-md border border-neutral-200 bg-neutral-50 px-4 py-4"
-      >
-        <h2 className="text-sm font-semibold text-neutral-900">
-          Create pattern
-        </h2>
-        <label className="mt-3 block text-sm">
-          <span className="font-medium text-neutral-800">Name</span>
-          <input
-            data-testid="pattern-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            placeholder="Research → Draft → Review"
-            className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 text-sm"
-          />
-        </label>
-
-        <div className="mt-4 space-y-3">
-          {steps.map((step, idx) => (
-            <div
-              key={idx}
-              className="rounded border border-neutral-200 bg-white px-3 py-3"
-              data-testid={`pattern-step-${idx}`}
+          <CardContent className="px-0 pb-0 pt-6">
+            <form
+              onSubmit={onCreate}
+              data-testid="pattern-create-form"
+              className="space-y-6"
             >
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                  Step {idx + 1}
-                </span>
-                {steps.length > 1 ? (
-                  <button
+              <div className="space-y-2.5">
+                <Label
+                  htmlFor="pattern-name"
+                  className="form-label"
+                >
+                  Name
+                </Label>
+                <Input
+                  id="pattern-name"
+                  data-testid="pattern-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  placeholder="Research → Draft → Review"
+                  className="section-ring-focus h-11 bg-[var(--surface-2)] text-base"
+                />
+                <p className="form-helper">
+                  A short title your team will recognize when spinning up a
+                  session.
+                </p>
+              </div>
+
+              <Separator className="bg-[var(--border)]" />
+
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-section-label">Steps</p>
+                  <Button
                     type="button"
-                    className="text-xs text-neutral-500 underline"
-                    onClick={() =>
-                      setSteps((prev) => prev.filter((_, i) => i !== idx))
-                    }
+                    variant="outline"
+                    size="sm"
+                    className="border-[var(--border)] bg-[var(--surface-2)]"
+                    onClick={() => setSteps((prev) => [...prev, emptyStep()])}
                   >
-                    Remove
-                  </button>
+                    Add step
+                  </Button>
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-[var(--border)] hover:bg-transparent">
+                        <TableHead className="w-14 text-[var(--muted-foreground)]">
+                          #
+                        </TableHead>
+                        <TableHead className="min-w-[10rem] text-[var(--muted-foreground)]">
+                          Label
+                        </TableHead>
+                        <TableHead className="min-w-[11rem] text-[var(--muted-foreground)]">
+                          Agent
+                        </TableHead>
+                        <TableHead className="min-w-[8rem] text-[var(--muted-foreground)]">
+                          Role
+                        </TableHead>
+                        <TableHead className="min-w-[11rem] text-[var(--muted-foreground)]">
+                          Checkpoint
+                        </TableHead>
+                        <TableHead className="w-20 text-right text-[var(--muted-foreground)]">
+                          {" "}
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {steps.map((step, idx) => (
+                        <TableRow
+                          key={idx}
+                          data-testid={`pattern-step-${idx}`}
+                          className="border-[var(--border)] hover:bg-[var(--surface-2)]/80"
+                        >
+                          <TableCell className="align-middle font-mono text-sm text-[var(--muted-foreground)]">
+                            {idx + 1}
+                          </TableCell>
+                          <TableCell className="align-middle">
+                            <Input
+                              value={step.label}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx
+                                      ? { ...s, label: e.target.value }
+                                      : s
+                                  )
+                                )
+                              }
+                              placeholder="Optional"
+                              className="h-10 bg-[var(--surface-2)]"
+                            />
+                          </TableCell>
+                          <TableCell className="align-middle">
+                            <NativeSelect
+                              data-testid={`pattern-step-agent-${idx}`}
+                              value={step.agent_id}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx
+                                      ? { ...s, agent_id: e.target.value }
+                                      : s
+                                  )
+                                )
+                              }
+                              className="w-full"
+                            >
+                              <NativeSelectOption value="">
+                                None
+                              </NativeSelectOption>
+                              {agents.map((a) => (
+                                <NativeSelectOption key={a.id} value={a.id}>
+                                  {a.name} v{a.version}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          </TableCell>
+                          <TableCell className="align-middle">
+                            <NativeSelect
+                              value={step.role}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx
+                                      ? { ...s, role: e.target.value }
+                                      : s
+                                  )
+                                )
+                              }
+                              className="w-full"
+                            >
+                              <NativeSelectOption value="">
+                                None
+                              </NativeSelectOption>
+                              <NativeSelectOption value="owner">
+                                owner
+                              </NativeSelectOption>
+                              <NativeSelectOption value="pilot">
+                                pilot
+                              </NativeSelectOption>
+                              <NativeSelectOption value="reviewer">
+                                reviewer
+                              </NativeSelectOption>
+                              <NativeSelectOption value="observer">
+                                observer
+                              </NativeSelectOption>
+                            </NativeSelect>
+                          </TableCell>
+                          <TableCell className="align-middle">
+                            <NativeSelect
+                              data-testid={`pattern-step-policy-${idx}`}
+                              value={step.checkpoint_policy_id}
+                              onChange={(e) =>
+                                setSteps((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx
+                                      ? {
+                                          ...s,
+                                          checkpoint_policy_id: e.target.value,
+                                        }
+                                      : s
+                                  )
+                                )
+                              }
+                              className="w-full"
+                            >
+                              <NativeSelectOption value="">
+                                None
+                              </NativeSelectOption>
+                              {policies.map((p) => (
+                                <NativeSelectOption key={p.id} value={p.id}>
+                                  {p.name}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          </TableCell>
+                          <TableCell className="align-middle text-right">
+                            {steps.length > 1 ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="text-[var(--muted-foreground)] hover:text-[var(--danger)]"
+                                onClick={() =>
+                                  setSteps((prev) =>
+                                    prev.filter((_, i) => i !== idx)
+                                  )
+                                }
+                              >
+                                Remove
+                              </Button>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  type="submit"
+                  data-testid="pattern-create-submit"
+                  disabled={!canCreate}
+                  size="lg"
+                  className="btn-section h-11 min-w-[9rem] px-6 text-base font-semibold"
+                >
+                  {saving ? "Saving…" : "Save pattern"}
+                </Button>
+                {!stepsBound ? (
+                  <p className="form-helper m-0 text-sm text-[var(--muted-foreground)]">
+                    Set an agent, role, or policy on every step to enable save.
+                  </p>
                 ) : null}
               </div>
-              <label className="block text-sm">
-                <span className="text-neutral-700">Label (optional)</span>
-                <input
-                  value={step.label}
-                  onChange={(e) =>
-                    setSteps((prev) =>
-                      prev.map((s, i) =>
-                        i === idx ? { ...s, label: e.target.value } : s
-                      )
-                    )
-                  }
-                  className="mt-1 w-full border border-neutral-300 px-2 py-1.5 text-sm"
-                />
-              </label>
-              <label className="mt-2 block text-sm">
-                <span className="text-neutral-700">Agent</span>
-                <select
-                  data-testid={`pattern-step-agent-${idx}`}
-                  value={step.agent_id}
-                  onChange={(e) =>
-                    setSteps((prev) =>
-                      prev.map((s, i) =>
-                        i === idx ? { ...s, agent_id: e.target.value } : s
-                      )
-                    )
-                  }
-                  className="mt-1 w-full border border-neutral-300 px-2 py-1.5 text-sm"
-                >
-                  <option value="">None</option>
-                  {agents.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} v{a.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="mt-2 block text-sm">
-                <span className="text-neutral-700">Role (optional)</span>
-                <select
-                  value={step.role}
-                  onChange={(e) =>
-                    setSteps((prev) =>
-                      prev.map((s, i) =>
-                        i === idx ? { ...s, role: e.target.value } : s
-                      )
-                    )
-                  }
-                  className="mt-1 w-full border border-neutral-300 px-2 py-1.5 text-sm"
-                >
-                  <option value="">None</option>
-                  <option value="owner">owner</option>
-                  <option value="pilot">pilot</option>
-                  <option value="reviewer">reviewer</option>
-                  <option value="observer">observer</option>
-                </select>
-              </label>
-              <label className="mt-2 block text-sm">
-                <span className="text-neutral-700">Checkpoint policy</span>
-                <select
-                  data-testid={`pattern-step-policy-${idx}`}
-                  value={step.checkpoint_policy_id}
-                  onChange={(e) =>
-                    setSteps((prev) =>
-                      prev.map((s, i) =>
-                        i === idx
-                          ? { ...s, checkpoint_policy_id: e.target.value }
-                          : s
-                      )
-                    )
-                  }
-                  className="mt-1 w-full border border-neutral-300 px-2 py-1.5 text-sm"
-                >
-                  <option value="">None</option>
-                  {policies.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            </form>
+          </CardContent>
+        </Card>
+
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-section-label">Library</p>
+              <h2 className="mt-1 text-xl font-semibold text-[var(--foreground)]">
+                Org patterns
+              </h2>
             </div>
-          ))}
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm"
-            onClick={() => setSteps((prev) => [...prev, emptyStep()])}
-          >
-            Add step
-          </button>
-          <button
-            type="submit"
-            data-testid="pattern-create-submit"
-            disabled={saving || !name.trim()}
-            className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm text-white disabled:opacity-60"
-          >
-            {saving ? "Saving…" : "Save pattern"}
-          </button>
-        </div>
-      </form>
-
-      <section>
-        <h2 className="text-sm font-semibold text-neutral-900">
-          Org patterns
-        </h2>
-        {loading ? (
-          <p className="mt-2 text-sm text-neutral-500">Loading…</p>
-        ) : patterns.length === 0 ? (
-          <p
-            className="mt-2 text-sm text-neutral-500"
-            data-testid="patterns-empty"
-          >
-            No patterns yet — create one above.
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-3" data-testid="patterns-list">
-            {patterns.map((p) => (
-              <li
-                key={p.id}
-                data-testid={`pattern-row-${p.id}`}
-                className="rounded-md border border-neutral-200 bg-white px-4 py-3"
+            {!loading ? (
+              <Badge
+                variant="secondary"
+                className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--muted-foreground)]"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-medium text-neutral-900">{p.name}</h3>
-                    {p.createdFromSessionId ? (
-                      <p className="text-xs text-amber-700">
-                        Extracted playbook (from session)
-                      </p>
-                    ) : (
-                      <p className="text-xs text-neutral-500">
-                        Manually authored
-                      </p>
-                    )}
-                    <ol className="mt-2 list-decimal space-y-1 pl-4 text-sm text-neutral-700">
-                      {(p.steps ?? []).map((s, i) => (
-                        <li key={i}>
-                          {s.label ? `${s.label}: ` : ""}
-                          {s.agent_id
-                            ? `agent ${agentName(s.agent_id)}`
-                            : s.role
-                              ? `role ${s.role}`
-                              : "scaffold"}
-                          {s.checkpoint_policy_id
-                            ? ` · policy ${policyName(s.checkpoint_policy_id)}`
-                            : " · no checkpoint"}
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      data-testid={`pattern-spin-up-${p.id}`}
-                      disabled={spinningId === p.id}
-                      onClick={() => void spinUp(p.id)}
-                      className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-60"
-                    >
-                      {spinningId === p.id ? "Starting…" : "New session"}
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-600"
-                      onClick={() => void removePattern(p.id)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                {patterns.length} pattern{patterns.length === 1 ? "" : "s"}
+              </Badge>
+            ) : null}
+          </div>
+
+          {loading ? (
+            <p className="card-prose">Loading…</p>
+          ) : patterns.length === 0 ? (
+            <Card className="settings-card border-dashed py-12 text-center">
+              <p
+                className="card-prose"
+                data-testid="patterns-empty"
+              >
+                No patterns yet — create one above.
+              </p>
+            </Card>
+          ) : (
+            <ul className="space-y-4" data-testid="patterns-list">
+              {patterns.map((p) => (
+                <li key={p.id} data-testid={`pattern-row-${p.id}`}>
+                  <Card className="settings-card section-card-hover gap-0 py-0 transition-colors">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1 space-y-3">
+                        <div>
+                          <h3 className="text-lg font-semibold text-[var(--foreground)]">
+                            {p.name}
+                          </h3>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {p.createdFromSessionId ? (
+                              <Badge className="rounded-full border border-[var(--accent-cream-border)] bg-[var(--accent-cream)] text-[var(--accent-cream-fg)]">
+                                Extracted playbook
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="secondary"
+                                className="rounded-full bg-[var(--surface-2)] text-[var(--muted-foreground)]"
+                              >
+                                Manually authored
+                              </Badge>
+                            )}
+                            <Badge
+                              variant="secondary"
+                              className="badge-section rounded-full"
+                            >
+                              {(p.steps ?? []).length} step
+                              {(p.steps ?? []).length === 1 ? "" : "s"}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        <div className="overflow-hidden rounded-lg border border-[var(--border)]">
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="border-[var(--border)] bg-[var(--surface-2)] hover:bg-[var(--surface-2)]">
+                                <TableHead className="w-12 text-[var(--muted-foreground)]">
+                                  #
+                                </TableHead>
+                                <TableHead className="text-[var(--muted-foreground)]">
+                                  Label
+                                </TableHead>
+                                <TableHead className="text-[var(--muted-foreground)]">
+                                  Agent / role
+                                </TableHead>
+                                <TableHead className="text-[var(--muted-foreground)]">
+                                  Checkpoint
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {(p.steps ?? []).map((s, i) => (
+                                <TableRow
+                                  key={i}
+                                  className="border-[var(--border)]"
+                                >
+                                  <TableCell className="font-mono text-[var(--muted-foreground)]">
+                                    {i + 1}
+                                  </TableCell>
+                                  <TableCell className="font-medium text-[var(--foreground)]">
+                                    {s.label?.trim() || "—"}
+                                  </TableCell>
+                                  <TableCell className="text-[var(--muted-foreground)]">
+                                    {s.agent_id
+                                      ? `agent ${agentName(s.agent_id)}`
+                                      : s.role
+                                        ? `role ${s.role}`
+                                        : "scaffold"}
+                                  </TableCell>
+                                  <TableCell className="text-[var(--muted-foreground)]">
+                                    {s.checkpoint_policy_id
+                                      ? policyName(s.checkpoint_policy_id)
+                                      : "No checkpoint"}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          data-testid={`pattern-spin-up-${p.id}`}
+                          disabled={spinningId === p.id}
+                          onClick={() => void spinUp(p.id)}
+                          className="btn-section font-semibold"
+                        >
+                          {spinningId === p.id ? "Starting…" : "New session"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="border-[var(--danger-border)] text-[#ffb4b2] hover:bg-[var(--danger-bg)]"
+                          onClick={() => void removePattern(p.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

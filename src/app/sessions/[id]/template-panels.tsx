@@ -76,19 +76,19 @@ export function TemplateStructuredPanels({
     await postUpdate({ field, action: "add", value });
   }
 
-  async function onAddChecklist(e: FormEvent) {
+  async function onAddChecklist(e: FormEvent, field: string) {
     e.preventDefault();
-    const text = (drafts.mitigation_checklist ?? "").trim();
+    const text = (drafts[field] ?? "").trim();
     if (!text || busy) return;
-    setDrafts((prev) => ({ ...prev, mitigation_checklist: "" }));
+    setDrafts((prev) => ({ ...prev, [field]: "" }));
     await postUpdate({
-      field: "mitigation_checklist",
+      field,
       action: "add_item",
       value: { id: `m_${Date.now()}`, text, done: false },
     });
   }
 
-  async function onAddOption(e: FormEvent) {
+  async function onAddOption(e: FormEvent, field: string) {
     e.preventDefault();
     const title = optionTitle.trim();
     if (!title || busy) return;
@@ -96,7 +96,7 @@ export function TemplateStructuredPanels({
     setOptionTitle("");
     setOptionNotes("");
     await postUpdate({
-      field: "decision_options",
+      field,
       action: "add_item",
       value: { id, title, notes: optionNotes.trim() },
     });
@@ -105,22 +105,68 @@ export function TemplateStructuredPanels({
   return (
     <section
       data-testid={`template-panels-${templateId}`}
-      className="mb-3 space-y-3 rounded-md border border-indigo-200 bg-indigo-50/60 px-3 py-3"
+      className="mb-3 space-y-3 rounded-md border border-[var(--border)] bg-[var(--surface-2)]/60 px-3 py-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-indigo-900">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--foreground)]">
           {def.label} panels
         </h2>
-        <span className="text-[10px] uppercase tracking-wide text-indigo-700">
+        <span className="text-[10px] uppercase tracking-wide text-[var(--muted-foreground)]">
           {templateId}
         </span>
       </div>
 
       {error ? (
-        <p className="text-xs text-red-700">{error}</p>
+        <p className="text-xs text-rose-400">{error}</p>
       ) : null}
 
       {def.panels.map((panel) => {
+        if (panel.kind === "text") {
+          const value =
+            typeof fields[panel.id] === "string"
+              ? (fields[panel.id] as string)
+              : "";
+          return (
+            <div
+              key={panel.id}
+              data-testid={`panel-${panel.id}`}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+            >
+              <p className="text-xs font-medium text-[var(--foreground)]">
+                {panel.label}
+              </p>
+              {canEdit ? (
+                <textarea
+                  value={drafts[panel.id] ?? value}
+                  onChange={(e) =>
+                    setDrafts((prev) => ({
+                      ...prev,
+                      [panel.id]: e.target.value,
+                    }))
+                  }
+                  onBlur={() => {
+                    const next = (drafts[panel.id] ?? value).trim();
+                    if (next === value.trim() || busy) return;
+                    void postUpdate({
+                      field: panel.id,
+                      action: "set",
+                      value: next,
+                    });
+                  }}
+                  rows={3}
+                  disabled={busy}
+                  className="mt-2 w-full rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-xs text-[var(--foreground)]"
+                  placeholder={`Enter ${panel.label.toLowerCase()}…`}
+                />
+              ) : (
+                <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-foreground)]">
+                  {value.trim() || "—"}
+                </p>
+              )}
+            </div>
+          );
+        }
+
         if (panel.kind === "string_list") {
           const items = Array.isArray(fields[panel.id])
             ? (fields[panel.id] as string[])
@@ -129,15 +175,20 @@ export function TemplateStructuredPanels({
             <div
               key={panel.id}
               data-testid={`panel-${panel.id}`}
-              className="rounded-md border border-indigo-100 bg-white px-3 py-2"
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
             >
-              <p className="text-xs font-medium text-indigo-950">{panel.label}</p>
+              <p className="text-xs font-medium text-[var(--foreground)]">
+                {panel.label}
+              </p>
               {items.length === 0 ? (
-                <p className="mt-1 text-xs text-neutral-500">None yet.</p>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">None yet.</p>
               ) : (
-                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sm text-neutral-800">
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sm text-[var(--foreground)]">
                   {items.map((item) => (
-                    <li key={item} className="flex items-center justify-between gap-2">
+                    <li
+                      key={item}
+                      className="flex items-center justify-between gap-2"
+                    >
                       <span>{item}</span>
                       {canEdit ? (
                         <button
@@ -150,7 +201,7 @@ export function TemplateStructuredPanels({
                               value: item,
                             })
                           }
-                          className="text-[10px] uppercase text-neutral-400 hover:text-rose-700"
+                          className="text-[10px] uppercase text-[var(--muted-foreground)] hover:text-rose-400"
                         >
                           Remove
                         </button>
@@ -173,12 +224,12 @@ export function TemplateStructuredPanels({
                       }))
                     }
                     placeholder={`Add ${panel.label.toLowerCase()}…`}
-                    className="min-w-0 flex-1 rounded border border-neutral-300 px-2 py-1 text-xs"
+                    className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-xs text-[var(--foreground)]"
                   />
                   <button
                     type="submit"
                     disabled={busy || !(drafts[panel.id] ?? "").trim()}
-                    className="rounded bg-indigo-900 px-2 py-1 text-xs text-white disabled:opacity-50"
+                    className="rounded bg-[var(--accent)] px-2 py-1 text-xs text-[var(--background)] disabled:opacity-50"
                   >
                     Add
                   </button>
@@ -200,11 +251,13 @@ export function TemplateStructuredPanels({
             <div
               key={panel.id}
               data-testid={`panel-${panel.id}`}
-              className="rounded-md border border-indigo-100 bg-white px-3 py-2"
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
             >
-              <p className="text-xs font-medium text-indigo-950">{panel.label}</p>
+              <p className="text-xs font-medium text-[var(--foreground)]">
+                {panel.label}
+              </p>
               {items.length === 0 ? (
-                <p className="mt-1 text-xs text-neutral-500">None yet.</p>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">None yet.</p>
               ) : (
                 <ul className="mt-1 space-y-1 text-sm">
                   {items.map((item) => (
@@ -223,7 +276,9 @@ export function TemplateStructuredPanels({
                       />
                       <span
                         className={
-                          item.done ? "text-neutral-400 line-through" : ""
+                          item.done
+                            ? "text-[var(--muted-foreground)] line-through"
+                            : "text-[var(--foreground)]"
                         }
                       >
                         {item.text}
@@ -234,26 +289,24 @@ export function TemplateStructuredPanels({
               )}
               {canEdit ? (
                 <form
-                  onSubmit={(e) => void onAddChecklist(e)}
+                  onSubmit={(e) => void onAddChecklist(e, panel.id)}
                   className="mt-2 flex gap-2"
                 >
                   <input
-                    value={drafts.mitigation_checklist ?? ""}
+                    value={drafts[panel.id] ?? ""}
                     onChange={(e) =>
                       setDrafts((prev) => ({
                         ...prev,
-                        mitigation_checklist: e.target.value,
+                        [panel.id]: e.target.value,
                       }))
                     }
-                    placeholder="Add mitigation…"
-                    className="min-w-0 flex-1 rounded border border-neutral-300 px-2 py-1 text-xs"
+                    placeholder={`Add ${panel.label.toLowerCase()}…`}
+                    className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-xs text-[var(--foreground)]"
                   />
                   <button
                     type="submit"
-                    disabled={
-                      busy || !(drafts.mitigation_checklist ?? "").trim()
-                    }
-                    className="rounded bg-indigo-900 px-2 py-1 text-xs text-white disabled:opacity-50"
+                    disabled={busy || !(drafts[panel.id] ?? "").trim()}
+                    className="rounded bg-[var(--accent)] px-2 py-1 text-xs text-[var(--background)] disabled:opacity-50"
                   >
                     Add
                   </button>
@@ -279,11 +332,13 @@ export function TemplateStructuredPanels({
             <div
               key={panel.id}
               data-testid={`panel-${panel.id}`}
-              className="rounded-md border border-indigo-100 bg-white px-3 py-2"
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
             >
-              <p className="text-xs font-medium text-indigo-950">{panel.label}</p>
+              <p className="text-xs font-medium text-[var(--foreground)]">
+                {panel.label}
+              </p>
               {items.length === 0 ? (
-                <p className="mt-1 text-xs text-neutral-500">None yet.</p>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">None yet.</p>
               ) : (
                 <ul className="mt-2 space-y-2">
                   {items.map((item) => (
@@ -291,12 +346,14 @@ export function TemplateStructuredPanels({
                       key={item.id}
                       className={`rounded border px-2 py-1.5 text-sm ${
                         recommended === item.id
-                          ? "border-emerald-400 bg-emerald-50"
-                          : "border-neutral-200"
+                          ? "border-[var(--accent-pink)]/40 bg-[var(--accent-pink-muted)]"
+                          : "border-[var(--border)]"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <p className="font-medium">{item.title}</p>
+                        <p className="font-medium text-[var(--foreground)]">
+                          {item.title}
+                        </p>
                         {canEdit ? (
                           <button
                             type="button"
@@ -308,18 +365,20 @@ export function TemplateStructuredPanels({
                                 value: item.id,
                               })
                             }
-                            className="text-[10px] uppercase text-emerald-800 underline"
+                            className="text-[10px] uppercase text-[var(--accent-pink)] underline"
                           >
-                            {recommended === item.id ? "Recommended" : "Recommend"}
+                            {recommended === item.id
+                              ? "Recommended"
+                              : "Recommend"}
                           </button>
                         ) : recommended === item.id ? (
-                          <span className="text-[10px] uppercase text-emerald-800">
+                          <span className="text-[10px] uppercase text-[var(--accent-pink)]">
                             Recommended
                           </span>
                         ) : null}
                       </div>
                       {item.notes ? (
-                        <p className="mt-0.5 text-xs text-neutral-600">
+                        <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                           {item.notes}
                         </p>
                       ) : null}
@@ -328,23 +387,26 @@ export function TemplateStructuredPanels({
                 </ul>
               )}
               {canEdit ? (
-                <form onSubmit={(e) => void onAddOption(e)} className="mt-2 space-y-1">
+                <form
+                  onSubmit={(e) => void onAddOption(e, panel.id)}
+                  className="mt-2 space-y-1"
+                >
                   <input
                     value={optionTitle}
                     onChange={(e) => setOptionTitle(e.target.value)}
                     placeholder="Option title…"
-                    className="w-full rounded border border-neutral-300 px-2 py-1 text-xs"
+                    className="w-full rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-xs text-[var(--foreground)]"
                   />
                   <input
                     value={optionNotes}
                     onChange={(e) => setOptionNotes(e.target.value)}
                     placeholder="Notes (optional)…"
-                    className="w-full rounded border border-neutral-300 px-2 py-1 text-xs"
+                    className="w-full rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-xs text-[var(--foreground)]"
                   />
                   <button
                     type="submit"
                     disabled={busy || !optionTitle.trim()}
-                    className="rounded bg-indigo-900 px-2 py-1 text-xs text-white disabled:opacity-50"
+                    className="rounded bg-[var(--accent)] px-2 py-1 text-xs text-[var(--background)] disabled:opacity-50"
                   >
                     Add option
                   </button>

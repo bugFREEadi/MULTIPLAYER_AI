@@ -30,6 +30,16 @@ export const users = pgTable("users", {
   orgId: uuid("org_id").references(() => orgs.id),
   name: text("name"),
   email: text("email"),
+  /** Set when Path A (invite join) or Path B onboarding finishes. */
+  onboardingCompletedAt: timestamp("onboarding_completed_at", {
+    withTimezone: true,
+  }),
+  /** Path B progress: workspace | invite_team | first_session | done */
+  onboardingStep: text("onboarding_step"),
+  /** When set, first-session tip in session view stays hidden. */
+  firstSessionHintDismissedAt: timestamp("first_session_hint_dismissed_at", {
+    withTimezone: true,
+  }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
@@ -49,6 +59,10 @@ export const sessions = pgTable("sessions", {
   /** Pattern Library source — Feature 2.6 / Step 22. */
   workflowPatternId: uuid("workflow_pattern_id").references(
     (): AnyPgColumn => workflowPatterns.id
+  ),
+  /** Org-defined custom session type (mutually exclusive with built-in sessionTemplate). */
+  orgSessionTemplateId: uuid("org_session_template_id").references(
+    (): AnyPgColumn => orgSessionTemplates.id
   ),
 /**
    * When set (including []), records pattern-attached policy IDs for scaffold UI.
@@ -73,6 +87,8 @@ export const sessionMembers = pgTable(
       .references(() => users.id),
     role: text("role").notNull(),
     isGuest: boolean("is_guest").default(false),
+    /** Clerk-authenticated freelancer/contractor — session-only, not org-moved. */
+    isExternal: boolean("is_external").default(false),
     guestOrgName: text("guest_org_name"),
   },
   (table) => [primaryKey({ columns: [table.sessionId, table.userId] })]
@@ -389,5 +405,93 @@ export const guestInvites = pgTable(
   (table) => [
     index("guest_invites_session_id_idx").on(table.sessionId),
     index("guest_invites_token_idx").on(table.token),
+  ]
+);
+
+/**
+ * External collaborator invites — Clerk account, session-only membership.
+ * Does NOT move users.org_id. Distinct from guest magic-links and org invites.
+ */
+export const sessionCollaboratorInvites = pgTable(
+  "session_collaborator_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    token: text("token").notNull().unique(),
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    externalOrgName: text("external_org_name"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    acceptedUserId: uuid("accepted_user_id").references(() => users.id),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    index("session_collaborator_invites_session_id_idx").on(table.sessionId),
+    index("session_collaborator_invites_token_idx").on(table.token),
+    index("session_collaborator_invites_email_idx").on(table.email),
+  ]
+);
+
+/**
+ * Invite a Clerk user into the inviter's organization (employees / teammates).
+ * Accept sets users.org_id — never used for freelancers (use collaborator invites).
+ */
+export const orgInvites = pgTable(
+  "org_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    token: text("token").notNull().unique(),
+    email: text("email").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    acceptedUserId: uuid("accepted_user_id").references(() => users.id),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    index("org_invites_org_id_idx").on(table.orgId),
+    index("org_invites_token_idx").on(table.token),
+  ]
+);
+
+/**
+ * Org-scoped custom session types — structured fields only (not Patterns).
+ * Built-ins live in `src/lib/session-templates.ts`.
+ */
+export const orgSessionTemplates = pgTable(
+  "org_session_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    fields: jsonb("fields")
+      .$type<
+        Array<{
+          key: string;
+          label: string;
+          type: "text" | "list" | "checkbox";
+        }>
+      >()
+      .notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    index("org_session_templates_org_id_idx").on(table.orgId),
+    unique("org_session_templates_org_id_slug_unique").on(
+      table.orgId,
+      table.slug
+    ),
   ]
 );

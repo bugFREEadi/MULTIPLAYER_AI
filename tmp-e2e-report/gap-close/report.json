@@ -1,0 +1,48 @@
+{
+  "generatedAt": "2026-09-12T00:55:18.223Z",
+  "multiTab": {
+    "sid": "ee698bc7-2cbc-4ba8-b197-d1f7cd95315e",
+    "liveA": true,
+    "liveB": false,
+    "composerInfo": {
+      "hasTextInput": true,
+      "hasTextarea": false,
+      "placeholder": "Message the session…",
+      "submitText": "Send"
+    },
+    "appearedOnA": true,
+    "appearedOnB": false,
+    "verdict": "FAIL — message sent on A but B never received via live channel (possible regression)"
+  },
+  "twoAccount": {
+    "sid": "034be26d-f490-4a79-92ef-3acae49bb28d",
+    "invitePath": "/invite/org/Nz8ANEgAaFFA2vH_oM5RCHPb4R8CZdjCiLW3VkGutgU",
+    "addMemberOk": true,
+    "seesSuggest": true,
+    "seesSend": false,
+    "suggestPosted": true,
+    "accepted": true,
+    "streamHappened": true,
+    "verdict": "PASS — two-account invite → Reviewer Suggest → Accept works"
+  },
+  "pattern": {
+    "testFixture": "E2E used steps:[{type:'message',content:'...'}] — wrong shape; not a product bug by itself.",
+    "uiGap": "Patterns UI allows submitting steps with agent=None, role=None, policy=None; API then returns 400. Minor UX gap: UI should disable Create until each step has at least one of those fields.",
+    "action": "Do not fix UI now. Fix test fixture to use role or agent_id. Track UI gap as new minor issue."
+  },
+  "verdicts": [
+    "=== Multi-tab live sync ===",
+    "seed stream status=200",
+    "composer probe {\"hasTextInput\":true,\"hasTextarea\":false,\"placeholder\":\"Message the session…\",\"submitText\":\"Send\"}",
+    "FAIL — message sent on A but B never received via live channel (possible regression)",
+    "=== Two-account Team invite → Reviewer suggest ===",
+    "org invite path=/invite/org/Nz8ANEgAaFFA2vH_oM5RCHPb4R8CZdjCiLW3VkGutgU",
+    "API accept 200 {\"orgId\":\"2044e2a5-e9f2-4f45-9566-1b62a9d8b25d\",\"orgName\":\"owner.team.1789174518223+clerk_test@example.com's Org\"}",
+    "reviewer after accept url=http://localhost:3000/sessions",
+    "add member 201 {\"member\":{\"userId\":\"7cbed10c-dad6-4b11-bf6d-d215546af20f\",\"role\":\"reviewer\",\"name\":null,\"email\":\"reviewer.team.1789174518223+clerk_test@example.com\",\"isGuest\":false,\"isExternal\":false,\"guestOrgName\":null},\"members\":[{\"userId\":\"da827b8a-ce6c-424a-b9df-0e980bee01d2\",\"role\":\"owner\",\"name\":null,\"email\":\"owner.team.1789174518223+clerk_test@example.com\",\"isGuest\":false,\"isExternal\":false,\"guestOrgName\":null},{\"userId\":\"7cbed10c-dad6-4b11-bf6d-d215546af20f\",\"role\":\"reviewer\",\"name\":null,\"email\":\"revie",
+    "reviewer submit label=\"Suggest\" live=true",
+    "PASS — two-account invite → Reviewer Suggest → Accept works",
+    "=== Pattern-create classification ===",
+    "Do not fix UI now. Fix test fixture to use role or agent_id. Track UI gap as new minor issue."
+  ]
+}

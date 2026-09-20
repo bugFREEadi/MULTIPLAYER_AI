@@ -1,0 +1,230 @@
+{
+  "generatedAt": "2026-09-12T18:03:02.834Z",
+  "passed": [
+    {
+      "kind": "pass",
+      "id": "1.1a",
+      "title": "Signed-in Sessions list / shell loads"
+    },
+    {
+      "kind": "pass",
+      "id": "1.1b",
+      "title": "Session detail opens (Live)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.6",
+      "title": "Session view shows user + agent bubbles after send"
+    },
+    {
+      "kind": "pass",
+      "id": "1.8",
+      "title": "Cost meter present in session header"
+    },
+    {
+      "kind": "pass",
+      "id": "1.1c",
+      "title": "Timeline scrubber panel present"
+    },
+    {
+      "kind": "pass",
+      "id": "1.2a",
+      "title": "Org invite create + accept (two Clerk users)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.2b",
+      "title": "Add org teammate to session as Reviewer"
+    },
+    {
+      "kind": "pass",
+      "id": "1.2c",
+      "title": "Reviewer sees Suggest (not Send)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.2d",
+      "title": "Owner Accept suggestion → message/stream"
+    },
+    {
+      "kind": "pass",
+      "id": "1.3a",
+      "title": "Policies settings page loads (redesign)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.3b",
+      "title": "Create keyword checkpoint policy"
+    },
+    {
+      "kind": "pass",
+      "id": "1.3c",
+      "title": "Keyword checkpoint pauses session (UI)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.4a",
+      "title": "Branch from event navigates to child session"
+    },
+    {
+      "kind": "pass",
+      "id": "1.4b",
+      "title": "Compare Branches loads (overlap pairs=0)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.4c",
+      "title": "Compare shows branch/event content"
+    },
+    {
+      "kind": "pass",
+      "id": "1.5",
+      "title": "Handoff generates brief (UI)"
+    },
+    {
+      "kind": "pass",
+      "id": "1.9",
+      "title": "Tools / Tool Mesh page loads"
+    },
+    {
+      "kind": "pass",
+      "id": "redesign-tools",
+      "title": "Tools page has no emerald leftover chrome"
+    },
+    {
+      "kind": "pass",
+      "id": "1.10",
+      "title": "Incident template session shows template chrome"
+    },
+    {
+      "kind": "pass",
+      "id": "2.4",
+      "title": "Agents settings page loads"
+    },
+    {
+      "kind": "pass",
+      "id": "2.1",
+      "title": "Memory extract endpoint OK"
+    },
+    {
+      "kind": "pass",
+      "id": "2.1b",
+      "title": "Memory settings page loads"
+    },
+    {
+      "kind": "pass",
+      "id": "2.3",
+      "title": "Delegation API OK (UI input missing)"
+    },
+    {
+      "kind": "pass",
+      "id": "2.4b",
+      "title": "Create agent with model_provider"
+    },
+    {
+      "kind": "pass",
+      "id": "2.2",
+      "title": "Guest: Live, no Unauthorized, no Take control, no 401s"
+    },
+    {
+      "kind": "pass",
+      "id": "2.2b",
+      "title": "Guest blocked from other session"
+    },
+    {
+      "kind": "pass",
+      "id": "2.5",
+      "title": "Context spine / related context surface present"
+    },
+    {
+      "kind": "pass",
+      "id": "2.6a",
+      "title": "Patterns Save disabled until steps bound"
+    },
+    {
+      "kind": "pass",
+      "id": "2.6b",
+      "title": "Pattern create with valid step"
+    },
+    {
+      "kind": "pass",
+      "id": "2.6c",
+      "title": "Pattern spin-up creates session"
+    },
+    {
+      "kind": "pass",
+      "id": "2.7",
+      "title": "/settings/analytics loads"
+    },
+    {
+      "kind": "pass",
+      "id": "redesign-budget",
+      "title": "/settings/budget loads"
+    },
+    {
+      "kind": "pass",
+      "id": "redesign-session-types",
+      "title": "/settings/session-types loads"
+    },
+    {
+      "kind": "pass",
+      "id": "redesign-team",
+      "title": "/settings/team loads"
+    },
+    {
+      "kind": "pass",
+      "id": "2.8",
+      "title": "Complete + Make repeatable available"
+    },
+    {
+      "kind": "pass",
+      "id": "1.2e",
+      "title": "Owner sees Take control on active session"
+    }
+  ],
+  "broken": [
+    {
+      "kind": "broken",
+      "id": "1.1d",
+      "title": "Fresh session tabs not Live",
+      "detail": "liveA=false liveB=false",
+      "severity": "broken"
+    }
+  ],
+  "minor": [],
+  "mockOnly": [
+    {
+      "kind": "mock",
+      "id": "4/7",
+      "title": "AI loop + streaming"
+    },
+    {
+      "kind": "mock",
+      "id": "13",
+      "title": "Cost numbers are mock under MOCK_AI_RESPONSES (pipeline OK under mock; real-key retest later)"
+    },
+    {
+      "kind": "mock",
+      "id": "12",
+      "title": "Handoff brief quality is mock (pipeline OK under mock; real-key retest later)"
+    },
+    {
+      "kind": "mock",
+      "id": "18",
+      "title": "Memory extraction quality is mock (pipeline OK under mock; real-key retest later)"
+    },
+    {
+      "kind": "mock",
+      "id": "19",
+      "title": "Delegation plan quality is mock (pipeline OK under mock; real-key retest later)"
+    },
+    {
+      "kind": "mock",
+      "id": "23",
+      "title": "Playbook extraction quality is mock"
+    }
+  ],
+  "notes": [
+    "Cross-org add-member rejection left alone (intentional)"
+  ]
+}

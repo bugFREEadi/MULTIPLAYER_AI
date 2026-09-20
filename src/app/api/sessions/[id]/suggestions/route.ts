@@ -1,4 +1,4 @@
-import { jsonError, requireAppUser } from "@/lib/auth";
+import { jsonError, requireActor } from "@/lib/auth";
 import { appendSessionEvent } from "@/lib/events";
 import { requireSessionPermission } from "@/lib/rbac";
 
@@ -10,12 +10,19 @@ type RouteContext = {
  * POST /api/sessions/:id/suggestions
  * Body: { content: string }
  * Reviewer proposes a next message (observers are read-only).
+ * Uses requireActor so guest reviewers (magic-link) can suggest; Clerk
+ * team members always win over a guest cookie when both are present.
  */
 export async function POST(request: Request, context: RouteContext) {
   try {
-    const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "suggestion.write");
+    const actor = await requireActor({ sessionId });
+    await requireSessionPermission(
+      actor.user,
+      sessionId,
+      "suggestion.write",
+      actor.guestSessionId
+    );
 
     const body = (await request.json().catch(() => null)) as {
       content?: unknown;
@@ -31,7 +38,7 @@ export async function POST(request: Request, context: RouteContext) {
     const event = await appendSessionEvent({
       sessionId,
       eventType: "suggestion",
-      actorId: user.id,
+      actorId: actor.user.id,
       actorType: "human",
       payload: { content: body.content.trim() },
     });

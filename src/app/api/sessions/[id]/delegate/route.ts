@@ -1,9 +1,10 @@
-import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { AuthError, jsonError, requireActor, requireAppUser } from "@/lib/auth";
 import {
   getTaskGraphForSession,
   planDelegation,
 } from "@/lib/manager-agent";
 import { requireSessionPermission } from "@/lib/rbac";
+import { requireSessionAccess } from "@/lib/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -11,13 +12,13 @@ type RouteContext = {
 
 /**
  * GET /api/sessions/:id/delegate — latest task graph for this parent session.
- * POST — submit a goal; Manager Agent plans (mock decomposition in mock mode).
+ * Read-only for any session member (including guests). POST remains team-only.
  */
 export async function GET(_request: Request, context: RouteContext) {
   try {
-    const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "session.handoff");
+    const actor = await requireActor({ sessionId });
+    await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
 
     const bundle = await getTaskGraphForSession(sessionId);
     return Response.json({

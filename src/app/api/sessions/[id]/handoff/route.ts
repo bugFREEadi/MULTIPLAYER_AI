@@ -11,7 +11,7 @@ type RouteContext = {
  * On-demand handoff brief — summarizes events since the last handoff_brief
  * (or session start) and appends via the Step 8 fan-out sequencer.
  */
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId } = await context.params;
@@ -25,6 +25,11 @@ export async function POST(_request: Request, context: RouteContext) {
 
     return Response.json({ event }, { status: 201 });
   } catch (error) {
+    console.warn(
+      "[handoff] failed",
+      request.method,
+      error instanceof Error ? error.message : error
+    );
     return jsonError(error);
   }
 }

@@ -1,4 +1,4 @@
-import { jsonError, requireAppUser } from "@/lib/auth";
+import { jsonError, requireActor } from "@/lib/auth";
 import { listChildBranches, listMergesForSession } from "@/lib/branching";
 import { requireSessionAccess } from "@/lib/sessions";
 
@@ -6,18 +6,20 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-/** GET /api/sessions/:id/branches — child branches + merges involving this session. */
+/**
+ * GET /api/sessions/:id/branches — child branches + merges involving this session.
+ * Read-only; guests on the bound session may view.
+ */
 export async function GET(_request: Request, context: RouteContext) {
   try {
-    const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    await requireSessionAccess(user, sessionId);
+    const actor = await requireActor({ sessionId });
+    await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
 
     const [branches, merges] = await Promise.all([
       listChildBranches(sessionId),
       listMergesForSession(sessionId),
     ]);
-
     return Response.json({ branches, merges });
   } catch (error) {
     return jsonError(error);

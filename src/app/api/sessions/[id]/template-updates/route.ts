@@ -1,5 +1,9 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { appendSessionEvent } from "@/lib/events";
+import {
+  getOrgSessionTemplate,
+  type OrgTemplateFieldDef,
+} from "@/lib/org-session-templates";
 import { requireSessionPermission } from "@/lib/rbac";
 import {
   getSessionTemplate,
@@ -13,6 +17,7 @@ type RouteContext = {
 /**
  * POST /api/sessions/:id/template-updates
  * Body: { field, action, value } — append-only template_update event.
+ * Supports built-in sessionTemplate and org custom orgSessionTemplateId.
  */
 export async function POST(request: Request, context: RouteContext) {
   try {
@@ -23,18 +28,6 @@ export async function POST(request: Request, context: RouteContext) {
       sessionId,
       "user_message.write"
     );
-
-    if (!session.sessionTemplate || !isSessionTemplateId(session.sessionTemplate)) {
-      return Response.json(
-        { error: "Session has no template" },
-        { status: 400 }
-      );
-    }
-
-    const def = getSessionTemplate(session.sessionTemplate);
-    if (!def) {
-      return Response.json({ error: "Unknown template" }, { status: 400 });
-    }
 
     const body = (await request.json().catch(() => null)) as {
       field?: unknown;
@@ -58,12 +51,47 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    const panelIds = new Set(def.panels.map((p) => p.id));
-    // Allow known initial field keys too (e.g. severity, recommended_option_id).
-    const allowedFields = new Set([
-      ...panelIds,
-      ...Object.keys(def.initialFields),
-    ]);
+    let templateKey: string;
+    let allowedFields: Set<string>;
+
+    if (session.orgSessionTemplateId) {
+      if (!user.orgId) {
+        return Response.json({ error: "User has no organization" }, { status: 400 });
+      }
+      const custom = await getOrgSessionTemplate(
+        user.orgId,
+        session.orgSessionTemplateId
+      );
+      if (!custom) {
+        return Response.json(
+          { error: "Org session template not found" },
+          { status: 400 }
+        );
+      }
+      const fieldDefs = custom.fields as OrgTemplateFieldDef[];
+      allowedFields = new Set(fieldDefs.map((f) => f.key));
+      templateKey = `custom:${custom.id}`;
+    } else if (
+      session.sessionTemplate &&
+      isSessionTemplateId(session.sessionTemplate)
+    ) {
+      const def = getSessionTemplate(session.sessionTemplate);
+      if (!def) {
+        return Response.json({ error: "Unknown template" }, { status: 400 });
+      }
+      const panelIds = new Set(def.panels.map((p) => p.id));
+      allowedFields = new Set([
+        ...panelIds,
+        ...Object.keys(def.initialFields),
+      ]);
+      templateKey = session.sessionTemplate;
+    } else {
+      return Response.json(
+        { error: "Session has no template" },
+        { status: 400 }
+      );
+    }
+
     if (!allowedFields.has(body.field)) {
       return Response.json(
         { error: `field "${body.field}" is not part of this template` },
@@ -77,7 +105,7 @@ export async function POST(request: Request, context: RouteContext) {
       actorId: user.id,
       actorType: "human",
       payload: {
-        template: session.sessionTemplate,
+        template: templateKey,
         field: body.field,
         action: body.action,
         value: body.value ?? null,

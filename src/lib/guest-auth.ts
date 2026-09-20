@@ -189,20 +189,52 @@ export async function redeemGuestInvite(token: string): Promise<{
     user = existing ?? null;
   }
 
+  const guestClerkId = `guest:${invite.id}`;
+
+  // Recover from a prior partial redeem (user row exists, redeemedUserId unset)
+  // or React Strict Mode double-POST races.
   if (!user) {
-    const clerkId = `guest:${invite.id}`;
-    const [created] = await db
-      .insert(users)
-      .values({
-        clerkId,
-        orgId: null,
-        name: invite.guestOrgName
-          ? `Guest (${invite.guestOrgName})`
-          : "Guest",
-        email: null,
-      })
-      .returning();
-    user = created;
+    const [byClerk] = await db
+      .select()
+      .from(users)
+      .where(eq(users.clerkId, guestClerkId))
+      .limit(1);
+    if (byClerk) {
+      user = byClerk;
+      if (!invite.redeemedUserId) {
+        await db
+          .update(guestInvites)
+          .set({ redeemedUserId: user.id })
+          .where(eq(guestInvites.id, invite.id));
+      }
+    }
+  }
+
+  if (!user) {
+    try {
+      const [created] = await db
+        .insert(users)
+        .values({
+          clerkId: guestClerkId,
+          orgId: null,
+          name: invite.guestOrgName
+            ? `Guest (${invite.guestOrgName})`
+            : "Guest",
+          email: null,
+        })
+        .returning();
+      user = created;
+    } catch {
+      const [byClerk] = await db
+        .select()
+        .from(users)
+        .where(eq(users.clerkId, guestClerkId))
+        .limit(1);
+      if (!byClerk) {
+        throw new AuthError("Failed to create guest user", 500);
+      }
+      user = byClerk;
+    }
     await db
       .update(guestInvites)
       .set({ redeemedUserId: user.id })
@@ -221,13 +253,28 @@ export async function redeemGuestInvite(token: string): Promise<{
     .limit(1);
 
   if (!membership) {
-    await db.insert(sessionMembers).values({
-      sessionId: invite.sessionId,
-      userId: user.id,
-      role: invite.role,
-      isGuest: true,
-      guestOrgName: invite.guestOrgName,
-    });
+    try {
+      await db.insert(sessionMembers).values({
+        sessionId: invite.sessionId,
+        userId: user.id,
+        role: invite.role,
+        isGuest: true,
+        guestOrgName: invite.guestOrgName,
+      });
+    } catch {
+      // Concurrent redeem can race the membership insert — treat as idempotent.
+      const [existing] = await db
+        .select()
+        .from(sessionMembers)
+        .where(
+          and(
+            eq(sessionMembers.sessionId, invite.sessionId),
+            eq(sessionMembers.userId, user.id)
+          )
+        )
+        .limit(1);
+      if (!existing) throw new AuthError("Failed to create guest membership", 500);
+    }
   } else {
     await db
       .update(sessionMembers)
@@ -313,7 +360,7 @@ export function assertGuestSessionScope(
 ) {
   if (guestSessionId !== requestedSessionId) {
     throw new AuthError(
-      "Forbidden: guest token is scoped to a different session",
+      "Forbidden: guest access is limited to one invited session and cannot be used for this session",
       403
     );
   }

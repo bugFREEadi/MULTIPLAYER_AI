@@ -65,6 +65,13 @@ export function assertSessionPermission(
   membership: MembershipRow,
   action: SessionAction
 ): void {
+  // Guests never take control — even if their invite role is reviewer.
+  if (membership.isGuest && action === "session.take_control") {
+    throw new AuthError(
+      "Forbidden: guest collaborators cannot take pilot control",
+      403
+    );
+  }
   if (!roleAllows(membership.role, action)) {
     throw new AuthError(
       `Forbidden: role '${membership.role}' cannot perform '${action}'`,
@@ -104,13 +111,19 @@ export async function requireActorSessionPermission(
   );
 }
 
-export function permissionsForRole(role: string) {
+export function permissionsForRole(
+  role: string,
+  opts?: { isGuest?: boolean | null }
+) {
+  const isGuest = Boolean(opts?.isGuest);
   return {
     canWriteUserMessage: roleAllows(role, "user_message.write"),
     canPostSuggestion: roleAllows(role, "suggestion.write"),
     canResolveSuggestion: roleAllows(role, "suggestion.resolve"),
     canManageMembers: roleAllows(role, "members.manage"),
-    canTakeControl: roleAllows(role, "session.take_control"),
+    // Guests must never take control, regardless of invite role.
+    canTakeControl:
+      !isGuest && roleAllows(role, "session.take_control"),
     canRaiseManualCheckpoint: roleAllows(role, "checkpoint.raise_manual"),
     canBranch: roleAllows(role, "session.branch"),
     canMerge: roleAllows(role, "session.merge"),

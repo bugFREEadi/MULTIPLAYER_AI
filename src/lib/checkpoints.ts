@@ -4,6 +4,12 @@ import { checkpointPolicies, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { appendSessionEvent, listOwnSessionEvents, type SessionEventRow } from "@/lib/events";
 import { isSessionRole } from "@/lib/rbac";
+import { keywordList } from "@/lib/checkpoints-shared";
+
+export {
+  DEFAULT_ENG_OPS_KEYWORDS,
+  keywordList,
+} from "@/lib/checkpoints-shared";
 
 export type CheckpointPolicyRow = typeof checkpointPolicies.$inferSelect;
 
@@ -45,18 +51,6 @@ function asConfig(value: unknown): Record<string, unknown> {
     return value as Record<string, unknown>;
   }
   return {};
-}
-
-function keywordList(config: Record<string, unknown>): string[] {
-  if (typeof config.keyword === "string" && config.keyword.trim()) {
-    return [config.keyword.trim()];
-  }
-  if (Array.isArray(config.keywords)) {
-    return config.keywords
-      .filter((k): k is string => typeof k === "string" && k.trim().length > 0)
-      .map((k) => k.trim());
-  }
-  return [];
 }
 
 function matchesKeywordPolicy(
