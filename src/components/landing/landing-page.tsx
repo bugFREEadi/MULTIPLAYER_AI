@@ -545,14 +545,14 @@ export function LandingPage() {
             ].map((p, i) => (
               <Reveal key={p.key} delay={i * 0.1} className="h-full">
                 <div className="relative flex h-full flex-col overflow-visible pt-24">
-                  <article className="relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-visible rounded-xl border border-t-0 border-[var(--border)] bg-[var(--bg-white)] shadow-[0_12px_40px_rgba(20,20,20,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_50px_rgba(20,20,20,0.08)]">
+                  <article className="relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-visible rounded-none border border-t-0 border-[var(--border)] bg-[var(--bg-white)] shadow-[0_12px_40px_rgba(20,20,20,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_50px_rgba(20,20,20,0.08)]">
                     <div className="relative w-full overflow-visible">
                       <ProceduralSquareParticles height={88} tuck={2} />
-                      <div className="relative z-10 h-48 w-full overflow-hidden rounded-t-xl bg-[#0a0a0a] sm:h-52">
+                      <div className="relative z-10 h-48 w-full overflow-hidden rounded-none bg-[#0a0a0a] sm:h-52">
                         {p.visual}
                       </div>
                     </div>
-                    <div className="relative z-10 flex flex-1 flex-col rounded-b-xl bg-[var(--bg-white)] p-6">
+                    <div className="relative z-10 flex flex-1 flex-col rounded-none bg-[var(--bg-white)] p-6">
                       <p className="card-overline">{p.kicker}</p>
                       <h3 className="card-title mt-2">{p.title}</h3>
                       <p className="card-body mt-6 flex-1">{p.copy}</p>
