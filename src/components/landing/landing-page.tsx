@@ -10,14 +10,6 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { EASE, rise, stagger, useReduceMotionSafe } from "./motion-kit";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -39,12 +31,13 @@ import {
 import { Minus, Plus } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { DayThousandPanel } from "./closer-panels";
+import { DemoDialog } from "./demo-dialog";
 import { ParticleCrown, ProceduralSquareParticles } from "./dissolve-edge";
 import { GovernanceMock } from "./governance-mock";
 import { HeroBackdrop, HeroDissolveEdge } from "./hero-backdrop";
 import { LandingNav } from "./landing-nav";
 import { LIFECYCLE_PANELS } from "./lifecycle-panels";
-import { Reveal } from "./reveal";
+import { Reveal, RevealGroup, RevealItem } from "./reveal";
 import { SessionMock } from "./session-mock";
 import {
   WorkflowAgency,
@@ -52,7 +45,8 @@ import {
   WorkflowIncident,
   WorkflowLegal,
 } from "./who-its-for-panels";
-import { PillarMemory, PillarNetwork, PillarWaves } from "./pillar-isometrics";
+import { WaitlistForm } from "./waitlist-form";
+import { PillarGate, PillarMemory, PillarNetwork } from "./pillar-isometrics";
 import "./landing.css";
 
 /** Italic EB Garamond orange — headline accent technique */
@@ -227,14 +221,14 @@ function StepCard({
       data-index={index}
       onClick={onClick}
       variants={rise}
-      whileHover={reduce ? undefined : { y: -2 }}
-      transition={{ duration: 0.25, ease: EASE }}
+      whileHover={reduce ? undefined : { y: -4 }}
+      transition={{ duration: 0.28, ease: EASE }}
       aria-pressed={active}
       className={cn(
         "relative w-full overflow-hidden rounded-xl border p-5 text-left transition-[border-color,box-shadow] duration-300 md:p-6",
         active
           ? "border-[#E8C4B5] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
-          : "border-[var(--border)] bg-[var(--bg-white)] hover:border-[rgba(20,20,20,0.18)] hover:shadow-[0_6px_24px_rgba(0,0,0,0.03)]"
+          : "border-[var(--border)] bg-[var(--bg-white)] shadow-[0_4px_16px_rgba(0,0,0,0.02)] hover:border-[rgba(20,20,20,0.18)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.06)]"
       )}
     >
       {active && (
@@ -415,35 +409,9 @@ export function LandingPage() {
               >
                 Get started
               </Link>
-              <Dialog>
-                <DialogTrigger
-                  className={cn(
-                    buttonVariants({ size: "lg", variant: "ghost" }),
-                    "h-10 px-4 text-[0.9375rem] text-[var(--text-muted-on-dark)] hover:bg-white/5 hover:text-[var(--text-on-dark)]"
-                  )}
-                >
-                  Watch demo
-                </DialogTrigger>
-                <DialogContent className="border-[var(--border)] bg-[var(--bg-white)] text-[var(--text)] sm:max-w-lg">
-                  <DialogHeader>
-                    <DialogTitle>Product demo</DialogTitle>
-                    <DialogDescription className="text-[var(--text-muted)]">
-                      A short walkthrough of live multiplayer sessions,
-                      checkpoints, and branching — coming soon. Book a
-                      walkthrough meanwhile.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <Link
-                    href="/sign-up"
-                    className={cn(
-                      buttonVariants(),
-                      "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
-                    )}
-                  >
-                    Book a walkthrough
-                  </Link>
-                </DialogContent>
-              </Dialog>
+              <DemoDialog
+                triggerClassName="h-10 px-4 text-[0.9375rem] text-[var(--text-muted-on-dark)] hover:bg-white/5 hover:text-[var(--text-on-dark)]"
+              />
             </motion.div>
 
             <motion.p
@@ -507,7 +475,7 @@ export function LandingPage() {
               company already decided.
             </p>
           </Reveal>
-          <div className="mt-16 grid gap-6 md:grid-cols-3">
+          <RevealGroup className="mt-16 grid gap-6 md:grid-cols-3" staggerDelay={0.12}>
             {[
               {
                 visual: <PillarNetwork />,
@@ -521,7 +489,7 @@ export function LandingPage() {
                 copy: "Invite pilots, reviewers, and observers into the same AI session. See reasoning stream in real time. Take control, suggest a redirect, or watch without interfering.",
               },
               {
-                visual: <PillarWaves />,
+                visual: <PillarGate />,
                 kicker: "Govern the agent",
                 key: "checkpoints-enforce",
                 title: (
@@ -542,10 +510,10 @@ export function LandingPage() {
                 ),
                 copy: "Decisions, constraints, and playbooks persist across sessions. New work inherits curated company context with citations back to the source.",
               },
-            ].map((p, i) => (
-              <Reveal key={p.key} delay={i * 0.1} className="h-full">
+            ].map((p) => (
+              <RevealItem key={p.key} className="h-full">
                 <div className="relative flex h-full flex-col overflow-visible pt-24">
-                  <article className="relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-visible rounded-none border border-t-0 border-[var(--border)] bg-[var(--bg-white)] shadow-[0_12px_40px_rgba(20,20,20,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_50px_rgba(20,20,20,0.08)]">
+                  <article className="lift-card relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-visible rounded-none border border-t-0 border-[var(--border)] bg-[var(--bg-white)] shadow-[0_12px_40px_rgba(20,20,20,0.05)]">
                     <div className="relative w-full overflow-visible">
                       <ProceduralSquareParticles height={88} tuck={2} />
                       <div className="relative z-10 h-48 w-full overflow-hidden rounded-none bg-[#0a0a0a] sm:h-52">
@@ -559,9 +527,9 @@ export function LandingPage() {
                     </div>
                   </article>
                 </div>
-              </Reveal>
+              </RevealItem>
             ))}
-          </div>
+          </RevealGroup>
         </Container>
       </section>
 
@@ -571,16 +539,18 @@ export function LandingPage() {
         className="landing-section relative overflow-visible"
       >
         <Container className="overflow-visible">
-          <header className="max-w-[48rem]">
-            <h2 className="hl-section">
-              The AI work session — your new system of{" "}
-              <Accent>record</Accent>.
-            </h2>
-            <p className="control-intro mt-4 max-w-[42rem]">
-              One continuous loop from setup to playbook — click a step to see
-              how each stage looks inside the session.
-            </p>
-          </header>
+          <Reveal className="max-w-[48rem]">
+            <header>
+              <h2 className="hl-section">
+                The AI work session — your new system of{" "}
+                <Accent>record</Accent>.
+              </h2>
+              <p className="control-intro mt-4 max-w-[42rem]">
+                One continuous loop from setup to playbook — click a step to see
+                how each stage looks inside the session.
+              </p>
+            </header>
+          </Reveal>
 
           <div className="mt-12 grid grid-cols-1 gap-10 overflow-visible lg:grid-cols-2 lg:gap-14">
             {/* LEFT — tall scrolling list (defines row height) */}
@@ -648,17 +618,19 @@ export function LandingPage() {
         className="landing-section relative overflow-visible bg-[var(--bg-soft)]"
       >
         <Container className="overflow-visible">
-          <header className="max-w-[48rem]">
-            <h2 className="hl-section">
-              The low-code control plane for{" "}
-              <Accent>collaborative AI</Accent>.
-            </h2>
-            <p className="control-intro mt-4">
-              Everything your team needs to run AI as organizational
-              infrastructure — not a private habit. Click a capability to see it
-              alone.
-            </p>
-          </header>
+          <Reveal className="max-w-[48rem]">
+            <header>
+              <h2 className="hl-section">
+                The low-code control plane for{" "}
+                <Accent>collaborative AI</Accent>.
+              </h2>
+              <p className="control-intro mt-4">
+                Everything your team needs to run AI as organizational
+                infrastructure — not a private habit. Click a capability to see it
+                alone.
+              </p>
+            </header>
+          </Reveal>
 
           <div className="mt-12 grid grid-cols-1 gap-10 overflow-visible lg:grid-cols-2 lg:gap-14">
             <StepList className="flex flex-col gap-4 pb-32 md:gap-5">
@@ -810,7 +782,7 @@ export function LandingPage() {
             </header>
           </Reveal>
 
-          <div className="mt-14 grid gap-5 sm:grid-cols-2">
+          <RevealGroup className="mt-14 grid gap-5 sm:grid-cols-2" staggerDelay={0.08}>
             {[
               {
                 visual: <WorkflowEngineering />,
@@ -832,18 +804,18 @@ export function LandingPage() {
                 title: "Invite the client into the session",
                 copy: "External partners join with sandbox permissions — collaboration without oversharing.",
               },
-            ].map((panel, i) => (
-              <Reveal key={panel.title} delay={i * 0.05}>
-                <article className="flex h-full flex-col overflow-hidden rounded-none border border-[var(--border)] bg-[var(--bg-white)]">
+            ].map((panel) => (
+              <RevealItem key={panel.title}>
+                <article className="lift-card flex h-full flex-col overflow-hidden rounded-none border border-[var(--border)] bg-[var(--bg-white)] shadow-[0_8px_28px_rgba(20,20,20,0.04)]">
                   <div className="p-3 sm:p-4">{panel.visual}</div>
                   <div className="flex flex-1 flex-col border-t border-[var(--border)] px-5 pb-6 pt-4">
                     <h3 className="card-title">{panel.title}</h3>
                     <p className="card-body mt-2 !max-w-none">{panel.copy}</p>
                   </div>
                 </article>
-              </Reveal>
+              </RevealItem>
             ))}
-          </div>
+          </RevealGroup>
 
           <Reveal className="mt-14">
             <blockquote className="moments-quote mx-auto max-w-[40rem]">
@@ -882,9 +854,12 @@ export function LandingPage() {
               </p>
               <a
                 href="#product"
-                className="mt-8 inline-block text-base font-semibold text-[var(--text)] underline underline-offset-4 hover:text-[var(--accent)]"
+                className="landing-text-link mt-8 text-base"
               >
-                Take me to the product →
+                Take me to the product
+                <span className="landing-text-link-arrow" aria-hidden>
+                  →
+                </span>
               </a>
             </Reveal>
           </div>
@@ -895,17 +870,19 @@ export function LandingPage() {
       <section className="landing-section bg-[var(--bg-soft)]">
         <Container>
           <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
-            {/* No motion transform here — sticky needs a clean ancestor */}
+            {/* Sticky stays on a plain div — no transform ancestors. */}
             <div className="sticky-panel max-w-[42rem]">
-              <p className="hl-eyebrow">Questions</p>
-              <h2 className="hl-section mt-3">
-                Collaborative AI, in <Accent>plain terms</Accent>.
-              </h2>
-              <p className="control-intro mt-4">
-                Six things people ask before their first shared session.
-              </p>
+              <Reveal y={0}>
+                <p className="hl-eyebrow">Questions</p>
+                <h2 className="hl-section mt-3">
+                  Collaborative AI, in <Accent>plain terms</Accent>.
+                </h2>
+                <p className="control-intro mt-4">
+                  Six things people ask before their first shared session.
+                </p>
+              </Reveal>
             </div>
-            <div>
+            <Reveal>
               <Accordion
                 multiple={false}
                 defaultValue={[FAQ[0].q]}
@@ -933,7 +910,7 @@ export function LandingPage() {
                   </AccordionItem>
                 ))}
               </Accordion>
-            </div>
+            </Reveal>
           </div>
         </Container>
       </section>
@@ -1004,6 +981,10 @@ export function LandingPage() {
             <ParticleCrown height={72} tuck={2}>
               <DayThousandPanel />
             </ParticleCrown>
+          </Reveal>
+
+          <Reveal delay={0.14} className="mx-auto mt-16 max-w-xl border-t border-[var(--border)] pt-12">
+            <WaitlistForm />
           </Reveal>
         </Container>
       </section>

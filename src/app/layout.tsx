@@ -22,9 +22,58 @@ const garamond = EB_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: "Multiplayer AI — Collaborative AI Infrastructure",
+  metadataBase: new URL(
+    process.env.APP_URL?.replace(/\/$/, "") ||
+      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+      "https://multiplayer.ai"
+  ),
+  title: {
+    default: "Multiplayer AI — Collaborative AI Infrastructure",
+    template: "%s · Multiplayer AI",
+  },
   description:
     "The collaboration layer that makes AI as team-oriented as Google Docs, as structured as Jira, and as indispensable as Slack.",
+  applicationName: "Multiplayer AI",
+  keywords: [
+    "multiplayer AI",
+    "collaborative AI",
+    "AI sessions",
+    "checkpoints",
+    "AI governance",
+    "team memory",
+  ],
+  authors: [{ name: "Multiplayer AI" }],
+  creator: "Multiplayer AI",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icon", type: "image/png", sizes: "32x32" },
+    ],
+    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    siteName: "Multiplayer AI",
+    title: "AI work, finally multiplayer.",
+    description:
+      "Shared sessions where teams and agents co-pilot live, pause for human approval, branch parallel reasoning, and keep institutional memory.",
+    images: [
+      {
+        url: "/og.png",
+        width: 1376,
+        height: 768,
+        alt: "Multiplayer AI — AI work, finally multiplayer.",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "AI work, finally multiplayer.",
+    description:
+      "Shared sessions where teams and agents co-pilot live — checkpoints, branching, and team memory.",
+    images: ["/og.png"],
+  },
 };
 
 function hasRealClerkKeys() {

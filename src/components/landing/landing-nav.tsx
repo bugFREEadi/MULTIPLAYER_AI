@@ -76,7 +76,7 @@ export function LandingNav() {
             <a
               key={l.href}
               href={l.href}
-              className={`text-sm font-medium transition-colors ${link}`}
+              className={`landing-nav-link text-sm font-medium ${link}`}
             >
               {l.label}
             </a>
