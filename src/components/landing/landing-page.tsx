@@ -29,9 +29,8 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Minus, Plus } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
 import { DayThousandPanel } from "./closer-panels";
-import { DemoDialog } from "./demo-dialog";
+import { DemoDialog, DemoProvider } from "./demo-dialog";
 import { ParticleCrown, ProceduralSquareParticles } from "./dissolve-edge";
 import { GovernanceMock } from "./governance-mock";
 import { HeroBackdrop, HeroDissolveEdge } from "./hero-backdrop";
@@ -47,6 +46,7 @@ import {
 } from "./who-its-for-panels";
 import { WaitlistForm } from "./waitlist-form";
 import { PillarGate, PillarMemory, PillarNetwork } from "./pillar-isometrics";
+import { SiteFooter } from "./site-footer";
 import "./landing.css";
 
 /** Italic EB Garamond orange — headline accent technique */
@@ -100,21 +100,29 @@ function useListScrollSpy(
 const STEPS = [
   {
     title: "Build",
+    slug: "build",
     copy: "Start from a blank session or a template (Incident Response, Architecture Decision). Connect tools. Invite the right roles.",
   },
   {
     title: "Run",
+    slug: "run",
     copy: "Humans + agents work in one event log. Presence, streaming, suggestions, cost meter — all live.",
   },
   {
     title: "Govern",
+    slug: "govern",
     copy: "Policies raise checkpoints. Approvers resolve with context. Risky tool calls never slip through.",
   },
   {
     title: "Replay & reuse",
+    slug: "replay",
     copy: "Scrub the timeline. Branch. Merge. Extract a playbook so the next incident isn’t from scratch.",
   },
 ];
+
+const STEP_BY_HASH: Record<string, number> = Object.fromEntries(
+  STEPS.map((s, i) => [`step-${s.slug}`, i])
+);
 
 const FAQ = [
   {
@@ -146,6 +154,7 @@ const FAQ = [
 const PLATFORM = [
   {
     title: "Roles",
+    slug: "roles",
     status: "RBAC",
     description:
       "Owner · Pilot · Co-Pilot · Reviewer · Observer · Auditor. Clear permissions. No “everyone can do everything” chaos.",
@@ -153,6 +162,7 @@ const PLATFORM = [
   },
   {
     title: "Branching",
+    slug: "branching",
     status: "Branch active",
     description:
       "Fork any moment. Explore alternatives side by side. Merge the winner. Archive the rest with proof.",
@@ -160,6 +170,7 @@ const PLATFORM = [
   },
   {
     title: "Async handoffs",
+    slug: "async-handoffs",
     status: "Handoff brief",
     description:
       "Agents pause for decisions. Handoff briefs write themselves. India picks up where the US left the checkpoint.",
@@ -167,6 +178,7 @@ const PLATFORM = [
   },
   {
     title: "Tool Mesh",
+    slug: "tool-mesh",
     status: "Connected",
     description:
       "GitHub, Linear, Notion, Slack — connected once, permissioned per agent, checkpointed when it matters.",
@@ -174,6 +186,7 @@ const PLATFORM = [
   },
   {
     title: "Context Spine",
+    slug: "context-spine",
     status: "Memory recalled",
     description:
       "Related PRs, issues, and past decisions surface automatically so nobody digs Slack for an hour.",
@@ -181,12 +194,17 @@ const PLATFORM = [
   },
   {
     title: "Analytics",
+    slug: "analytics",
     status: "Live",
     description:
       "Cost meters, budget locks, intervention patterns, outcome dashboards for leaders who need visibility without joining every session.",
     visual: <AnalyticsMini />,
   },
 ];
+
+const PLATFORM_BY_HASH: Record<string, number> = Object.fromEntries(
+  PLATFORM.map((p, i) => [`capability-${p.slug}`, i])
+);
 
 /**
  * Selectable list card for the sticky sections. The active plate + accent bar
@@ -202,6 +220,7 @@ function StepCard({
   titleClass,
   bodyClass,
   itemRef,
+  id,
 }: {
   index: number;
   active: boolean;
@@ -212,11 +231,13 @@ function StepCard({
   titleClass: string;
   bodyClass: string;
   itemRef: (el: HTMLElement | null) => void;
+  id?: string;
 }) {
   const reduce = useReduceMotionSafe();
   return (
     <motion.button
       type="button"
+      id={id}
       ref={itemRef}
       data-index={index}
       onClick={onClick}
@@ -226,6 +247,7 @@ function StepCard({
       aria-pressed={active}
       className={cn(
         "relative w-full overflow-hidden rounded-xl border p-5 text-left transition-[border-color,box-shadow] duration-300 md:p-6",
+        id && "scroll-mt-[5.5rem]",
         active
           ? "border-[#E8C4B5] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
           : "border-[var(--border)] bg-[var(--bg-white)] shadow-[0_4px_16px_rgba(0,0,0,0.02)] hover:border-[rgba(20,20,20,0.18)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.06)]"
@@ -333,6 +355,24 @@ export function LandingPage() {
     return () => clearInterval(id);
   }, [paused]);
 
+  /** Deep-link work-session steps (#step-*) and platform capabilities (#capability-*). */
+  useEffect(() => {
+    function applyDeepLinkHash() {
+      const hash = window.location.hash.replace(/^#/, "");
+      const stepIdx = STEP_BY_HASH[hash];
+      if (stepIdx != null) {
+        setPaused(true);
+        setStep(stepIdx);
+        return;
+      }
+      const capIdx = PLATFORM_BY_HASH[hash];
+      if (capIdx != null) setPlatformIdx(capIdx);
+    }
+    applyDeepLinkHash();
+    window.addEventListener("hashchange", applyDeepLinkHash);
+    return () => window.removeEventListener("hashchange", applyDeepLinkHash);
+  }, []);
+
   function selectStep(i: number) {
     setPaused(true);
     setStep(i);
@@ -343,6 +383,7 @@ export function LandingPage() {
   }
 
   return (
+    <DemoProvider>
     <div className="landing min-h-screen">
       <LandingNav />
 
@@ -512,8 +553,19 @@ export function LandingPage() {
               },
             ].map((p) => (
               <RevealItem key={p.key} className="h-full">
-                <div className="relative flex h-full flex-col overflow-visible pt-24">
-                  <article className="lift-card relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-visible rounded-none border border-t-0 border-[var(--border)] bg-[var(--bg-white)] shadow-[0_12px_40px_rgba(20,20,20,0.05)]">
+                <div
+                  id={p.key === "memory-compounds" ? "team-memory" : undefined}
+                  className={cn(
+                    "relative flex h-full flex-col overflow-visible pt-24",
+                    p.key === "memory-compounds" && "scroll-mt-[5.5rem]"
+                  )}
+                >
+                  <article
+                    className={cn(
+                      "lift-card relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-visible rounded-none border border-t-0 border-[var(--border)] bg-[var(--bg-white)] shadow-[0_12px_40px_rgba(20,20,20,0.05)]",
+                      p.key === "memory-compounds" && "pillar-hash-target"
+                    )}
+                  >
                     <div className="relative w-full overflow-visible">
                       <ProceduralSquareParticles height={88} tuck={2} />
                       <div className="relative z-10 h-48 w-full overflow-hidden rounded-none bg-[#0a0a0a] sm:h-52">
@@ -558,6 +610,7 @@ export function LandingPage() {
               {STEPS.map((s, i) => (
                 <StepCard
                   key={s.title}
+                  id={`step-${s.slug}`}
                   index={i}
                   active={step === i}
                   onClick={() => selectStep(i)}
@@ -614,7 +667,7 @@ export function LandingPage() {
 
       {/* PLATFORM — same sticky pattern */}
       <section
-        id="platform"
+        id="control-plane"
         className="landing-section relative overflow-visible bg-[var(--bg-soft)]"
       >
         <Container className="overflow-visible">
@@ -637,6 +690,7 @@ export function LandingPage() {
               {PLATFORM.map((p, i) => (
                 <StepCard
                   key={p.title}
+                  id={`capability-${p.slug}`}
                   index={i}
                   active={platformIdx === i}
                   onClick={() => selectPlatform(i)}
@@ -830,7 +884,7 @@ export function LandingPage() {
       </section>
 
       {/* PHILOSOPHY — text-only research statement */}
-      <section className="landing-section">
+      <section id="about" className="landing-section">
         <Container>
           <div className="grid items-start gap-10 lg:grid-cols-[1.6fr_1fr] lg:gap-16">
             <Reveal>
@@ -989,89 +1043,8 @@ export function LandingPage() {
         </Container>
       </section>
 
-      {/* FOOTER */}
-      <footer className="border-t border-black/5 bg-[var(--bg)]">
-        <Container className="py-14 md:py-16">
-          <div className="grid gap-12 lg:grid-cols-[1.2fr_2fr]">
-            <div>
-              <Link href="/" className="flex items-center gap-2.5">
-                <span className="flex size-7 items-center justify-center rounded-md bg-[var(--accent)] text-xs font-bold text-white">
-                  M
-                </span>
-                <span className="footer-brand">Multiplayer AI</span>
-              </Link>
-              <p className="footer-tagline mt-4">
-                The system of record for AI work — sessions, roles, checkpoints,
-                branches, memory.
-              </p>
-              <p className="footer-status mt-4 flex items-center gap-2">
-                <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
-                All systems operational
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
-              {[
-                {
-                  title: "Product",
-                  links: [
-                    "Sessions",
-                    "Checkpoints",
-                    "Branching",
-                    "Memory",
-                    "Playbooks",
-                    "Analytics",
-                  ],
-                },
-                {
-                  title: "Platform",
-                  links: ["Tool Mesh", "Models", "Roles", "API", "Status"],
-                },
-                {
-                  title: "Resources",
-                  links: ["Docs", "Demo", "Blog", "Changelog", "Security"],
-                },
-                {
-                  title: "Company",
-                  links: ["About", "Careers", "Contact", "Legal"],
-                },
-              ].map((col) => (
-                <div key={col.title} className="min-w-0">
-                  <h3 className="footer-heading">{col.title}</h3>
-                  <ul className="mt-4 space-y-2.5">
-                    {col.links.map((l) => (
-                      <li key={l}>
-                        <a href="#" className="footer-link">
-                          {l}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <Separator className="mt-12 bg-black/[0.08]" />
-          <div className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="footer-legal">© 2026 Multiplayer AI</p>
-            <nav className="flex flex-wrap gap-x-5 gap-y-2">
-              {["Twitter/X", "LinkedIn", "Privacy", "Terms"].map((l) => (
-                <a key={l} href="#" className="footer-legal hover:text-[var(--text)]">
-                  {l}
-                </a>
-              ))}
-            </nav>
-          </div>
-        </Container>
-
-        <div className="footer-wordmark-band">
-          <Container>
-            <p className="footer-wordmark" aria-hidden>
-              MULTIPLAYER
-            </p>
-          </Container>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
+    </DemoProvider>
   );
 }

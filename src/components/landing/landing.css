@@ -386,6 +386,30 @@
 
 .landing-section {
   padding-block: clamp(8.75rem, 16vw, 14.5rem);
+  scroll-margin-top: 5.5rem;
+}
+
+/* Brief accent pulse when deep-linked via hash (e.g. #team-memory) */
+@keyframes pillar-hash-pulse {
+  0%,
+  100% {
+    box-shadow: 0 12px 40px rgba(20, 20, 20, 0.05);
+    border-color: var(--border);
+  }
+  35% {
+    box-shadow: 0 12px 40px rgba(232, 93, 51, 0.22);
+    border-color: rgba(232, 93, 51, 0.45);
+  }
+}
+
+#team-memory:target .pillar-hash-target {
+  animation: pillar-hash-pulse 1.4s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #team-memory:target .pillar-hash-target {
+    animation: none;
+  }
 }
 
 /* Sticky right panel — desktop only; never nest under overflow/transform */

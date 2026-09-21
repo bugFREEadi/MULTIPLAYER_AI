@@ -15,11 +15,11 @@ import { Menu } from "lucide-react";
 import { Container } from "./container";
 
 const LINKS = [
-  { href: "#product", label: "Product" },
-  { href: "#platform", label: "Platform" },
-  { href: "#governance", label: "Security" },
-  { href: "#who-its-for", label: "Customers" },
-  { href: "#pricing", label: "Pricing" },
+  { href: "/#product", label: "Product" },
+  { href: "/#control-plane", label: "Platform" },
+  { href: "/#governance", label: "Security" },
+  { href: "/#who-its-for", label: "Customers" },
+  { href: "/#pricing", label: "Pricing" },
 ];
 
 export function LandingNav() {
