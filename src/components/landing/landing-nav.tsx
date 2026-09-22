@@ -24,8 +24,9 @@ const LINKS = [
 
 export function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
-  // True while the bar floats over the dark hero — flips the type to light
-  const [overDark, setOverDark] = useState(true);
+  // True while the bar floats over the dark hero — flips the type to light.
+  // Default false so cream marketing pages (no hero) don't flash invisible type.
+  const [overDark, setOverDark] = useState(false);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {

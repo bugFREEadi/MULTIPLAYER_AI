@@ -151,12 +151,18 @@ function buildLattice(
   return out;
 }
 
+export type ParticleEdge = "top" | "bottom";
+
 /**
  * Shared square-particle dissolve. Identical density/distribution for every
  * card of the same width — single fixed lattice mask, not per-instance RNG.
  *
- * Must be positioned relative to the dark panel's top edge — use
- * `ParticleCrown` to guarantee correct attachment.
+ * - `edge="top"` (default): flush to the dark panel's **top**, dissolving upward
+ *   into cream (homepage dark cards / wells).
+ * - `edge="bottom"`: flush to the dark panel's **bottom**, dissolving downward
+ *   into cream (marketing page headers). Same lattice — Y is mirrored only.
+ *
+ * Prefer `ParticleCrown` for correct attachment + layout padding.
  */
 export function ProceduralSquareParticles({
   height = 88,
@@ -164,6 +170,7 @@ export function ProceduralSquareParticles({
   className = "",
   cell = 5,
   gap = 3,
+  edge = "top",
 }: {
   /** @deprecated Ignored — lattice is a shared fixed mask across all cards. */
   seed?: number;
@@ -172,6 +179,8 @@ export function ProceduralSquareParticles({
   className?: string;
   cell?: number;
   gap?: number;
+  /** Placement + dissolve direction. Default `"top"` keeps homepage cards unchanged. */
+  edge?: ParticleEdge;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -216,7 +225,14 @@ export function ProceduralSquareParticles({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      particlesRef.current = buildLattice(w, h, tuck, cell, gap);
+      const lattice = buildLattice(w, h, tuck, cell, gap);
+      // Mirror so dense zone stays flush to the dark surface when dissolving down.
+      if (edge === "bottom") {
+        for (const p of lattice) {
+          p.y = h - cell - p.y;
+        }
+      }
+      particlesRef.current = lattice;
       draw(0);
     };
 
@@ -243,14 +259,19 @@ export function ProceduralSquareParticles({
       ro.disconnect();
       io.disconnect();
     };
-  }, [cell, gap, height, reduce, tuck]);
+  }, [cell, edge, gap, height, reduce, tuck]);
+
+  const positionStyle =
+    edge === "bottom"
+      ? { height, top: `calc(100% - ${tuck}px)` as const }
+      : { height, top: `-${height - tuck}px` as const };
 
   return (
     <div
       ref={wrapRef}
       aria-hidden
       className={`pointer-events-none absolute inset-x-0 z-0 w-full ${className}`}
-      style={{ height, top: `-${height - tuck}px` }}
+      style={positionStyle}
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
     </div>
@@ -262,6 +283,7 @@ export function ParticleCrown({
   height = 88,
   tuck = 2,
   className = "",
+  edge = "top",
 }: {
   /** @deprecated Ignored — lattice is a shared fixed mask across all cards. */
   seed?: number;
@@ -269,15 +291,35 @@ export function ParticleCrown({
   height?: number;
   tuck?: number;
   className?: string;
+  /** `"top"` = homepage cards; `"bottom"` = marketing headers dissolving into cream. */
+  edge?: ParticleEdge;
 }) {
+  const pad = height - tuck;
   return (
     <div
       className={`relative overflow-visible ${className}`}
-      style={{ paddingTop: height - tuck }}
+      style={
+        edge === "bottom"
+          ? { paddingBottom: pad }
+          : { paddingTop: pad }
+      }
     >
       <div className="relative w-full">
-        <ProceduralSquareParticles height={height} tuck={tuck} />
-        <div className="relative z-10 w-full">{children}</div>
+        {edge === "bottom" ? (
+          <>
+            <div className="relative z-10 w-full">{children}</div>
+            <ProceduralSquareParticles
+              height={height}
+              tuck={tuck}
+              edge="bottom"
+            />
+          </>
+        ) : (
+          <>
+            <ProceduralSquareParticles height={height} tuck={tuck} edge="top" />
+            <div className="relative z-10 w-full">{children}</div>
+          </>
+        )}
       </div>
     </div>
   );
