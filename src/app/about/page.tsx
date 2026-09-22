@@ -74,7 +74,7 @@ export default function AboutPage() {
       headerActions={
         <>
           <Link
-            href="/"
+            href="/sign-up"
             className={cn(
               buttonVariants({ size: "lg" }),
               "rounded-none bg-[var(--accent)] font-semibold text-white hover:bg-[var(--accent-hover)]"
@@ -96,7 +96,7 @@ export default function AboutPage() {
       cta={
         <PageCtaRow
           headline="Want to see how shared AI work should feel?"
-          primary={{ label: "Get started", href: "/" }}
+          primary={{ label: "Get started", href: "/sign-up" }}
           secondary={{ label: "Contact", href: "/contact" }}
           tertiary={{ label: "Security", href: "/security" }}
           showHome={false}

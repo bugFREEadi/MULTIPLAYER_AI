@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import { SignIn } from "@clerk/nextjs";
-import Link from "next/link";
+import { AuthAccent, AuthShell, AuthUnavailable } from "@/components/auth/auth-shell";
+import { clerkAppearance } from "@/lib/clerk-appearance";
 import { safeAppRedirectPath } from "@/lib/safe-redirect";
+
+export const metadata: Metadata = {
+  title: "Sign in",
+  description: "Sign in to Multiplayer AI to continue to your sessions.",
+};
 
 function hasRealClerkKeys() {
   return (
@@ -17,18 +24,7 @@ export default async function SignInPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!hasRealClerkKeys()) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 px-6">
-        <h1 className="text-2xl font-semibold">Sign in unavailable</h1>
-        <p className="text-neutral-600">
-          Add real Clerk keys to <code>.env.local</code>, restart{" "}
-          <code>npm run dev</code>, then reload this page.
-        </p>
-        <Link href="/" className="text-sm underline">
-          ← Home
-        </Link>
-      </main>
-    );
+    return <AuthUnavailable mode="sign-in" />;
   }
 
   const params = await searchParams;
@@ -41,17 +37,21 @@ export default async function SignInPage({
       : "/sign-up";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
+    <AuthShell
+      eyebrow="Account"
+      title={
+        <>
+          Sign <AuthAccent>in</AuthAccent>
+        </>
+      }
+      lead="Continue to your sessions."
+    >
       <SignIn
         forceRedirectUrl={forceRedirectUrl}
         fallbackRedirectUrl="/post-auth"
         signUpUrl={signUpUrl}
-        appearance={{
-          elements: {
-            rootBox: "mx-auto",
-          },
-        }}
+        appearance={clerkAppearance}
       />
-    </main>
+    </AuthShell>
   );
 }

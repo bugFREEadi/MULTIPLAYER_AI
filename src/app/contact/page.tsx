@@ -104,7 +104,7 @@ export default function ContactPage() {
       cta={
         <PageCtaRow
           headline="Prefer to explore first?"
-          primary={{ label: "Get started", href: "/" }}
+          primary={{ label: "Get started", href: "/sign-up" }}
           secondary={{ label: "Security", href: "/security" }}
           showHome={false}
         />

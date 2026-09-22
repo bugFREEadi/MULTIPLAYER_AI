@@ -73,7 +73,7 @@ export default function SecurityPage() {
       headerActions={
         <>
           <Link
-            href="/"
+            href="/sign-up"
             className={cn(
               buttonVariants({ size: "lg" }),
               "rounded-none bg-[var(--accent)] font-semibold text-white hover:bg-[var(--accent-hover)]"
@@ -100,7 +100,7 @@ export default function SecurityPage() {
               serious AI work?
             </>
           }
-          primary={{ label: "Get started", href: "/" }}
+          primary={{ label: "Get started", href: "/sign-up" }}
           secondary={{ label: "Contact", href: "/contact" }}
           tertiary={{ label: "See governance", href: "/#governance" }}
           showHome={false}

@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import { SignUp } from "@clerk/nextjs";
-import Link from "next/link";
+import { AuthAccent, AuthShell, AuthUnavailable } from "@/components/auth/auth-shell";
+import { clerkAppearance } from "@/lib/clerk-appearance";
 import { safeAppRedirectPath } from "@/lib/safe-redirect";
+
+export const metadata: Metadata = {
+  title: "Sign up",
+  description: "Create a Multiplayer AI account to run shared AI work sessions.",
+};
 
 function hasRealClerkKeys() {
   return (
@@ -17,18 +24,7 @@ export default async function SignUpPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!hasRealClerkKeys()) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 px-6">
-        <h1 className="text-2xl font-semibold">Sign up unavailable</h1>
-        <p className="text-neutral-600">
-          Add real Clerk keys to <code>.env.local</code>, restart{" "}
-          <code>npm run dev</code>, then reload this page.
-        </p>
-        <Link href="/" className="text-sm underline">
-          ← Home
-        </Link>
-      </main>
-    );
+    return <AuthUnavailable mode="sign-up" />;
   }
 
   const params = await searchParams;
@@ -41,17 +37,21 @@ export default async function SignUpPage({
       : "/sign-in";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
+    <AuthShell
+      eyebrow="Account"
+      title={
+        <>
+          Create your <AuthAccent>account</AuthAccent>
+        </>
+      }
+      lead="Join Multiplayer AI to run shared AI work sessions."
+    >
       <SignUp
         forceRedirectUrl={forceRedirectUrl}
         fallbackRedirectUrl="/post-auth"
         signInUrl={signInUrl}
-        appearance={{
-          elements: {
-            rootBox: "mx-auto",
-          },
-        }}
+        appearance={clerkAppearance}
       />
-    </main>
+    </AuthShell>
   );
 }
