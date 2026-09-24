@@ -42,10 +42,10 @@ export function ChatBubbleMessage({
   return (
     <div
       className={cn(
-        "rounded-lg px-3.5 py-2 text-[14px] leading-[1.55] whitespace-pre-wrap",
+        "rounded-[10px] border px-4 py-2.5 text-[14px] leading-[1.6] whitespace-pre-wrap",
         variant === "sent"
-          ? "rounded-br-sm bg-[color-mix(in_srgb,var(--chat-user)_78%,#1a1a1a)] text-[var(--chat-user-fg)]"
-          : "rounded-bl-sm bg-[var(--surface-2)] text-[var(--chat-agent-fg)]",
+          ? "rounded-br-[3px] border-transparent bg-[var(--chat-user)] text-[var(--chat-user-fg)]"
+          : "rounded-bl-[3px] border-[var(--chat-agent-border)] bg-[var(--chat-agent)] text-[var(--chat-agent-fg)]",
         className
       )}
       {...props}
@@ -57,25 +57,28 @@ export function ChatBubbleMessage({
 
 export function ChatBubbleAvatar({
   fallback,
+  icon,
   className,
   sent,
 }: {
   fallback: string;
+  /** Rendered instead of the fallback text (e.g. agent glyph). */
+  icon?: React.ReactNode;
   className?: string;
   sent?: boolean;
 }) {
   return (
     <span
       className={cn(
-        "mb-4 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold",
+        "mb-5 flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tracking-wide",
         sent
-          ? "bg-[var(--accent-pink-muted)] text-[var(--accent-pink)]"
-          : "bg-[var(--surface-2)] text-[var(--muted-foreground)]",
+          ? "bg-[var(--accent)] text-white"
+          : "bg-[var(--mp-ink)] text-[var(--mp-cream)]",
         className
       )}
       aria-hidden
     >
-      {fallback}
+      {icon ?? fallback}
     </span>
   );
 }

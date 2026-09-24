@@ -118,8 +118,7 @@ export default function ContactPage() {
         </p>
         <p className="page-body">
           Prefer email as the source of truth until a real form backend exists.
-          The optional form below opens your mail client with a drafted message —
-          it does not POST to an API or show a fake success toast.
+          The optional form below opens your email app with a drafted message.
         </p>
         <p className="page-body">
           Include enough context that we can route you correctly: team size,

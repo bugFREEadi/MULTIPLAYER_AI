@@ -18,7 +18,7 @@ export default async function SessionsPage() {
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 px-6">
         <h1 className="text-2xl font-semibold">Sessions unavailable</h1>
         <p className="text-neutral-600">
-          Step 5 requires Clerk browser auth. Add keys to{" "}
+          Sign-in isn&apos;t configured yet. Add keys to{" "}
           <code>.env.local</code> and restart the dev server.
         </p>
         <Link href="/" className="text-sm underline">

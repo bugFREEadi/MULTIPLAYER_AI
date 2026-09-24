@@ -1,9 +1,22 @@
 "use client";
 
-import { UserButton } from "@clerk/nextjs";
+import {
+  Bot,
+  Brain,
+  ChartColumn,
+  LayoutTemplate,
+  MessagesSquare,
+  ShieldCheck,
+  Users,
+  Wallet,
+  Workflow,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { UserAccountMenu } from "@/components/user-account-menu";
 import {
   Status,
   StatusIndicator,
@@ -11,31 +24,71 @@ import {
 } from "@/components/ui/status";
 import type { SectionId } from "@/lib/section-accents";
 
-const NAV: Array<{
+type NavItem = {
   href: string;
   label: string;
   section: SectionId;
+  icon: LucideIcon;
   match?: (p: string) => boolean;
-}> = [
+};
+
+const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
-    href: "/sessions",
-    label: "Sessions",
-    section: "sessions",
-    match: (p) => p === "/sessions" || p.startsWith("/sessions/"),
+    label: "Workspace",
+    items: [
+      {
+        href: "/sessions",
+        label: "Sessions",
+        section: "sessions",
+        icon: MessagesSquare,
+        match: (p) => p === "/sessions" || p.startsWith("/sessions/"),
+      },
+      {
+        href: "/settings/analytics",
+        label: "Analytics",
+        section: "analytics",
+        icon: ChartColumn,
+      },
+    ],
   },
-  { href: "/settings/analytics", label: "Analytics", section: "analytics" },
-  { href: "/settings/patterns", label: "Patterns", section: "patterns" },
-  { href: "/settings/agents", label: "Agents", section: "agents" },
-  { href: "/settings/memory", label: "Memory", section: "memory" },
-  { href: "/settings/tools", label: "Tools", section: "tools" },
-  { href: "/settings/budget", label: "Budget", section: "budget" },
-  { href: "/settings/policies", label: "Policies", section: "policies" },
   {
-    href: "/settings/session-types",
-    label: "Session types",
-    section: "session-types",
+    label: "Intelligence",
+    items: [
+      { href: "/settings/agents", label: "Agents", section: "agents", icon: Bot },
+      {
+        href: "/settings/patterns",
+        label: "Patterns",
+        section: "patterns",
+        icon: Workflow,
+      },
+      { href: "/settings/memory", label: "Memory", section: "memory", icon: Brain },
+      { href: "/settings/tools", label: "Tools", section: "tools", icon: Wrench },
+    ],
   },
-  { href: "/settings/team", label: "Team", section: "team" },
+  {
+    label: "Governance",
+    items: [
+      {
+        href: "/settings/policies",
+        label: "Policies",
+        section: "policies",
+        icon: ShieldCheck,
+      },
+      { href: "/settings/budget", label: "Budget", section: "budget", icon: Wallet },
+    ],
+  },
+  {
+    label: "Configuration",
+    items: [
+      {
+        href: "/settings/session-types",
+        label: "Session types",
+        section: "session-types",
+        icon: LayoutTemplate,
+      },
+      { href: "/settings/team", label: "Team", section: "team", icon: Users },
+    ],
+  },
 ];
 
 function navActive(
@@ -61,49 +114,62 @@ export function AppShell({
     <div className="flex h-screen min-h-0 bg-[var(--background)] text-[var(--foreground)]">
       <aside
         data-testid="app-sidebar"
-        className="flex w-[220px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
+        className="flex w-[244px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
       >
-        <div className="flex h-14 items-center gap-2 border-b border-[var(--border-subtle)] px-4">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent-pink)] text-xs font-semibold text-white">
-            M
-          </span>
+        <div className="flex h-16 shrink-0 items-center px-5">
           <Link
             href="/sessions"
-            className="text-page-title text-base tracking-tight"
+            className="flex items-center gap-2.5 rounded-[var(--radius)] text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]"
           >
-            Multiplayer
+            <span className="flex size-7 items-center justify-center rounded-[5px] bg-[var(--accent)] text-[12px] font-bold text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]">
+              M
+            </span>
+            Multiplayer AI
           </Link>
         </div>
-        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
-          {NAV.map((item) => {
-            const active = navActive(pathname, item.href, item.match);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                data-section={item.section}
-                data-active={active ? "true" : undefined}
-                data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                className={`rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--accent-pink)] text-white"
-                    : "text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav
+          aria-label="Primary"
+          className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 pt-2 pb-4"
+        >
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              <p className="sidebar-group-label">{group.label}</p>
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {group.items.map((item) => {
+                  const active = navActive(pathname, item.href, item.match);
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        data-section={item.section}
+                        data-active={active ? "true" : undefined}
+                        aria-current={active ? "page" : undefined}
+                        data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
+                        className="sidebar-link"
+                      >
+                        <Icon
+                          aria-hidden
+                          className="sidebar-link-icon"
+                          strokeWidth={1.75}
+                        />
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
-        <div className="flex items-center justify-between border-t border-[var(--border-subtle)] px-3 py-3">
-          <span className="text-meta">Account</span>
-          <UserButton />
+        <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
+          <UserAccountMenu />
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {headerRight ? (
-          <div className="flex h-14 shrink-0 items-center justify-end gap-2 border-b border-[var(--border-subtle)] bg-[var(--background)] px-4">
+          <div className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-[var(--border-subtle)] bg-[var(--background)] px-6">
             {headerRight}
           </div>
         ) : null}
@@ -146,7 +212,7 @@ export function RoleBadge({ role, label }: { role: string; label?: string }) {
     owner: "bg-[var(--role-owner-bg)] text-[var(--role-owner-fg)]",
     pilot: "bg-[var(--role-pilot-bg)] text-[var(--role-pilot-fg)]",
     co_pilot:
-      "bg-[var(--role-copilot-bg)] text-[var(--role-copilot-fg)] ring-1 ring-[var(--accent-pink)]/40",
+      "bg-[var(--role-copilot-bg)] text-[var(--role-copilot-fg)] ring-1 ring-[var(--accent)]/30",
     reviewer:
       "bg-[var(--role-reviewer-bg)] text-[var(--role-reviewer-fg)] ring-1 ring-[var(--accent-cream-border)]",
     observer:

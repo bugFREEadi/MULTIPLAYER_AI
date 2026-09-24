@@ -2,6 +2,19 @@
 
 import { useCompletion } from "@ai-sdk/react";
 import { useAuth } from "@clerk/nextjs";
+import {
+  Bot,
+  Brain,
+  ChevronRight,
+  CircleCheck,
+  FileText,
+  LayoutTemplate,
+  MessagesSquare,
+  Network,
+  Repeat2,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import {
   useCallback,
@@ -15,7 +28,6 @@ import {
 import { flushSync } from "react-dom";
 import { RoleBadge } from "@/components/app-shell";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ChatBubble,
@@ -178,20 +190,11 @@ function MetaPill({
 }) {
   const cls =
     tone === "warn"
-      ? "border-[var(--accent-cream-border)] bg-[var(--accent-cream)] text-[var(--accent-cream-fg)]"
-      : tone === "info"
-        ? "border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--muted-foreground)]"
-        : tone === "ok"
-          ? "border-[var(--accent-pink)]/30 bg-[var(--accent-pink-muted)] text-[var(--accent-pink)]"
-          : "border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--muted-foreground)]";
-  return (
-    <Badge
-      variant="outline"
-      className={`rounded-md px-2 py-0.5 text-[11px] font-medium normal-case tracking-normal ${cls}`}
-    >
-      {children}
-    </Badge>
-  );
+      ? "meta-pill-attention"
+      : tone === "ok"
+        ? "meta-pill-live"
+        : "";
+  return <span className={`meta-pill ${cls}`}>{children}</span>;
 }
 
 /** Visual-only mock detection — does not change stored event payloads. */
@@ -396,19 +399,21 @@ function roleBadgeClass(role: string) {
     case "auditor":
       return "bg-[var(--role-auditor-bg)] text-[var(--role-auditor-fg)]";
     default:
-      return "bg-[#262626] text-[#d4d4d4] border border-[var(--border)]";
+      return "bg-[var(--surface-2)] text-[var(--muted-foreground)] border border-[var(--border)]";
   }
 }
 
 /** Light collapse for heavy intelligence panels — section label, not accordion chrome. */
 function SoftCollapse({
   label,
+  icon: Icon,
   testId,
   open,
   onToggle,
   children,
 }: {
   label: string;
+  icon?: LucideIcon;
   testId: string;
   open: boolean;
   onToggle: () => void;
@@ -423,14 +428,22 @@ function SoftCollapse({
       <CollapsibleTrigger
         type="button"
         data-testid={`${testId}-toggle`}
+        data-open={open ? "true" : undefined}
         className="rail-row"
       >
-        <span>{label}</span>
-        <span aria-hidden className="rail-row-meta">
-          {open ? "−" : "+"}
+        <span className="flex min-w-0 items-center gap-2.5">
+          {Icon ? (
+            <Icon aria-hidden className="rail-row-icon" strokeWidth={1.75} />
+          ) : null}
+          <span className="truncate">{label}</span>
         </span>
+        <ChevronRight
+          aria-hidden
+          className="rail-row-chevron"
+          strokeWidth={1.75}
+        />
       </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-2 px-1 pt-1 pb-2">
+      <CollapsibleContent className="space-y-2 px-2 pt-1.5 pb-3">
         {children}
       </CollapsibleContent>
     </Collapsible>
@@ -1418,118 +1431,100 @@ export default function SessionViewClient({
 
   return (
     <main
-      className="flex h-full min-h-0 flex-col px-4 py-3 sm:px-5 sm:py-4"
+      className="flex h-full min-h-0 flex-col px-8 pt-7 max-lg:overflow-y-auto"
       data-section="sessions"
     >
-      <header className="mb-4 shrink-0 border-b border-[var(--border-subtle)] pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-2">
-            <h1 className="truncate text-xl font-semibold tracking-tight text-[var(--foreground)]">
+      <header className="shrink-0 border-b border-[var(--border-subtle)] pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1">
+            <p className="page-eyebrow">Session</p>
+            <h1 className="page-title mt-2 truncate">
               {session?.title?.trim() || "Untitled session"}
             </h1>
-            <div className="session-meta-line">
+            <div className="session-meta-line mt-4">
               {sessionCompleted ? (
-                <span
-                  data-testid="session-completed-badge"
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <span className="session-live-dot opacity-50" aria-hidden />
-                  Completed
-                  {extractedPatternId ? (
-                    <>
-                      <span className="session-meta-dot" aria-hidden>
-                        ·
-                      </span>
-                      <Link
-                        href="/settings/patterns"
-                        className="text-xs text-[var(--muted-foreground)] underline hover:text-[var(--foreground)]"
-                        data-testid="extracted-playbook-link"
-                      >
-                        View playbook
-                      </Link>
-                    </>
-                  ) : null}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5">
+                <>
                   <span
-                    className={`session-live-dot ${liveReady && !sessionPaused ? "" : "opacity-40"}`}
+                    data-testid="session-completed-badge"
+                    className="meta-pill"
+                  >
+                    <span className="meta-pill-dot" aria-hidden />
+                    Completed
+                  </span>
+                  {extractedPatternId ? (
+                    <Link
+                      href="/settings/patterns"
+                      className="text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+                      data-testid="extracted-playbook-link"
+                    >
+                      View playbook
+                    </Link>
+                  ) : null}
+                </>
+              ) : (
+                <span
+                  className={`meta-pill ${
+                    sessionPaused
+                      ? "meta-pill-attention"
+                      : liveReady
+                        ? "meta-pill-live"
+                        : ""
+                  }`}
+                >
+                  <span
+                    className={`meta-pill-dot ${liveReady && !sessionPaused ? "meta-pill-dot-pulse" : ""}`}
                     aria-hidden
                   />
                   {statusLabel}
                 </span>
               )}
               {membership?.role ? (
-                <>
-                  <span className="session-meta-dot" aria-hidden>
-                    ·
+                <span className="meta-pill">
+                  <span className="text-[var(--text-tertiary)]">You</span>
+                  <span className="capitalize">
+                    {membership.role.replaceAll("_", " ")}
                   </span>
-                  <span>You · {membership.role.replaceAll("_", " ")}</span>
-                </>
+                </span>
               ) : null}
               {currentPilot ? (
-                <>
-                  <span className="session-meta-dot" aria-hidden>
-                    ·
-                  </span>
-                  <span data-testid="current-pilot">
-                    Pilot · {currentPilot.label}
+                <span data-testid="current-pilot" className="meta-pill">
+                  <span className="text-[var(--text-tertiary)]">Pilot</span>
+                  <span>
+                    {currentPilot.label}
                     {currentPilot.userId === membership?.userId ? " (you)" : ""}
                   </span>
-                </>
+                </span>
               ) : null}
-              <span className="session-meta-dot" aria-hidden>
-                ·
-              </span>
               <span
                 data-testid="session-cost-meter"
-                className="font-mono text-[11px] tabular-nums text-[var(--text-tertiary)]"
-                title="Running sum of cost_usd on session events"
+                className="meta-pill font-mono tabular-nums"
+                title="Total AI cost for this session so far"
               >
                 ${formatUsd(sessionCostUsd)}
               </span>
               {session?.visibility === "client_facing" ? (
                 <>
-                  <span className="session-meta-dot" aria-hidden>
-                    ·
-                  </span>
                   <MetaPill tone="warn">
                     <span data-testid="client-facing-banner">Client-facing</span>
                   </MetaPill>
                 </>
               ) : null}
               {activeTemplate ? (
-                <>
-                  <span className="session-meta-dot" aria-hidden>
-                    ·
+                <span className="meta-pill">
+                  <span data-testid="session-template-badge">
+                    Template · {activeTemplate.replaceAll("_", " ")}
                   </span>
-                  <Badge
-                    variant="outline"
-                    className="h-5 rounded-md px-1.5 text-[11px] font-normal normal-case tracking-normal text-[var(--muted-foreground)]"
-                  >
-                    <span data-testid="session-template-badge">
-                      Template · {activeTemplate.replaceAll("_", " ")}
-                    </span>
-                  </Badge>
-                </>
+                </span>
               ) : hasOrgCustomTemplate ? (
-                <>
-                  <span className="session-meta-dot" aria-hidden>
-                    ·
+                <span className="meta-pill">
+                  <span data-testid="session-template-badge">
+                    Custom session type
                   </span>
-                  <Badge
-                    variant="outline"
-                    className="h-5 rounded-md px-1.5 text-[11px] font-normal normal-case tracking-normal text-[var(--muted-foreground)]"
-                  >
-                    <span data-testid="session-template-badge">
-                      Custom session type
-                    </span>
-                  </Badge>
-                </>
+                </span>
               ) : null}
             </div>
             {session?.parentSessionId ? (
-              <p className="text-meta opacity-80">
+              <p className="text-meta mt-3 opacity-80">
                 Branched from{" "}
                 <Link
                   href={`/sessions/${session.parentSessionId}`}
@@ -1550,7 +1545,7 @@ export default function SessionViewClient({
               </p>
             ) : null}
             {childBranches.length > 0 ? (
-              <p className="text-meta opacity-80">
+              <p className="text-meta mt-1.5 opacity-80">
                 Branches:{" "}
                 {childBranches.map((b, i) => (
                   <span key={b.id}>
@@ -1579,7 +1574,8 @@ export default function SessionViewClient({
               </p>
             ) : null}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 lg:mt-[1.375rem]">
+            <div role="toolbar" aria-label="Session actions" className="session-toolbar">
             {canGenerateHandoff ? (
               <Button
                 type="button"
@@ -1589,6 +1585,7 @@ export default function SessionViewClient({
                 disabled={generatingHandoff || isReplaying}
                 onClick={() => void onGenerateHandoff()}
               >
+                <FileText aria-hidden strokeWidth={1.75} />
                 {generatingHandoff ? "Generating…" : "Handoff"}
               </Button>
             ) : null}
@@ -1601,6 +1598,7 @@ export default function SessionViewClient({
                 disabled={extractingMemory || isReplaying}
                 onClick={() => void onExtractMemory()}
               >
+                <Brain aria-hidden strokeWidth={1.75} />
                 {extractingMemory ? "Extracting…" : "Memory"}
               </Button>
             ) : null}
@@ -1613,6 +1611,7 @@ export default function SessionViewClient({
                 disabled={completingSession || sessionPaused || isReplaying}
                 onClick={() => void onCompleteSession()}
               >
+                <CircleCheck aria-hidden strokeWidth={1.75} />
                 {completingSession ? "Completing…" : "Complete"}
               </Button>
             ) : null}
@@ -1625,9 +1624,11 @@ export default function SessionViewClient({
                 disabled={extractingPlaybook || isReplaying}
                 onClick={() => void onExtractPlaybook()}
               >
+                <Repeat2 aria-hidden strokeWidth={1.75} />
                 {extractingPlaybook ? "Extracting…" : "Make repeatable"}
               </Button>
             ) : null}
+            </div>
             {canTakeControl ? (
               <Button
                 type="button"
@@ -1636,9 +1637,9 @@ export default function SessionViewClient({
                 data-testid="take-control"
                 disabled={takingControl || membership?.role === "pilot"}
                 onClick={() => void onTakeControl()}
-                className={
-                  membership?.role === "pilot" ? undefined : "btn-section"
-                }
+                className={`h-8 rounded-[var(--radius)] px-3.5 text-[13px] ${
+                  membership?.role === "pilot" ? "" : "btn-section"
+                }`}
               >
                 {membership?.role === "pilot" || membership?.role === "owner"
                   ? membership?.role === "pilot"
@@ -1649,26 +1650,29 @@ export default function SessionViewClient({
                     : "Take control"}
               </Button>
             ) : null}
-            <span className="text-meta ml-1 font-mono text-[11px] opacity-70">
-              {sessionId.slice(0, 8)}…
+            <span
+              className="rounded-[var(--radius)] border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-tertiary)]"
+              title={sessionId}
+            >
+              {sessionId.slice(0, 8)}
             </span>
           </div>
         </div>
       </header>
 
       {error ? (
-        <p className="mb-3 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+        <p className="mt-4 rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]">
           {error}
         </p>
       ) : null}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* PRIMARY — chat column */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-[34rem] lg:pr-6">
           {sessionPaused && !isReplaying ? (
             <p
               data-testid="checkpoint-paused"
-              className="mb-2 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-1.5 text-sm text-[var(--danger)]"
+              className="mt-4 rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2 text-sm text-[var(--danger)]"
             >
               Session paused — a checkpoint is waiting for resolution. New
               messages are blocked until it is approved or rejected.
@@ -1676,7 +1680,7 @@ export default function SessionViewClient({
           ) : null}
 
           {shownPendingDecisions.length > 0 ? (
-            <div className="mb-2 rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-xs text-[var(--warn)]">
+            <div className="mt-4 rounded-[var(--radius-card)] border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3.5 py-2 text-xs text-[var(--warn)]">
               {shownPendingDecisions.length} pending decision
               {shownPendingDecisions.length === 1 ? "" : "s"}
               {isReplaying ? " (as of scrub)" : ""} — see Governance in the
@@ -1684,19 +1688,26 @@ export default function SessionViewClient({
             </div>
           ) : null}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2 sm:px-2">
+          <div className="min-h-0 flex-1 overflow-y-auto px-1 py-6">
             {loading ? (
-              <p className="text-sm text-[var(--muted-foreground)]">Loading messages…</p>
+              <p className="mx-auto w-full max-w-3xl text-sm text-[var(--muted-foreground)]">
+                Loading messages…
+              </p>
             ) : visibleEvents.length === 0 &&
               !showPendingUser &&
               !displayStream ? (
-              <div className="settings-empty mx-auto max-w-md py-10 text-sm">
-                {activeTemplate
-                  ? "No messages yet. Use the side panels or send a message."
-                  : "No messages yet. Send one to start the turn."}
+              <div className="mx-auto mt-6 flex max-w-sm flex-col items-center text-center">
+                <span className="flex size-10 items-center justify-center rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--accent)]">
+                  <MessagesSquare aria-hidden className="size-5" strokeWidth={1.75} />
+                </span>
+                <p className="mt-4 text-sm leading-relaxed text-[var(--muted-foreground)]">
+                  {activeTemplate
+                    ? "No messages yet. Use the side panels or send a message."
+                    : "No messages yet. Send one to start the turn."}
+                </p>
               </div>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="mx-auto flex w-full max-w-3xl flex-col gap-5">
                 {visibleEvents.map((event) => {
                   if (event.eventType === "role_change") {
                     return (
@@ -1730,7 +1741,7 @@ export default function SessionViewClient({
                       <li key={event.id} className="flex justify-center">
                         <div
                           data-testid="handoff-brief-card"
-                          className="relative w-full max-w-[90%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-4 text-[15px] text-[var(--foreground)]"
+                          className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
                         >
                           {brief.isMock ? (
                             <span className="absolute top-2 right-2 text-[10px] text-[var(--text-tertiary)]">
@@ -1764,7 +1775,7 @@ export default function SessionViewClient({
                       <li key={event.id} className="flex justify-center">
                         <div
                           data-testid="manager-brief-card"
-                          className="w-full max-w-[90%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-4 text-[15px] text-[var(--foreground)]"
+                          className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
                         >
                           <p className="mb-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
                             Chief of Staff · #{event.sequenceNumber}
@@ -1804,7 +1815,7 @@ export default function SessionViewClient({
                       <li key={event.id} className="flex justify-center">
                         <div
                           data-testid="delegation-synthesis-card"
-                          className="relative w-full max-w-[90%] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-4 text-[15px] text-[var(--foreground)]"
+                          className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
                         >
                           {synth.isMock ? (
                             <span className="absolute top-2 right-2 text-[10px] text-[var(--text-tertiary)]">
@@ -1842,7 +1853,7 @@ export default function SessionViewClient({
                       <li key={event.id} className="flex justify-center">
                         <div
                           data-testid="checkpoint-card"
-                          className="w-full max-w-[90%] rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-3 text-sm text-[var(--foreground)]"
+                          className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-5 py-4 text-sm text-[var(--foreground)]"
                         >
                           <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--danger)]">
                             Checkpoint · #{event.sequenceNumber}
@@ -1862,7 +1873,7 @@ export default function SessionViewClient({
                               onClick={() =>
                                 void onResolveCheckpoint(event, "approve")
                               }
-                              className="rounded-md bg-[var(--danger)] px-2.5 py-1 text-xs text-[var(--background)] disabled:opacity-40"
+                              className="h-8 rounded-[var(--radius)] bg-[var(--accent)] px-3.5 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40"
                             >
                               Approve
                             </button>
@@ -1875,7 +1886,7 @@ export default function SessionViewClient({
                               onClick={() =>
                                 void onResolveCheckpoint(event, "reject")
                               }
-                              className="rounded-md border border-[var(--danger-border)] bg-transparent px-2.5 py-1 text-xs text-[var(--danger)] disabled:opacity-40"
+                              className="h-8 rounded-[var(--radius)] border border-[var(--danger-border)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)] disabled:opacity-40"
                             >
                               Reject
                             </button>
@@ -1893,7 +1904,7 @@ export default function SessionViewClient({
                   if (event.eventType === "suggestion") {
                     return (
                       <li key={event.id} className="flex justify-center">
-                        <div className="w-full max-w-[90%] rounded-xl border border-dashed border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-sm text-[var(--foreground)]">
+                        <div className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-dashed border-[var(--warn-border)] bg-[var(--warn-bg)] px-5 py-3.5 text-sm text-[var(--foreground)]">
                           <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
                             Suggestion · #{event.sequenceNumber}
                           </p>
@@ -1953,21 +1964,28 @@ export default function SessionViewClient({
                         <ChatBubbleAvatar
                           fallback={avatarFallback}
                           sent={userSide}
+                          icon={
+                            userSide ? undefined : (
+                              <Bot className="size-3.5" strokeWidth={2} />
+                            )
+                          }
                         />
                         <div
-                          className={`flex max-w-[min(80%,26rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
+                          className={`flex max-w-[min(80%,34rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
                         >
                           <ChatBubbleMessage variant={bubbleVariant}>
                             {bubbleText}
                           </ChatBubbleMessage>
                           <div
-                            className={`mt-1 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-[var(--text-tertiary)] ${
+                            className={`mt-1.5 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-[var(--text-tertiary)] ${
                               userSide ? "justify-end" : "justify-start"
                             }`}
                           >
                             <span>
-                              {userSide ? "You" : "Agent"} · #
-                              {event.sequenceNumber}
+                              <span className="font-medium text-[var(--muted-foreground)]">
+                                {userSide ? "You" : "Agent"}
+                              </span>{" "}
+                              · #{event.sequenceNumber}
                             </span>
                             {timeLabel ? <span>· {timeLabel}</span> : null}
                             {isMock ? (
@@ -2002,7 +2020,7 @@ export default function SessionViewClient({
                   <li className="list-none">
                     <ChatBubble variant="sent">
                       <ChatBubbleAvatar fallback="YO" sent />
-                      <div className="flex max-w-[min(80%,26rem)] flex-col items-end">
+                      <div className="flex max-w-[min(80%,34rem)] flex-col items-end">
                         <ChatBubbleMessage variant="sent">
                           {showPendingUser}
                         </ChatBubbleMessage>
@@ -2017,8 +2035,11 @@ export default function SessionViewClient({
                 {!isReplaying && (isStreaming || displayStream) ? (
                   <li className="list-none">
                     <ChatBubble variant="received">
-                      <ChatBubbleAvatar fallback="AI" />
-                      <div className="flex max-w-[min(80%,26rem)] flex-col items-start">
+                      <ChatBubbleAvatar
+                        fallback="AI"
+                        icon={<Bot className="size-3.5" strokeWidth={2} />}
+                      />
+                      <div className="flex max-w-[min(80%,34rem)] flex-col items-start">
                         <ChatBubbleMessage
                           variant="received"
                           data-testid="streaming-agent"
@@ -2037,21 +2058,22 @@ export default function SessionViewClient({
             <div ref={bottomRef} />
           </div>
 
-          <form onSubmit={onSubmit} className="mt-3 flex items-center gap-2">
+          <div className="composer-zone">
+          <form onSubmit={onSubmit} className="composer mx-auto w-full max-w-3xl">
             <Input
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={inputPlaceholder}
               disabled={isStreaming || loading || !inputEnabled}
-              className="section-ring-focus h-10 min-w-0 flex-1 rounded-md border-[var(--border-subtle)] bg-[var(--background)] px-3 text-[15px] placeholder:text-[var(--text-tertiary)]"
+              className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 text-[15px] shadow-none placeholder:text-[var(--text-tertiary)] focus-visible:border-0 focus-visible:ring-0 disabled:bg-transparent"
             />
             <Button
               type="submit"
               disabled={
                 isStreaming || loading || !draft.trim() || !inputEnabled
               }
-              className="btn-section h-10 rounded-md px-4 text-sm font-medium"
+              className="btn-section h-9 shrink-0 rounded-[var(--radius)] px-4 text-sm font-medium"
             >
               {submitLabel}
             </Button>
@@ -2059,7 +2081,7 @@ export default function SessionViewClient({
           {showFirstSessionHint ? (
             <div
               data-testid="first-session-hint"
-              className="mt-2 flex items-start gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--muted-foreground)]"
+              className="mx-auto mt-2.5 flex w-full max-w-3xl items-center gap-2 px-1 text-xs text-[var(--muted-foreground)]"
             >
               <p className="min-w-0 flex-1 leading-snug">
                 Tip: open{" "}
@@ -2097,10 +2119,12 @@ export default function SessionViewClient({
               </button>
             </div>
           ) : null}
+          </div>
         </div>
 
         {/* SECONDARY — side rail */}
-        <aside className="flex w-full shrink-0 flex-col gap-0 overflow-y-auto border-[var(--border-subtle)] lg:w-80 lg:max-h-full lg:border-l lg:pl-5">
+        <aside className="flex w-full shrink-0 flex-col gap-0 border-[var(--border-subtle)] py-6 max-lg:border-t lg:w-[21rem] lg:max-h-full lg:overflow-y-auto lg:border-l lg:pl-6">
+          {/* PEOPLE */}
           {/* PEOPLE */}
           <section
             data-testid="members-panel"
@@ -2219,8 +2243,8 @@ export default function SessionViewClient({
                 onReturnLive={() => setReplayThroughSeq(null)}
               />
             </div>
-            <div data-testid="pending-decisions" className="space-y-1.5">
-              <p className="text-xs font-medium text-[var(--muted-foreground)]">
+            <div data-testid="pending-decisions" className="space-y-1.5 pt-1">
+              <p className="text-xs font-medium text-[var(--foreground)]">
                 Pending decisions{isReplaying ? " (as of scrub)" : ""}
               </p>
               {shownPendingDecisions.length === 0 ? (
@@ -2233,7 +2257,7 @@ export default function SessionViewClient({
                     <li
                       key={item.id}
                       data-testid={`pending-decision-${item.id}`}
-                      className="rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-2 py-1.5 text-xs text-[var(--foreground)]"
+                      className="rounded-[var(--radius-card)] border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--foreground)]"
                     >
                       <span className="font-medium">
                         #{item.sequenceNumber} · {item.policyName}
@@ -2256,11 +2280,12 @@ export default function SessionViewClient({
           <Separator className="my-3 bg-[var(--border-subtle)]" />
 
           {/* INTELLIGENCE */}
-          <section data-rail="intelligence" className="rail-panel space-y-1">
-            <h2 className="rail-panel-title mb-1">Intelligence</h2>
+          <section data-rail="intelligence" className="rail-panel space-y-0.5">
+            <h2 className="rail-panel-title mb-2">Intelligence</h2>
 
             <SoftCollapse
               label="Team Memory"
+              icon={Brain}
               testId="memory-panel"
               open={Boolean(openPanels["memory"])}
               onToggle={() => togglePanel("memory")}
@@ -2310,6 +2335,7 @@ export default function SessionViewClient({
 
             <SoftCollapse
               label="Delegation"
+              icon={Network}
               testId="delegation-panel"
               open={Boolean(openPanels["delegation"])}
               onToggle={() => togglePanel("delegation")}
@@ -2400,6 +2426,7 @@ export default function SessionViewClient({
 
             <SoftCollapse
               label="Pattern Scaffold"
+              icon={Workflow}
               testId="pattern-panel"
               open={Boolean(openPanels["pattern"])}
               onToggle={() => togglePanel("pattern")}
@@ -2410,6 +2437,7 @@ export default function SessionViewClient({
             {showTemplatePanel ? (
               <SoftCollapse
                 label="Template Context"
+                icon={LayoutTemplate}
                 testId="template-panel"
                 open={Boolean(openPanels["template"])}
                 onToggle={() => togglePanel("template")}
@@ -2447,7 +2475,7 @@ export default function SessionViewClient({
         <div
           className={
             inviteModalOpen
-              ? "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              ? "fixed inset-0 z-50 flex items-center justify-center bg-[rgba(20,20,20,0.35)] p-4 backdrop-blur-[2px]"
               : "hidden"
           }
           role="dialog"
@@ -2457,7 +2485,7 @@ export default function SessionViewClient({
             if (e.target === e.currentTarget) setInviteModalOpen(false);
           }}
         >
-          <div className="w-full max-w-lg rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-xl">
+          <div className="w-full max-w-lg rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] shadow-[0_1px_2px_rgba(20,20,20,0.04),0_16px_40px_rgba(20,20,20,0.12)]">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
               <h3 className="text-sm font-semibold text-[var(--foreground)]">
                 Invite to session
@@ -2535,22 +2563,22 @@ export default function SessionViewClient({
                         className="mt-0.5 w-[9rem]"
                       >
                         <NativeSelectOption value="owner">
-                          owner
+                          Owner
                         </NativeSelectOption>
                         <NativeSelectOption value="pilot">
-                          pilot
+                          Pilot
                         </NativeSelectOption>
                         <NativeSelectOption value="co_pilot">
-                          co_pilot
+                          Co-pilot
                         </NativeSelectOption>
                         <NativeSelectOption value="reviewer">
-                          reviewer
+                          Reviewer
                         </NativeSelectOption>
                         <NativeSelectOption value="observer">
-                          observer
+                          Observer
                         </NativeSelectOption>
                         <NativeSelectOption value="auditor">
-                          auditor
+                          Auditor
                         </NativeSelectOption>
                       </NativeSelect>
                     </label>
@@ -2596,10 +2624,10 @@ export default function SessionViewClient({
                         className="mt-0.5 w-[9rem]"
                       >
                         <NativeSelectOption value="observer">
-                          observer
+                          Observer
                         </NativeSelectOption>
                         <NativeSelectOption value="reviewer">
-                          reviewer
+                          Reviewer
                         </NativeSelectOption>
                       </NativeSelect>
                     </label>
@@ -2671,16 +2699,16 @@ export default function SessionViewClient({
                         className="mt-0.5 w-[9rem]"
                       >
                         <NativeSelectOption value="pilot">
-                          pilot
+                          Pilot
                         </NativeSelectOption>
                         <NativeSelectOption value="co_pilot">
-                          co_pilot
+                          Co-pilot
                         </NativeSelectOption>
                         <NativeSelectOption value="reviewer">
-                          reviewer
+                          Reviewer
                         </NativeSelectOption>
                         <NativeSelectOption value="observer">
-                          observer
+                          Observer
                         </NativeSelectOption>
                       </NativeSelect>
                     </label>

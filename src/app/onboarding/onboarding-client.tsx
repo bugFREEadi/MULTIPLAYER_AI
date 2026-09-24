@@ -270,7 +270,7 @@ export default function OnboardingClient({
       <p className="mt-2 text-sm text-[var(--page-subtitle)]">{meta.subtitle}</p>
 
       {error ? (
-        <p className="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[#ffb4b2]">
+        <p className="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}
         </p>
       ) : null}

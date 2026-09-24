@@ -3,7 +3,8 @@ import { SECTIONS, type SectionId } from "@/lib/section-accents";
 import { cn } from "@/lib/utils";
 
 /**
- * App page header — restrained title + subtitle (Session Detail language).
+ * App page header — eyebrow, title row (title + right-aligned actions),
+ * description, hairline divider. One pattern for every dashboard page.
  */
 export function PageHeader({
   section,
@@ -24,24 +25,18 @@ export function PageHeader({
   const label = eyebrow ?? SECTIONS[section].eyebrow;
 
   return (
-    <header
-      data-section={section}
-      className={cn(
-        "page-header flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
-        className
-      )}
-    >
-      <div className="page-header-copy max-w-2xl min-w-0">
-        <p className="page-eyebrow">{label}</p>
-        <h1 className="page-title">{title}</h1>
-        {description ? (
-          <div className="page-subtitle">{description}</div>
+    <header data-section={section} className={cn("page-header", className)}>
+      <p className="page-eyebrow">{label}</p>
+      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <h1 className="page-title min-w-0">{title}</h1>
+        {actions ? (
+          <div className="page-header-actions flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
+          </div>
         ) : null}
       </div>
-      {actions ? (
-        <div className="page-header-actions flex shrink-0 flex-wrap items-center gap-2">
-          {actions}
-        </div>
+      {description ? (
+        <div className="page-subtitle">{description}</div>
       ) : null}
     </header>
   );

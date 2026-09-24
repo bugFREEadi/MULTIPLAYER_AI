@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { EB_Garamond, Outfit } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
+import { clerkBaseAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
 
 const outfit = Outfit({
@@ -93,7 +94,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("dark", outfit.variable, garamond.variable, outfit.className)}
+      className={cn(outfit.variable, garamond.variable, outfit.className)}
     >
       <body
         className="min-h-screen bg-background font-sans text-foreground antialiased"
@@ -106,7 +107,12 @@ export default function RootLayout({
       >
         <TooltipProvider delay={200}>
           {hasRealClerkKeys() ? (
-            <ClerkProvider afterSignOutUrl="/sign-in">{children}</ClerkProvider>
+            <ClerkProvider
+              afterSignOutUrl="/sign-in"
+              appearance={clerkBaseAppearance}
+            >
+              {children}
+            </ClerkProvider>
           ) : (
             children
           )}

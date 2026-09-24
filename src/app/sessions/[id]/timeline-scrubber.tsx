@@ -28,9 +28,9 @@ function markerKind(
 
 function markerDotClass(eventType: string): string {
   const kind = markerKind(eventType);
-  if (kind === "checkpoint") return "bg-[var(--accent-pink)]";
-  if (kind === "branch") return "bg-[#737373]";
-  return "bg-[#525252]";
+  if (kind === "checkpoint") return "bg-[var(--accent)]";
+  if (kind === "branch") return "bg-[var(--muted-foreground)]";
+  return "bg-[var(--text-tertiary)]";
 }
 
 function shortLabel(eventType: string): string {
@@ -93,15 +93,32 @@ export default function TimelineScrubber({
     );
   }
 
+  const activeIndex = Math.max(
+    0,
+    events.findIndex((e) => e.sequenceNumber === activeSeq)
+  );
   const progressPct =
-    liveSeq > 0 ? Math.min(100, Math.max(0, (activeSeq / liveSeq) * 100)) : 0;
+    events.length > 1 ? (activeIndex / (events.length - 1)) * 100 : 100;
+  const firstSeq = events[0].sequenceNumber;
 
   return (
-    <section data-testid="timeline-scrubber" className="space-y-2">
+    <section data-testid="timeline-scrubber" className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-[var(--muted-foreground)]">Timeline</p>
+        <p className="text-xs font-medium text-[var(--foreground)]">Timeline</p>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] text-[var(--text-tertiary)]">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] ${
+              isLive
+                ? "bg-[var(--accent-muted)] text-[var(--accent)]"
+                : "bg-[var(--surface-2)] text-[var(--muted-foreground)]"
+            }`}
+          >
+            {isLive ? (
+              <span
+                aria-hidden
+                className="size-1.5 rounded-full bg-[var(--accent)]"
+              />
+            ) : null}
             {isLive ? `live · #${liveSeq}` : `#${activeSeq} / #${liveSeq}`}
           </span>
           {!isLive ? (
@@ -109,7 +126,7 @@ export default function TimelineScrubber({
               type="button"
               data-testid="return-to-live"
               onClick={onReturnLive}
-              className="text-[10px] font-medium text-[var(--accent-pink)] hover:underline"
+              className="text-[11px] font-medium text-[var(--accent)] hover:underline"
             >
               Live
             </button>
@@ -117,66 +134,63 @@ export default function TimelineScrubber({
         </div>
       </div>
 
-      <div className="timeline-track">
-        <div className="timeline-track-line" aria-hidden>
-          <div
-            className="timeline-track-progress"
-            style={{ width: `${progressPct}%` }}
-          />
+      <div className="timeline-scroll">
+        <div
+          className="timeline-track"
+          style={{ minWidth: `${events.length * 1.125}rem` }}
+        >
+          <div className="timeline-track-line" aria-hidden>
+            <div
+              className="timeline-track-progress"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <ol className="relative z-[1] flex w-full items-center justify-between">
+            {events.map((event) => {
+              const selected = event.sequenceNumber === activeSeq;
+              const past =
+                activeSeq != null && event.sequenceNumber <= activeSeq;
+              return (
+                <li key={event.id} className="flex">
+                  <button
+                    type="button"
+                    data-testid={`scrub-${event.sequenceNumber}`}
+                    title={`#${event.sequenceNumber} · ${shortLabel(event.eventType)}`}
+                    aria-label={`Jump to event ${event.sequenceNumber} (${shortLabel(event.eventType)})`}
+                    aria-pressed={selected}
+                    onClick={() => onScrub(event.sequenceNumber)}
+                    data-selected={selected ? "true" : undefined}
+                    data-future={!past ? "true" : undefined}
+                    className="timeline-marker"
+                  >
+                    <span
+                      className={`timeline-marker-dot ${
+                        selected ? "" : markerDotClass(event.eventType)
+                      }`}
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </div>
-        <ol className="relative z-[1] flex w-full flex-wrap items-center gap-1">
-          {events.map((event) => {
-            const selected = event.sequenceNumber === activeSeq;
-            const past =
-              activeSeq != null && event.sequenceNumber <= activeSeq;
-            return (
-              <li key={event.id}>
-                <button
-                  type="button"
-                  data-testid={`scrub-${event.sequenceNumber}`}
-                  title={`#${event.sequenceNumber} ${event.eventType}`}
-                  aria-label={`Jump to event ${event.sequenceNumber} (${event.eventType})`}
-                  aria-pressed={selected}
-                  onClick={() => onScrub(event.sequenceNumber)}
-                  className={`group relative flex h-6 min-w-6 flex-col items-center justify-center rounded px-1 transition ${
-                    selected
-                      ? "bg-[var(--accent-pink-muted)] ring-1 ring-[var(--accent-pink)]/50"
-                      : past
-                        ? "hover:bg-[var(--surface-hover)]"
-                        : "opacity-50 hover:opacity-80"
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      selected
-                        ? "bg-[var(--accent-pink)]"
-                        : markerDotClass(event.eventType)
-                    }`}
-                  />
-                  <span className="mt-0.5 text-[8px] leading-none text-[var(--text-tertiary)]">
-                    {event.sequenceNumber}
-                  </span>
-                  <span className="pointer-events-none absolute -bottom-5 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[9px] text-[var(--foreground)] ring-1 ring-[var(--border)] group-hover:block">
-                    {shortLabel(event.eventType)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="mt-1 flex justify-between font-mono text-[10px] text-[var(--text-tertiary)]">
+          <span>#{firstSeq}</span>
+          <span>#{liveSeq}</span>
+        </div>
       </div>
 
       <div className="timeline-legend" aria-label="Timeline legend">
         <span className="timeline-legend-item">
-          <span className="timeline-legend-dot bg-[#525252]" />
+          <span className="timeline-legend-dot bg-[var(--text-tertiary)]" />
           Event
         </span>
         <span className="timeline-legend-item">
-          <span className="timeline-legend-dot bg-[var(--accent-pink)]" />
+          <span className="timeline-legend-dot bg-[var(--accent)]" />
           Checkpoint
         </span>
         <span className="timeline-legend-item">
-          <span className="timeline-legend-dot bg-[#737373]" />
+          <span className="timeline-legend-dot bg-[var(--muted-foreground)]" />
           System
         </span>
       </div>
@@ -190,7 +204,7 @@ export default function TimelineScrubber({
           <button
             type="button"
             onClick={onReturnLive}
-            className="font-medium text-[var(--accent-pink)] underline-offset-2 hover:underline"
+            className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
           >
             Return to live
           </button>

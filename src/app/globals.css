@@ -5,184 +5,181 @@
 @custom-variant dark (&:is(.dark *));
 
 /**
- * Palette
- * - Pink (#e07a9a): sole product accent — CTAs, focus, Live, user bubbles
- * - Purple (#692475): Owner role badge / chart series only (not page themes)
- * - Red (#CD1C18): danger / soft-lock / destructive only
- * - Cream (#FDFBD4): pending / attention / client-facing badges only
+ * Multiplayer AI design tokens — shared by marketing + app.
  *
+ * Palette (locked):
+ * - Cream  #F7F5F0  page canvas
+ * - Ink    #141414  text / dark panels
+ * - Muted  #5C5A55  body / meta
+ * - Faint  #8A8780  quiet meta
+ * - Accent #E85D33  sole product accent — CTAs, focus, Live, active nav
+ * - Red    #CD1C18  danger / destructive only
+ *
+ * Legacy token names (--accent-pink, --accent-purple, --accent-cream …) are
+ * kept so existing components keep working; their VALUES map to the brand.
  * NEVER use --muted as text — it's a surface. Use --muted-foreground.
  */
 :root {
-  --background: #0a0a0a;
-  --foreground: #f7f7f7;
-  --sidebar: #111111;
-  --surface: #161616;
-  --surface-2: #1e1e1e;
-  --surface-hover: #2a2a2a;
-  --card: #1a1a1a;
-  --card-foreground: #f7f7f7;
-  --popover: #1a1a1a;
-  --popover-foreground: #f7f7f7;
+  /* Brand core */
+  --mp-cream: #f7f5f0;
+  --mp-ink: #141414;
+  --mp-muted: #5c5a55;
+  --mp-faint: #8a8780;
+  --mp-accent: #e85d33;
+  --mp-accent-hover: #d14e28;
+  --mp-surface: #fffcfa;
+  --mp-border: rgba(20, 20, 20, 0.1);
+  --mp-border-strong: rgba(20, 20, 20, 0.16);
+  --mp-dark: #141414;
 
-  --muted: #1e1e1e;
-  --muted-foreground: #d0d0d0;
-  --text-secondary: #d0d0d0;
-  --text-tertiary: #b0b0b0;
-  /* Page-level subtitle — lighter than body meta, not accent-tinted */
-  --page-subtitle: #c6c6c6;
+  --background: var(--mp-cream);
+  --foreground: var(--mp-ink);
+  --sidebar: #f2efe8;
+  --surface: var(--mp-surface);
+  --surface-2: #f1ede5;
+  --surface-hover: #ece7dd;
+  --card: var(--mp-surface);
+  --card-foreground: var(--mp-ink);
+  --popover: var(--mp-surface);
+  --popover-foreground: var(--mp-ink);
 
-  --border: #383838;
-  --border-subtle: #2a2a2a;
-  --input: #2a2a2a;
-  --ring: #e07a9a;
+  --muted: #efebe3;
+  --muted-foreground: var(--mp-muted);
+  --text-secondary: var(--mp-muted);
+  --text-tertiary: var(--mp-faint);
+  /* Page-level subtitle — muted, not accent-tinted */
+  --page-subtitle: var(--mp-muted);
 
-  /* Primary pink */
-  --accent-pink: #e07a9a;
-  --accent-pink-hover: #eb94ae;
-  --accent-pink-muted: rgba(224, 122, 154, 0.2);
+  --border: var(--mp-border-strong);
+  --border-subtle: var(--mp-border);
+  --input: rgba(20, 20, 20, 0.16);
+  --ring: var(--mp-accent);
+
+  /* Primary accent (legacy name kept) */
+  --accent-pink: var(--mp-accent);
+  --accent-pink-hover: var(--mp-accent-hover);
+  --accent-pink-muted: rgba(232, 93, 51, 0.12);
   --accent-pink-fg: #ffffff;
 
-  /* Secondary purple */
-  --accent-purple: #692475;
-  --accent-purple-hover: #7e2d8c;
-  --accent-purple-muted: rgba(105, 36, 117, 0.35);
-  --accent-purple-fg: #f5e8f8;
+  /* Secondary "strong" — ink, not purple */
+  --accent-purple: var(--mp-ink);
+  --accent-purple-hover: #2a2a2a;
+  --accent-purple-muted: rgba(20, 20, 20, 0.08);
+  --accent-purple-fg: var(--mp-cream);
 
   /* Danger red */
   --accent-red: #cd1c18;
   --accent-red-hover: #e02824;
-  --accent-red-muted: rgba(205, 28, 24, 0.18);
+  --accent-red-muted: rgba(205, 28, 24, 0.1);
   --accent-red-fg: #ffffff;
 
-  /* Cream highlight (attention / pending) */
-  --accent-cream: #fdfbd4;
-  --accent-cream-muted: rgba(253, 251, 212, 0.14);
-  --accent-cream-fg: #1a1a12;
-  --accent-cream-border: rgba(253, 251, 212, 0.45);
+  /* Attention / pending — warm cream chip on cream page */
+  --accent-cream: #f0e6c4;
+  --accent-cream-muted: rgba(232, 93, 51, 0.06);
+  --accent-cream-fg: #4a3b12;
+  --accent-cream-border: rgba(20, 20, 20, 0.14);
 
-  /* Extended palette kept for role/chart tokens; not used as page themes */
+  /* Extended palette kept for role/chart tokens; recolored to brand-safe neutrals */
   --accent-teal: #2f9e8f;
-  --accent-teal-fg: #8fe0d4;
-  --accent-teal-muted: rgba(47, 158, 143, 0.22);
-  --accent-orchid: #9a4aad;
-  --accent-orchid-fg: #e0b4ec;
-  --accent-orchid-muted: rgba(154, 74, 173, 0.28);
-  --accent-rose: #c45f7a;
-  --accent-rose-fg: #f0b0c0;
-  --accent-rose-muted: rgba(196, 95, 122, 0.25);
-  --accent-sky: #5b8fb8;
-  --accent-sky-fg: #a8cce6;
-  --accent-sky-muted: rgba(91, 143, 184, 0.25);
-  --accent-indigo: #6b5ea8;
-  --accent-indigo-fg: #c4bbe8;
-  --accent-indigo-muted: rgba(107, 94, 168, 0.28);
-  --accent-mint: #4aab8c;
-  --accent-mint-fg: #9fdcc4;
-  --accent-mint-muted: rgba(74, 171, 140, 0.22);
-  --accent-slate: #7a8fb5;
-  --accent-slate-fg: #c0cce0;
-  --accent-slate-muted: rgba(122, 143, 181, 0.25);
+  --accent-teal-fg: #1f6f64;
+  --accent-teal-muted: rgba(47, 158, 143, 0.12);
+  --accent-orchid: var(--mp-ink);
+  --accent-orchid-fg: var(--mp-ink);
+  --accent-orchid-muted: rgba(20, 20, 20, 0.08);
+  --accent-rose: var(--mp-accent);
+  --accent-rose-fg: #b4551f;
+  --accent-rose-muted: rgba(232, 93, 51, 0.12);
+  --accent-sky: var(--mp-muted);
+  --accent-sky-fg: var(--mp-muted);
+  --accent-sky-muted: rgba(20, 20, 20, 0.06);
+  --accent-indigo: var(--mp-ink);
+  --accent-indigo-fg: var(--mp-ink);
+  --accent-indigo-muted: rgba(20, 20, 20, 0.08);
+  --accent-mint: #2f9e8f;
+  --accent-mint-fg: #1f6f64;
+  --accent-mint-muted: rgba(47, 158, 143, 0.12);
+  --accent-slate: var(--mp-faint);
+  --accent-slate-fg: var(--mp-muted);
+  --accent-slate-muted: rgba(20, 20, 20, 0.06);
 
   /* Default section tokens (overridden via [data-section]) */
-  --section-accent: var(--accent-pink);
-  --section-accent-fg: #f0a8bc;
+  --section-accent: var(--mp-accent);
+  --section-accent-fg: var(--mp-accent);
   --section-accent-muted: var(--accent-pink-muted);
-  --section-nav-bg: var(--accent-pink);
+  --section-nav-bg: var(--mp-accent);
   --section-nav-fg: #ffffff;
 
-  --accent: var(--accent-pink);
-  --accent-hover: var(--accent-pink-hover);
+  --accent: var(--mp-accent);
+  --accent-hover: var(--mp-accent-hover);
   --accent-muted: var(--accent-pink-muted);
-  --accent-fg: var(--accent-pink-fg);
+  --accent-fg: #ffffff;
 
-  --primary: #e07a9a;
+  --primary: var(--mp-accent);
   --primary-foreground: #ffffff;
-  /* Neutral secondary — not purple page themes */
-  --secondary: #2a2a2a;
-  --secondary-foreground: #f7f7f7;
+  /* Neutral secondary — soft cream fill, ink text */
+  --secondary: #ece7dd;
+  --secondary-foreground: var(--mp-ink);
   --accent-foreground: #ffffff;
   --destructive: #cd1c18;
 
-  --chat-user: #e07a9a;
+  --chat-user: var(--mp-accent);
   --chat-user-fg: #ffffff;
-  --chat-agent: #2a2a2a;
-  --chat-agent-fg: #f7f7f7;
+  --chat-agent: #efe9de;
+  --chat-agent-border: rgba(20, 20, 20, 0.05);
+  --chat-agent-fg: var(--mp-ink);
 
   --danger: #cd1c18;
-  --danger-bg: rgba(205, 28, 24, 0.16);
-  --danger-border: rgba(205, 28, 24, 0.45);
-  --warn: #fdfbd4;
-  --warn-bg: rgba(253, 251, 212, 0.12);
-  --warn-border: rgba(253, 251, 212, 0.4);
-  --warn-fg: #fdfbd4;
-  --ok: #e5e5e5;
-  --ok-bg: rgba(255, 255, 255, 0.1);
-  --ok-border: rgba(255, 255, 255, 0.22);
-  --info: #d0d0d0;
-  --info-bg: rgba(105, 36, 117, 0.25);
-  --info-border: rgba(105, 36, 117, 0.5);
+  --danger-bg: rgba(205, 28, 24, 0.08);
+  --danger-border: rgba(205, 28, 24, 0.35);
+  --warn: #b4551f;
+  --warn-bg: rgba(232, 93, 51, 0.08);
+  --warn-border: rgba(232, 93, 51, 0.35);
+  --warn-fg: #b4551f;
+  --ok: var(--mp-ink);
+  --ok-bg: rgba(20, 20, 20, 0.05);
+  --ok-border: rgba(20, 20, 20, 0.16);
+  --success: #2f6b45;
+  --success-bg: rgba(47, 107, 69, 0.09);
+  --success-border: rgba(47, 107, 69, 0.3);
+  --info: var(--mp-muted);
+  --info-bg: rgba(20, 20, 20, 0.05);
+  --info-border: rgba(20, 20, 20, 0.14);
 
-  /* Distinct role colors from expanded palette */
-  --role-owner-bg: #692475;
-  --role-owner-fg: #f5e8f8;
-  --role-pilot-bg: #e07a9a;
-  --role-pilot-fg: #0a0a0a;
-  --role-copilot-bg: rgba(224, 122, 154, 0.28);
-  --role-copilot-fg: #ffd6e3;
-  --role-reviewer-bg: rgba(253, 251, 212, 0.18);
-  --role-reviewer-fg: #fdfbd4;
-  --role-observer-bg: #2e2e2e;
-  --role-observer-fg: #d4d4d4;
-  --role-auditor-bg: rgba(205, 28, 24, 0.22);
-  --role-auditor-fg: #ffb4b2;
+  /* Role chips — ink for Owner, orange for Pilot, cream tints elsewhere */
+  --role-owner-bg: var(--mp-ink);
+  --role-owner-fg: var(--mp-cream);
+  --role-pilot-bg: var(--mp-accent);
+  --role-pilot-fg: #ffffff;
+  --role-copilot-bg: rgba(232, 93, 51, 0.12);
+  --role-copilot-fg: #b4551f;
+  --role-reviewer-bg: #efe9da;
+  --role-reviewer-fg: #5c5a55;
+  --role-observer-bg: rgba(20, 20, 20, 0.06);
+  --role-observer-fg: #5c5a55;
+  --role-auditor-bg: rgba(205, 28, 24, 0.1);
+  --role-auditor-fg: #a31612;
 
-  --radius: 0.875rem;
-  --sidebar-foreground: #f7f7f7;
-  --sidebar-primary: #e07a9a;
+  /* Near-square controls — matches marketing CTAs */
+  --radius: 0.25rem;
+  --radius-card: 0.375rem;
+  --sidebar-hover: rgba(20, 20, 20, 0.045);
+  --sidebar-active: rgba(232, 93, 51, 0.1);
+  --sidebar-foreground: var(--mp-ink);
+  --sidebar-primary: var(--mp-accent);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1e1e1e;
-  --sidebar-accent-foreground: #f7f7f7;
-  --sidebar-border: #2a2a2a;
-  --sidebar-ring: #e07a9a;
+  --sidebar-accent: #ece7dd;
+  --sidebar-accent-foreground: var(--mp-ink);
+  --sidebar-border: var(--mp-border);
+  --sidebar-ring: var(--mp-accent);
 
-  --chart-1: #e07a9a;
-  --chart-2: #692475;
-  --chart-3: #fdfbd4;
+  --chart-1: var(--mp-accent);
+  --chart-2: var(--mp-ink);
+  --chart-3: var(--mp-muted);
   --chart-4: #cd1c18;
-  --chart-5: #737373;
+  --chart-5: var(--mp-faint);
 
   --page-max: 72rem;
   --settings-gap: 1.5rem;
-}
-
-.dark {
-  --background: #0a0a0a;
-  --foreground: #f7f7f7;
-  --card: #1a1a1a;
-  --card-foreground: #f7f7f7;
-  --popover: #1a1a1a;
-  --popover-foreground: #f7f7f7;
-  --primary: #e07a9a;
-  --primary-foreground: #ffffff;
-  --secondary: #2a2a2a;
-  --secondary-foreground: #f7f7f7;
-  --muted: #1e1e1e;
-  --muted-foreground: #d0d0d0;
-  --accent: #e07a9a;
-  --accent-foreground: #ffffff;
-  --destructive: #cd1c18;
-  --border: #383838;
-  --input: #2a2a2a;
-  --ring: #e07a9a;
-  --sidebar: #111111;
-  --sidebar-foreground: #f7f7f7;
-  --sidebar-primary: #e07a9a;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1e1e1e;
-  --sidebar-accent-foreground: #f7f7f7;
-  --sidebar-border: #2a2a2a;
-  --sidebar-ring: #e07a9a;
 }
 
 @theme inline {
@@ -227,7 +224,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   scroll-behavior: smooth;
 }
 
@@ -252,70 +249,74 @@ body {
     color: inherit;
     font-family: inherit;
   }
+  /* Native radios / checkboxes / range / progress pick up the brand accent */
+  input[type="radio"],
+  input[type="checkbox"],
+  input[type="range"],
+  progress {
+    accent-color: var(--accent);
+  }
 }
 
 /**
- * Native <select>/<option> — force dark surfaces.
- * Browser popups still use limited OS styling; color-scheme:dark helps.
- * Prefer NativeSelect for app forms. Do NOT set option text to white while
- * leaving backgrounds to the OS light theme.
+ * Native <select>/<option> — light cream surfaces.
+ * Prefer NativeSelect for app forms.
  */
 select,
 [data-slot="native-select"] {
   appearance: none;
   -webkit-appearance: none;
-  color-scheme: dark;
-  color: #f7f7f7 !important;
-  background-color: #1e1e1e !important;
+  color-scheme: light;
+  color: var(--foreground) !important;
+  background-color: var(--surface) !important;
   border-color: var(--border);
-  caret-color: #f7f7f7;
+  caret-color: var(--foreground);
 }
 
 select:hover,
 [data-slot="native-select"]:hover {
-  background-color: #2a2a2a !important;
+  background-color: var(--surface-hover) !important;
 }
 
 select:focus,
 select:focus-visible,
 [data-slot="native-select"]:focus,
 [data-slot="native-select"]:focus-visible {
-  border-color: var(--accent-pink) !important;
-  outline: 2px solid color-mix(in srgb, var(--accent-pink) 45%, transparent);
+  border-color: var(--accent) !important;
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
   outline-offset: 1px;
-  background-color: #1e1e1e !important;
-  color: #f7f7f7 !important;
+  background-color: var(--surface) !important;
+  color: var(--foreground) !important;
 }
 
 select:disabled,
 [data-slot="native-select"]:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-  background-color: #161616 !important;
-  color: #a3a3a3 !important;
+  background-color: var(--surface-2) !important;
+  color: var(--text-tertiary) !important;
 }
 
 select option,
 select optgroup,
 [data-slot="native-select-option"],
 [data-slot="native-select-optgroup"] {
-  color-scheme: dark;
-  background-color: #1e1e1e !important;
-  color: #f7f7f7 !important;
+  color-scheme: light;
+  background-color: var(--surface) !important;
+  color: var(--foreground) !important;
 }
 
-/* Prefer pink highlight when the browser honors :checked/:hover on options */
 select option:checked,
 select option:hover,
 select option:focus,
 [data-slot="native-select-option"]:checked {
-  background-color: #e07a9a !important;
+  background-color: var(--accent) !important;
   color: #ffffff !important;
 }
 
 select option:disabled {
-  color: #8a8a8a !important;
-  background-color: #1e1e1e !important;
+  color: var(--text-tertiary) !important;
+  background-color: var(--surface) !important;
 }
 
 /* Segmented filter tabs (Memory etc.) — never use --foreground as fill */
@@ -326,9 +327,9 @@ select option:disabled {
 }
 
 .settings-tab {
-  border-radius: 9999px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--muted-foreground);
   padding: 0.4rem 0.9rem;
   font-size: 0.8125rem;
@@ -347,27 +348,27 @@ select option:disabled {
 }
 
 .settings-tab:focus-visible {
-  outline: 2px solid var(--accent-pink);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .settings-tab[data-active="true"],
 .settings-tab[aria-pressed="true"] {
   border-color: transparent;
-  background: var(--accent-pink);
+  background: var(--accent);
   color: #ffffff;
 }
 
 .settings-tab[data-active="true"]:hover,
 .settings-tab[aria-pressed="true"]:hover {
-  background: var(--accent-pink-hover);
+  background: var(--accent-hover);
   color: #ffffff;
 }
 
 .settings-empty {
   border: 1px dashed var(--border);
   background: var(--card);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   padding: 3rem 1.75rem;
   text-align: center;
   color: var(--muted-foreground);
@@ -385,18 +386,29 @@ select option:disabled {
 
 .text-page-title {
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1.15;
   color: var(--foreground);
 }
 
+/* Sparse EB Garamond italic orange accent — one word per page title / empty state */
+.app-accent {
+  font-family: var(--font-serif), Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-synthesis-weight: none;
+  color: var(--accent);
+  letter-spacing: normal;
+}
+
 .text-section-label {
-  font-size: 0.6875rem;
+  font-size: 0.65625rem;
   font-weight: 600;
   letter-spacing: 0.14em;
+  line-height: 1.4;
   text-transform: uppercase;
-  color: var(--muted-foreground);
+  color: var(--text-secondary);
 }
 
 .text-meta {
@@ -451,37 +463,321 @@ select option:disabled {
 }
 
 /**
- * Page header — matches Session Detail restraint (title + muted subtitle).
+ * Page header — eyebrow · title row (+ actions) · description · divider.
  */
 .page-header {
   width: 100%;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .page-eyebrow {
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   line-height: 1.3;
-  color: var(--muted-foreground);
+  color: color-mix(in srgb, var(--accent) 82%, var(--mp-ink));
 }
 
 .page-title {
   margin-top: 0.35rem;
-  font-size: 1.5rem;
+  font-size: 1.875rem;
   font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  letter-spacing: -0.032em;
+  line-height: 1.12;
   color: var(--foreground);
 }
 
+.page-header .page-title {
+  margin-top: 0;
+}
+
 .page-subtitle {
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--muted-foreground);
-  max-width: 36rem;
+  max-width: 42rem;
+}
+
+/**
+ * Sidebar — grouped nav, icon + label rows.
+ * Hover = neutral ink tint; active = orange tint + 3px edge bar + semibold.
+ */
+.sidebar-group-label {
+  padding: 0 0.625rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.sidebar-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.125rem;
+  padding: 0 0.625rem;
+  border-radius: var(--radius-card);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.sidebar-link-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: color 0.15s ease;
+}
+
+.sidebar-link:hover {
+  background: var(--sidebar-hover);
+  color: var(--foreground);
+}
+
+.sidebar-link:hover .sidebar-link-icon {
+  color: var(--foreground);
+}
+
+.sidebar-link[data-active="true"] {
+  background: var(--sidebar-active);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.sidebar-link[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.375rem;
+  bottom: 0.375rem;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.sidebar-link[data-active="true"] .sidebar-link-icon {
+  color: var(--accent);
+}
+
+/**
+ * Card system — one treatment everywhere: hairline border, no shadow,
+ * 6px radius, 24px padding.
+ */
+.app-card {
+  border: 1px solid var(--border-subtle);
+  background: var(--card);
+  border-radius: var(--radius-card);
+  padding: 1.5rem;
+}
+
+.app-card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+  color: var(--foreground);
+}
+
+.app-card-description {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.app-card-interactive {
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.app-card-interactive:hover {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--card) 70%, var(--surface-2));
+}
+
+.app-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* Metric cards — icon well, big number as the anchor */
+.metric-icon {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  color: var(--foreground);
+}
+
+.metric-value {
+  font-size: 2.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--foreground);
+}
+
+.metric-value-md {
+  font-size: 2.25rem;
+}
+
+/* Empty state inside a card — dashed variant of the card border language */
+.app-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+  border: 1px dashed var(--mp-border-strong);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+  text-align: center;
+}
+
+.app-empty-icon {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--text-tertiary);
+}
+
+/* Toolbar control group — joined select trigger + buttons */
+.control-group {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.control-group > button {
+  height: 2rem;
+  border-radius: 0;
+  border-color: var(--border);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+.control-group > button ~ button {
+  margin-left: -1px;
+}
+
+.control-group > button:first-of-type {
+  border-top-left-radius: var(--radius);
+  border-bottom-left-radius: var(--radius);
+}
+
+.control-group > button:last-of-type {
+  border-top-right-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
+}
+
+.control-group > button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.control-group > button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* Bar chart — light grid so sparse data still reads as intentional */
+.chart-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chart-grid-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--mp-ink) 9%, transparent);
+}
+
+.chart-grid-baseline {
+  border-top: 1px solid color-mix(in srgb, var(--mp-ink) 14%, transparent);
+}
+
+.chart-col {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 3px 3px 0 0;
+  transition: background-color 0.12s ease;
+}
+
+.chart-col:hover {
+  background: color-mix(in srgb, var(--mp-ink) 4%, transparent);
+}
+
+.chart-bar {
+  width: 100%;
+  max-width: 2.5rem;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+
+.chart-col:hover .chart-bar {
+  background: var(--mp-accent-hover);
+}
+
+.chart-bar-zero {
+  width: 100%;
+  max-width: 2.5rem;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--mp-ink) 10%, transparent);
+}
+
+.chart-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  background: var(--surface);
+}
+
+.chart-stat dt {
+  color: var(--text-tertiary);
+}
+
+.chart-stat dd {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
 }
 
 /* Single product accent — pink everywhere (no per-page color themes) */
@@ -517,12 +813,12 @@ select option:disabled {
 }
 
 .rail-panel-title {
-  font-size: 0.6875rem;
+  font-size: 0.65625rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  line-height: 1.3;
-  color: var(--muted-foreground);
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 [data-rail="people"],
@@ -540,39 +836,405 @@ select option:disabled {
 .rail-row {
   display: flex;
   width: 100%;
+  height: 2.25rem;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  border-radius: 0.375rem;
-  padding: 0.5rem 0.375rem;
+  border-radius: var(--radius-card);
+  padding: 0 0.5rem;
   text-align: left;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--foreground);
-  transition: background-color 0.12s ease;
+  transition: background-color 0.15s ease;
 }
 
-.rail-row:hover {
-  background: var(--surface-hover);
+.rail-row:hover,
+.rail-row[data-open="true"] {
+  background: var(--sidebar-hover);
 }
 
-.rail-row-meta {
-  font-size: 0.75rem;
+.rail-row-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
   color: var(--text-tertiary);
-  font-weight: 500;
+  transition: color 0.15s ease;
+}
+
+.rail-row:hover .rail-row-icon,
+.rail-row[data-open="true"] .rail-row-icon {
+  color: var(--foreground);
+}
+
+.rail-row-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition:
+    transform 0.18s ease,
+    color 0.15s ease;
+}
+
+.rail-row:hover .rail-row-chevron {
+  color: var(--foreground);
+}
+
+.rail-row[data-open="true"] .rail-row-chevron {
+  transform: rotate(90deg);
+  color: var(--foreground);
 }
 
 .session-meta-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.5rem;
+  gap: 0.5rem;
   font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
 
-.session-meta-dot {
-  color: var(--border);
+/* Header meta pills — one shape for status / role / pilot / cost / type */
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.meta-pill-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--text-tertiary);
+}
+
+.meta-pill-live {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-muted);
+  color: color-mix(in srgb, var(--accent) 80%, var(--mp-ink));
+}
+
+.meta-pill-live .meta-pill-dot {
+  background: var(--accent);
+}
+
+.meta-pill-dot-pulse {
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: meta-pill-pulse 2s ease-out infinite;
+}
+
+@keyframes meta-pill-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meta-pill-dot-pulse {
+    animation: none;
+  }
+}
+
+.meta-pill-attention {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.meta-pill-attention .meta-pill-dot {
+  background: var(--warn);
+}
+
+.meta-pill-success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.meta-pill-success .meta-pill-dot {
+  background: var(--success);
+}
+
+.meta-pill-danger {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.meta-pill-danger .meta-pill-dot {
+  background: var(--danger);
+}
+
+.meta-pill-pending {
+  border-color: color-mix(in srgb, var(--accent-cream-fg) 18%, transparent);
+  background: var(--accent-cream);
+  color: var(--accent-cream-fg);
+}
+
+.meta-pill-pending .meta-pill-dot {
+  background: color-mix(in srgb, var(--accent-cream-fg) 55%, #c9971f);
+}
+
+/* Memory scope pills — one tint per scope, never reused for status */
+.meta-pill-scope-company {
+  border-color: var(--mp-ink);
+  background: var(--mp-ink);
+  color: var(--mp-cream);
+}
+
+.meta-pill-scope-team {
+  border-color: color-mix(in srgb, var(--accent-teal) 30%, transparent);
+  background: var(--accent-teal-muted);
+  color: var(--accent-teal-fg);
+}
+
+.meta-pill-scope-project {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-muted);
+  color: var(--accent-rose-fg);
+}
+
+.meta-pill-scope-personal {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--muted-foreground);
+}
+
+/* Input group draws the focus ring on its wrapper, not the inner control */
+[data-slot="input-group-control"]:focus-visible {
+  outline: none;
+}
+
+/* Budget meter — spend vs limit, with alert threshold tick */
+.budget-value {
+  font-size: 3.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--foreground);
+}
+
+.budget-meter {
+  position: relative;
+  height: 0.625rem;
+  border-radius: 9999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.budget-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9999px;
+  background: var(--mp-ink);
+  transition: width 0.3s ease;
+}
+
+.budget-meter[data-tone="alert"] .budget-meter-fill {
+  background: var(--accent);
+}
+
+.budget-meter[data-tone="locked"] .budget-meter-fill {
+  background: var(--danger);
+}
+
+.budget-meter-tick {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--mp-ink);
+  opacity: 0.55;
+}
+
+.budget-meter-empty {
+  height: 0.625rem;
+  border: 1px dashed var(--mp-border-strong);
+  border-radius: 9999px;
+}
+
+/* Connector cards — one logo tile for every integration */
+.connector-logo {
+  display: inline-flex;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-card) + 2px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.05);
+  color: var(--mp-ink);
+}
+
+.connector-logo > svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* Segmented control — joined segments, selected segment filled ink */
+.segmented {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.segmented[data-size="sm"] .segmented-item {
+  height: 2rem;
+  padding: 0 0.75rem;
+}
+
+.segmented-item + .segmented-item {
+  border-left: 1px solid var(--border);
+}
+
+.segmented-item:hover:not(:disabled):not([data-active="true"]) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+
+.segmented-item[data-active="true"] {
+  background: var(--mp-ink);
+  color: var(--mp-cream);
+}
+
+.segmented-item[data-active="true"] + .segmented-item {
+  border-left-color: var(--mp-ink);
+}
+
+.segmented-item:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.segmented-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Session header toolbar — joined outline buttons, one height */
+.session-toolbar {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.session-toolbar:empty {
+  display: none;
+}
+
+.session-toolbar > [data-slot="button"] {
+  height: 2rem;
+  gap: 0.375rem;
+  padding: 0 0.75rem;
+  border-radius: 0;
+  border-color: var(--border);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  color: var(--foreground);
+}
+
+.session-toolbar > [data-slot="button"] + [data-slot="button"] {
+  margin-left: -1px;
+}
+
+.session-toolbar > [data-slot="button"]:first-child {
+  border-top-left-radius: var(--radius);
+  border-bottom-left-radius: var(--radius);
+}
+
+.session-toolbar > [data-slot="button"]:last-child {
+  border-top-right-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
+}
+
+.session-toolbar > [data-slot="button"]:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.session-toolbar > [data-slot="button"]:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.session-toolbar > [data-slot="button"] svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--text-tertiary);
+}
+
+/* Composer — separated zone pinned under the chat log */
+.composer-zone {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--surface-2) 55%, transparent),
+    transparent
+  );
+  margin-inline: -0.25rem;
+  padding: 1rem 0.25rem 1.25rem;
+}
+
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-card) + 2px);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.04);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .session-live-dot {
@@ -584,22 +1246,33 @@ select option:disabled {
   box-shadow: 0 0 0 2px var(--accent-pink-muted);
 }
 
+/**
+ * Timeline scrubber — filled track, evenly spaced markers, handle on the
+ * selected event. Track is inset by half a marker so fill % lines up with
+ * marker centres under justify-between.
+ */
+.timeline-scroll {
+  overflow-x: auto;
+  padding: 0.25rem 0.125rem 0;
+}
+
 .timeline-track {
   position: relative;
-  height: 2.25rem;
+  height: 1.75rem;
   display: flex;
   align-items: center;
 }
 
 .timeline-track-line {
   position: absolute;
-  left: 0.35rem;
-  right: 0.35rem;
+  left: 0.5rem;
+  right: 0.5rem;
   top: 50%;
-  height: 1px;
+  height: 4px;
   transform: translateY(-50%);
   border-radius: 9999px;
-  background: var(--border);
+  background: color-mix(in srgb, var(--mp-ink) 9%, transparent);
+  overflow: hidden;
 }
 
 .timeline-track-progress {
@@ -608,29 +1281,73 @@ select option:disabled {
   top: 0;
   bottom: 0;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--accent-pink) 45%, var(--border));
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.timeline-marker {
+  position: relative;
+  display: flex;
+  width: 1rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+}
+
+.timeline-marker-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px var(--background);
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.timeline-marker:hover .timeline-marker-dot {
+  transform: scale(1.3);
+}
+
+.timeline-marker[data-future="true"] .timeline-marker-dot {
+  opacity: 0.4;
+}
+
+.timeline-marker[data-selected="true"] .timeline-marker-dot {
+  width: 0.875rem;
+  height: 0.875rem;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 1px 2px rgba(20, 20, 20, 0.2);
+  transform: none;
+}
+
+.timeline-marker:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .timeline-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  margin-top: 0.5rem;
-  font-size: 0.625rem;
-  letter-spacing: 0.02em;
-  color: var(--text-tertiary);
+  gap: 0.375rem 1rem;
+  padding-top: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
 }
 
 .timeline-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.4rem;
   text-transform: none;
 }
 
 .timeline-legend-dot {
-  width: 0.35rem;
-  height: 0.35rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 9999px;
   flex-shrink: 0;
 }
@@ -702,10 +1419,11 @@ select option:disabled {
 /* In-page section labels — muted, not accent-tinted */
 .settings-page[data-section] .text-section-label,
 [data-section] .text-section-label {
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
+  font-size: 0.65625rem;
+  letter-spacing: 0.14em;
   font-weight: 600;
-  color: var(--muted-foreground);
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .settings-page[data-section] [data-slot="label"],
@@ -748,7 +1466,7 @@ select option:disabled {
   width: 100%;
   max-width: var(--page-max);
   margin-inline: auto;
-  padding: 2rem 2rem 3rem;
+  padding: 2.5rem 2.5rem 4rem;
 }
 
 .settings-grid {
@@ -765,11 +1483,10 @@ select option:disabled {
 }
 
 .settings-card {
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   background: var(--card);
-  border-radius: var(--radius);
-  padding: 1.75rem;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+  border-radius: var(--radius-card);
+  padding: 1.5rem;
 }
 
 .settings-card-attention {
@@ -778,7 +1495,7 @@ select option:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-pink);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 

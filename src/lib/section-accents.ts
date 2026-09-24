@@ -14,6 +14,7 @@ export const SECTION_IDS = [
   "session-types",
   "team",
   "compare",
+  "settings",
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];
@@ -79,6 +80,11 @@ export const SECTIONS: Record<SectionId, SectionMeta> = {
   compare: {
     id: "compare",
     eyebrow: "Branches",
+    accentName: "Pink (primary)",
+  },
+  settings: {
+    id: "settings",
+    eyebrow: "Account",
     accentName: "Pink (primary)",
   },
 };

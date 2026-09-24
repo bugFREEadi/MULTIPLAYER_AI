@@ -40,7 +40,7 @@ function eventTypeLabel(eventType: string): string {
 /** Conversation-like surfaces — same restraint as Session Detail bubbles. */
 function eventSurfaceClass(eventType: string): string {
   if (eventType === "user_message") {
-    return "bg-[color-mix(in_srgb,var(--chat-user)_78%,#1a1a1a)] text-[var(--chat-user-fg)]";
+    return "bg-[var(--chat-user)] text-[var(--chat-user-fg)]";
   }
   if (eventType === "agent_message" || eventType === "agent_tool_call") {
     return "bg-[var(--surface-2)] text-[var(--chat-agent-fg)]";
@@ -172,7 +172,9 @@ export default function BranchCompareClient() {
 
   useEffect(() => {
     if (!leftId || !rightId) {
-      setError("Provide ?left=<sessionId>&right=<sessionId>");
+      setError(
+        "Pick two sessions to compare. Open this from a session's branch list."
+      );
       return;
     }
     void (async () => {
@@ -233,10 +235,11 @@ export default function BranchCompareClient() {
         <PageHeader
           section="compare"
           title="Compare branches"
-          description="Provide left and right session IDs to compare event timelines."
+          description="Pick two sessions to compare. Open this from a session's branch list."
         />
-        <p className="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[#ffb4b2]">
-          {error ?? "Provide ?left=<sessionId>&right=<sessionId>"}
+        <p className="mt-4 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+          {error ??
+            "Pick two sessions to compare. Open this from a session's branch list."}
         </p>
       </main>
     );
@@ -269,7 +272,7 @@ export default function BranchCompareClient() {
         />
 
         {error ? (
-          <p className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[#ffb4b2]">
+          <p className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
             {error}
           </p>
         ) : null}

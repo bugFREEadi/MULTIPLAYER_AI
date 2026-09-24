@@ -1,23 +1,22 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Bot, Plus, Wrench } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
-import { Separator } from "@/components/ui/separator";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 type AgentMetrics = {
   agentId: string;
@@ -49,15 +48,38 @@ type FleetItem = {
   owner: { id: string; name: string | null; email: string | null } | null;
 };
 
+type ToolPermission = "allowed" | "restricted" | "requires_checkpoint";
+
 type PublicTool = {
   id: string;
   toolName: string;
-  permission: "allowed" | "restricted" | "requires_checkpoint";
+  permission: ToolPermission;
   agentPermissions: Array<{
     agentId: string;
-    permission: "allowed" | "restricted" | "requires_checkpoint";
+    permission: ToolPermission;
   }>;
 };
+
+const PROVIDER_OPTIONS = [
+  { value: "anthropic", label: "Anthropic" },
+  { value: "openai", label: "OpenAI" },
+  { value: "google", label: "Google" },
+  { value: "custom", label: "Custom" },
+];
+
+const PERMISSION_OPTIONS: Array<{ value: ToolPermission; label: string }> = [
+  { value: "allowed", label: "Allowed" },
+  { value: "restricted", label: "Restricted" },
+  { value: "requires_checkpoint", label: "Requires checkpoint" },
+];
+
+function providerLabel(value: string): string {
+  return PROVIDER_OPTIONS.find((p) => p.value === value)?.label ?? value;
+}
+
+function permissionLabel(value: ToolPermission): string {
+  return PERMISSION_OPTIONS.find((p) => p.value === value)?.label ?? value;
+}
 
 function fmtDuration(ms: number | null) {
   if (ms == null) return "—";
@@ -71,6 +93,63 @@ function fmtCost(n: number) {
 
 function fmtPct(n: number) {
   return `${(n * 100).toFixed(0)}%`;
+}
+
+function fmtLastUsed(iso: string | null): string {
+  if (!iso) return "Never";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function FormBand({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-x-10 gap-y-3 border-t border-[var(--border-subtle)] px-6 py-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div>
+        <h3 className="text-sm font-semibold text-[var(--foreground)]">
+          {title}
+        </h3>
+        <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-tertiary)]">
+          {description}
+        </p>
+      </div>
+      <div className="max-w-2xl">{children}</div>
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("min-w-0 px-4 py-3", className)}>
+      <dt className="text-[11px] font-medium text-[var(--text-tertiary)]">
+        {label}
+      </dt>
+      <dd className="mt-1 truncate font-mono text-[15px] font-semibold tabular-nums text-[var(--foreground)]">
+        {value}
+      </dd>
+    </div>
+  );
 }
 
 export default function AgentsClient() {
@@ -101,7 +180,9 @@ export default function AgentsClient() {
     } | null;
 
     if (!agentsRes.ok) {
-      setError(agentsData?.error ?? `Failed to load (${agentsRes.status})`);
+      setError(
+        agentsData?.error ?? `Couldn't load agents (error ${agentsRes.status}).`
+      );
       setLoading(false);
       return;
     }
@@ -134,13 +215,15 @@ export default function AgentsClient() {
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? `Create failed (${res.status})`);
+        throw new Error(
+          data?.error ?? `Couldn't create agent (error ${res.status}).`
+        );
       }
       setName("");
       setSystemPrompt("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Create failed");
+      setError(err instanceof Error ? err.message : "Couldn't create agent.");
     } finally {
       setBusy(false);
     }
@@ -157,11 +240,15 @@ export default function AgentsClient() {
         const data = (await res.json().catch(() => null)) as {
           error?: string;
         } | null;
-        throw new Error(data?.error ?? `Deactivate failed (${res.status})`);
+        throw new Error(
+          data?.error ?? `Couldn't deactivate agent (error ${res.status}).`
+        );
       }
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Deactivate failed");
+      setError(
+        err instanceof Error ? err.message : "Couldn't deactivate agent."
+      );
     } finally {
       setBusy(false);
     }
@@ -186,16 +273,20 @@ export default function AgentsClient() {
       } | null;
       if (!res.ok) {
         throw new Error(
-          data?.error ?? `Permission update failed (${res.status})`
+          data?.error ?? `Couldn't update tool access (error ${res.status}).`
         );
       }
       setTools(data?.tools ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Permission update failed");
+      setError(
+        err instanceof Error ? err.message : "Couldn't update tool access."
+      );
     } finally {
       setBusy(false);
     }
   }
+
+  const activeCount = items.filter((i) => i.agent.status === "active").length;
 
   return (
     <main className="h-full overflow-y-auto">
@@ -203,287 +294,378 @@ export default function AgentsClient() {
         <PageHeader
           section="agents"
           title="Agent Fleet"
-          description="Registry, run metrics, and per-agent tool permissions."
+          description="Register the agents your team works with, track how they perform, and control which tools each one can use."
         />
 
         {error ? (
-          <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-base text-[#ffb4b2]">
+          <p className="rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger)]">
             {error}
           </p>
         ) : null}
 
-        <Card className="settings-card gap-0 py-0">
-          <CardHeader className="space-y-2 px-0 pb-0 pt-0">
+        <section className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--card)]">
+          <div className="px-6 pt-6 pb-5">
             <p className="text-section-label">Register</p>
-            <CardTitle className="text-xl font-semibold text-[var(--foreground)]">
-              Register agent
-            </CardTitle>
-            <CardDescription className="card-prose">
+            <h2 className="app-card-title mt-1.5">Register agent</h2>
+            <p className="app-card-description">
               Add a model-backed agent to the org fleet. Metrics populate as
               runs complete.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="px-0 pb-0 pt-6">
-            <form onSubmit={onCreate} className="space-y-6">
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2.5">
-                  <Label className="form-label">
+            </p>
+          </div>
+
+          <form onSubmit={onCreate}>
+            <FormBand
+              title="Identity"
+              description="How this agent is named across sessions and analytics."
+            >
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                <div className="space-y-1.5">
+                  <Label htmlFor="agent-name" className="form-label text-sm">
                     Name
                   </Label>
                   <Input
+                    id="agent-name"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="section-ring-focus h-11 bg-[var(--surface-2)] text-base"
+                    className="section-ring-focus h-9 bg-[var(--surface)] text-sm"
                     placeholder="Ops Copilot"
                   />
                 </div>
-                <div className="space-y-2.5">
-                  <Label className="form-label">
+                <div className="space-y-1.5">
+                  <Label htmlFor="agent-version" className="form-label text-sm">
                     Version
                   </Label>
                   <Input
+                    id="agent-version"
                     required
                     value={version}
                     onChange={(e) => setVersion(e.target.value)}
-                    className="section-ring-focus h-11 bg-[var(--surface-2)] text-base"
-                  />
-                </div>
-                <div className="space-y-2.5">
-                  <Label className="form-label">
-                    Provider
-                  </Label>
-                  <NativeSelect
-                    size="lg"
-                    value={modelProvider}
-                    onChange={(e) => setModelProvider(e.target.value)}
-                  >
-                    <NativeSelectOption value="anthropic">
-                      anthropic
-                    </NativeSelectOption>
-                    <NativeSelectOption value="openai">openai</NativeSelectOption>
-                    <NativeSelectOption value="google">google</NativeSelectOption>
-                    <NativeSelectOption value="custom">custom</NativeSelectOption>
-                  </NativeSelect>
-                </div>
-                <div className="space-y-2.5">
-                  <Label className="form-label">
-                    Model id
-                  </Label>
-                  <Input
-                    required
-                    value={modelId}
-                    onChange={(e) => setModelId(e.target.value)}
-                    className="section-ring-focus h-11 bg-[var(--surface-2)] text-base"
+                    className="section-ring-focus h-9 bg-[var(--surface)] font-mono text-sm"
                   />
                 </div>
               </div>
+            </FormBand>
 
-              <div className="space-y-2.5">
-                <Label
-                  htmlFor="system-prompt"
-                  className="form-label"
-                >
-                  System prompt (optional)
-                </Label>
-                <textarea
+            <FormBand
+              title="Model"
+              description="The provider and model this agent runs on."
+            >
+              <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="agent-provider"
+                    className="form-label text-sm"
+                  >
+                    Provider
+                  </Label>
+                  <Select
+                    items={PROVIDER_OPTIONS}
+                    value={modelProvider}
+                    onValueChange={(v) => {
+                      if (v) setModelProvider(String(v));
+                    }}
+                  >
+                    <SelectTrigger
+                      id="agent-provider"
+                      className="h-9 w-full text-sm"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start" alignItemWithTrigger={false}>
+                      {PROVIDER_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="agent-model" className="form-label text-sm">
+                    Model ID
+                  </Label>
+                  <Input
+                    id="agent-model"
+                    required
+                    value={modelId}
+                    onChange={(e) => setModelId(e.target.value)}
+                    className="section-ring-focus h-9 bg-[var(--surface)] font-mono text-sm"
+                  />
+                </div>
+              </div>
+            </FormBand>
+
+            <FormBand
+              title="Behavior"
+              description="Optional standing instructions for this agent."
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <Label htmlFor="system-prompt" className="form-label text-sm">
+                    System prompt
+                  </Label>
+                  <span className="text-xs text-[var(--text-tertiary)]">
+                    Optional
+                  </span>
+                </div>
+                <Textarea
                   id="system-prompt"
                   value={systemPrompt}
                   onChange={(e) => setSystemPrompt(e.target.value)}
                   rows={4}
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-base text-[var(--foreground)] outline-none placeholder:text-[var(--text-tertiary)] section-ring-focus"
+                  className="section-ring-focus min-h-24 bg-[var(--surface)] text-sm leading-relaxed"
                   placeholder="Optional instructions for this agent…"
                 />
-                <p className="form-helper">
-                  Stored with the agent record; used when the runtime attaches
-                  this agent to a session.
+                <p className="text-xs text-[var(--text-tertiary)]">
+                  Used whenever this agent is attached to a session.
                 </p>
               </div>
+            </FormBand>
 
-              <Separator className="bg-[var(--border)]" />
-
+            <div className="flex items-center gap-3 border-t border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--surface-2)_40%,transparent)] px-6 py-4">
               <Button
                 type="submit"
                 disabled={busy}
-                size="lg"
-                className="h-11 min-w-[9rem] btn-section px-6 text-base font-semibold"
+                className="h-9 min-w-[8.5rem] gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mp-accent-hover)] disabled:opacity-80"
               >
+                {busy ? null : <Plus className="size-4" aria-hidden />}
                 {busy ? "Saving…" : "Create agent"}
               </Button>
-            </form>
-          </CardContent>
-        </Card>
+            </div>
+          </form>
+        </section>
 
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-section-label">Fleet</p>
-              <h2 className="mt-1 text-xl font-semibold text-[var(--foreground)]">
-                Registered agents
-              </h2>
+              <h2 className="app-card-title mt-1.5">Registered agents</h2>
             </div>
             {!loading ? (
-              <Badge
-                variant="secondary"
-                className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--muted-foreground)]"
-              >
-                {items.length} agent{items.length === 1 ? "" : "s"}
-              </Badge>
+              <div className="flex gap-2">
+                {items.length > 0 ? (
+                  <span className="meta-pill meta-pill-live">
+                    <span className="meta-pill-dot" aria-hidden />
+                    {activeCount} active
+                  </span>
+                ) : null}
+                <span className="meta-pill">
+                  {items.length} agent{items.length === 1 ? "" : "s"}
+                </span>
+              </div>
             ) : null}
           </div>
 
           {loading ? (
-            <p className="card-prose">
-              Loading fleet…
-            </p>
+            <div className="app-card h-40 animate-pulse" aria-busy="true" />
           ) : items.length === 0 ? (
-            <div className="settings-empty">
-              <p className="text-lg font-semibold text-[var(--foreground)]">
-                No agents yet.
-              </p>
-              <p className="card-prose mx-auto mt-2 max-w-md">
-                Register an agent above to track runs, cost, and tool
-                permissions in the fleet list.
-              </p>
-            </div>
+            <EmptyState
+              icon={Bot}
+              title="No agents yet"
+              description="Register an agent above to track runs, cost, and tool permissions here."
+              className="py-12"
+            />
           ) : (
-            <ul className="space-y-4">
+            <ul className="space-y-3">
               {items.map(({ agent, metrics, owner }) => {
                 const github = tools.find((t) => t.toolName === "github");
                 const agentGithubPerm =
                   github?.agentPermissions.find((p) => p.agentId === agent.id)
                     ?.permission ?? null;
+                const active = agent.status === "active";
+                const outcomes =
+                  metrics.successCount +
+                  metrics.failureCount +
+                  metrics.escalatedCount;
                 return (
                   <li key={agent.id} data-testid={`fleet-agent-${agent.id}`}>
-                    <Card className="settings-card section-card-hover gap-0 py-0 transition-colors">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-2">
-                          <h3 className="text-lg font-semibold text-[var(--foreground)]">
-                            {agent.name}{" "}
-                            <span className="font-normal text-[var(--muted-foreground)]">
-                              v{agent.version}
-                            </span>
-                          </h3>
-                          <div className="flex flex-wrap gap-2">
-                            <Badge
-                              variant="secondary"
-                              className="rounded-full bg-[var(--surface-2)] text-[var(--muted-foreground)]"
-                            >
-                              {agent.modelProvider}/{agent.modelId}
-                            </Badge>
-                            <Badge
-                              className={
-                                agent.status === "active"
-                                  ? "badge-section rounded-full"
-                                  : "rounded-full bg-[var(--surface-2)] text-[var(--muted-foreground)]"
-                              }
-                            >
-                              {agent.status}
-                            </Badge>
+                    <article
+                      className={cn(
+                        "overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)]",
+                        active
+                          ? "bg-[var(--card)]"
+                          : "bg-[color-mix(in_srgb,var(--card)_60%,var(--surface-2))]"
+                      )}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5">
+                        <div className="flex min-w-0 items-start gap-3.5">
+                          <span
+                            className={cn(
+                              "inline-flex size-10 shrink-0 items-center justify-center rounded-full",
+                              active
+                                ? "bg-[var(--mp-ink)] text-[var(--mp-cream)]"
+                                : "bg-[var(--surface-2)] text-[var(--text-tertiary)]"
+                            )}
+                            aria-hidden
+                          >
+                            <Bot className="size-[18px]" strokeWidth={1.75} />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-[var(--foreground)]">
+                              <span className="truncate">{agent.name}</span>
+                              <span className="font-mono text-xs font-normal text-[var(--text-tertiary)]">
+                                v{agent.version}
+                              </span>
+                            </h3>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <span
+                                className={cn(
+                                  "meta-pill",
+                                  active && "meta-pill-live"
+                                )}
+                              >
+                                <span className="meta-pill-dot" aria-hidden />
+                                {active ? "Active" : "Inactive"}
+                              </span>
+                              <span className="meta-pill">
+                                {providerLabel(agent.modelProvider)}
+                                <span className="text-[var(--border)]">/</span>
+                                <span className="font-mono text-[11px] text-[var(--muted-foreground)]">
+                                  {agent.modelId}
+                                </span>
+                              </span>
+                              <span className="text-xs text-[var(--text-tertiary)]">
+                                Owner{" "}
+                                <span className="text-[var(--muted-foreground)]">
+                                  {owner?.name || owner?.email || "—"}
+                                </span>
+                              </span>
+                            </div>
                           </div>
-                          <p className="form-helper">
-                            Owner:{" "}
-                            {owner?.name || owner?.email || owner?.id || "—"}
-                          </p>
                         </div>
-                        {agent.status === "active" ? (
+                        {active ? (
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
                             disabled={busy}
                             onClick={() => void deactivate(agent.id)}
-                            className="border-[var(--danger-border)] text-[#ffb4b2] hover:bg-[var(--danger-bg)]"
+                            className="h-8 rounded-[var(--radius)] border-[var(--danger-border)] bg-[var(--surface)] px-3 text-[13px] text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
                           >
                             Deactivate
                           </Button>
                         ) : null}
                       </div>
 
-                      <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm sm:grid-cols-4">
-                        <div>
-                          <dt className="text-meta">Runs</dt>
-                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--foreground)]">
-                            {metrics.runCount}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-meta">Fail rate</dt>
-                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--foreground)]">
-                            {fmtPct(metrics.failRate)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-meta">Avg duration</dt>
-                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--foreground)]">
-                            {fmtDuration(metrics.avgDurationMs)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-meta">Avg cost</dt>
-                          <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--foreground)]">
-                            {fmtCost(metrics.avgCostUsd)}
-                          </dd>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <dt className="text-meta">Last used</dt>
-                          <dd className="mt-1 text-[var(--foreground)]">
-                            {metrics.lastUsedAt
-                              ? new Date(metrics.lastUsedAt).toLocaleString()
-                              : "—"}
-                          </dd>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <dt className="text-meta">
-                            Outcomes (ok / fail / escalated)
-                          </dt>
-                          <dd className="mt-1 font-mono tabular-nums text-[var(--foreground)]">
-                            {metrics.successCount} / {metrics.failureCount} /{" "}
-                            {metrics.escalatedCount}
-                          </dd>
-                        </div>
+                      <dl className="mx-5 mt-4 grid grid-cols-2 divide-[var(--border-subtle)] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] sm:grid-cols-5 sm:divide-x">
+                        <Metric label="Runs" value={metrics.runCount} />
+                        <Metric
+                          label="Fail rate"
+                          value={
+                            <span
+                              className={cn(
+                                metrics.runCount > 0 &&
+                                  metrics.failRate >= 0.2 &&
+                                  "text-[var(--danger)]"
+                              )}
+                            >
+                              {fmtPct(metrics.failRate)}
+                            </span>
+                          }
+                        />
+                        <Metric
+                          label="Avg duration"
+                          value={fmtDuration(metrics.avgDurationMs)}
+                        />
+                        <Metric
+                          label="Avg cost"
+                          value={fmtCost(metrics.avgCostUsd)}
+                        />
+                        <Metric
+                          label="Last used"
+                          value={
+                            <span className="font-sans text-[13px] font-medium">
+                              {fmtLastUsed(metrics.lastUsedAt)}
+                            </span>
+                          }
+                          className="col-span-2 sm:col-span-1"
+                        />
                       </dl>
 
-                      {github ? (
-                        <div className="mt-5 border-t border-[var(--border)] pt-4">
-                          <p className="form-helper mb-3">
-                            GitHub tool for this agent (org default:{" "}
-                            {github.permission}
-                            {agentGithubPerm
-                              ? `; override: ${agentGithubPerm}`
-                              : "; no override"}
-                            )
-                          </p>
-                          <div className="settings-tabs">
-                            {(
-                              [
-                                "allowed",
-                                "restricted",
-                                "requires_checkpoint",
-                              ] as const
-                            ).map((perm) => (
-                              <button
-                                key={perm}
-                                type="button"
-                                disabled={busy || agent.status !== "active"}
-                                onClick={() =>
-                                  void setAgentToolPermission(
-                                    github,
-                                    agent.id,
-                                    perm
-                                  )
-                                }
-                                data-active={agentGithubPerm === perm}
-                                aria-pressed={agentGithubPerm === perm}
-                                className="settings-tab disabled:opacity-50"
-                              >
-                                {perm}
-                              </button>
-                            ))}
-                          </div>
+                      <div className="mx-5 mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <div
+                          className="flex h-1.5 w-full max-w-[12rem] overflow-hidden rounded-full bg-[var(--surface-2)]"
+                          aria-hidden
+                        >
+                          {outcomes > 0 ? (
+                            <>
+                              <span
+                                className="bg-[var(--mp-ink)]"
+                                style={{
+                                  width: `${(metrics.successCount / outcomes) * 100}%`,
+                                }}
+                              />
+                              <span
+                                className="bg-[var(--danger)]"
+                                style={{
+                                  width: `${(metrics.failureCount / outcomes) * 100}%`,
+                                }}
+                              />
+                              <span
+                                className="bg-[var(--accent)]"
+                                style={{
+                                  width: `${(metrics.escalatedCount / outcomes) * 100}%`,
+                                }}
+                              />
+                            </>
+                          ) : null}
                         </div>
-                      ) : null}
-                    </Card>
+                        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] tabular-nums">
+                          {(
+                            [
+                              ["succeeded", metrics.successCount, "bg-[var(--mp-ink)]"],
+                              ["failed", metrics.failureCount, "bg-[var(--danger)]"],
+                              ["escalated", metrics.escalatedCount, "bg-[var(--accent)]"],
+                            ] as const
+                          ).map(([label, count, dot]) => (
+                            <li key={label} className="inline-flex items-center gap-1.5">
+                              <span
+                                className={cn("size-1.5 rounded-full", dot)}
+                                aria-hidden
+                              />
+                              <span className="font-medium text-[var(--foreground)]">
+                                {count}
+                              </span>
+                              {label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {github ? (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--surface-2)_35%,transparent)] px-5 py-3">
+                          <div className="flex items-center gap-2 text-[13px]">
+                            <Wrench
+                              className="size-4 text-[var(--text-tertiary)]"
+                              aria-hidden
+                            />
+                            <span className="font-medium text-[var(--foreground)]">
+                              GitHub access
+                            </span>
+                            <span className="text-xs text-[var(--text-tertiary)]">
+                              Org default: {permissionLabel(github.permission)}
+                              {agentGithubPerm ? " · overridden" : ""}
+                            </span>
+                          </div>
+                          <SegmentedControl
+                            size="sm"
+                            aria-label={`GitHub access for ${agent.name}`}
+                            options={PERMISSION_OPTIONS}
+                            value={agentGithubPerm}
+                            disabled={busy || !active}
+                            onValueChange={(value) =>
+                              void setAgentToolPermission(
+                                github,
+                                agent.id,
+                                value
+                              )
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <div className="h-5" />
+                      )}
+                    </article>
                   </li>
                 );
               })}

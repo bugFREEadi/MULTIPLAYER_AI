@@ -1,22 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ArrowUpRight, KeyRound, Plug, Plus, Unplug } from "lucide-react";
+import {
+  ConnectorCard,
+  ConnectorSection,
+  ConnectorStatus,
+} from "@/components/connector-card";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import {
-  Status,
-  StatusIndicator,
-  StatusLabel,
-} from "@/components/ui/status";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Tooltip,
   TooltipContent,
@@ -60,6 +54,11 @@ const PERMISSIONS = [
   },
 ];
 
+const TOOL_LABELS: Record<string, string> = { github: "GitHub" };
+
+const PRIMARY_BUTTON =
+  "h-9 gap-1.5 rounded-[var(--radius)] border-transparent bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mp-accent-hover)] hover:text-white disabled:opacity-80";
+
 function GitHubMark({ className }: { className?: string }) {
   return (
     <svg
@@ -72,7 +71,11 @@ function GitHubMark({ className }: { className?: string }) {
   );
 }
 
-export default function ToolsClient() {
+export default function ToolsClient({
+  mockAiEnabled = false,
+}: {
+  mockAiEnabled?: boolean;
+}) {
   const [tools, setTools] = useState<PublicTool[]>([]);
   const [available, setAvailable] = useState<Available[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,7 +92,7 @@ export default function ToolsClient() {
       error?: string;
     } | null;
     if (!res.ok) {
-      setError(data?.error ?? `Failed to load (${res.status})`);
+      setError(data?.error ?? `Couldn't load tools (error ${res.status}).`);
       setLoading(false);
       return;
     }
@@ -108,7 +111,7 @@ export default function ToolsClient() {
     const login = params.get("login");
     const err = params.get("error");
     if (connected && login) {
-      setBanner(`Connected ${connected} as @${login}`);
+      setBanner(`Connected ${TOOL_LABELS[connected] ?? connected} as @${login}`);
     } else if (err) {
       setError(err);
     }
@@ -128,11 +131,13 @@ export default function ToolsClient() {
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? `Failed (${res.status})`);
+        throw new Error(
+          data?.error ?? `Couldn't add GitHub (error ${res.status}).`
+        );
       }
       setTools(data?.tools ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed");
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setBusyId(null);
     }
@@ -155,11 +160,13 @@ export default function ToolsClient() {
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? `Failed (${res.status})`);
+        throw new Error(
+          data?.error ?? `Couldn't update permission (error ${res.status}).`
+        );
       }
       setTools(data?.tools ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed");
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setBusyId(null);
     }
@@ -177,12 +184,14 @@ export default function ToolsClient() {
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? `Failed (${res.status})`);
+        throw new Error(
+          data?.error ?? `Couldn't disconnect GitHub (error ${res.status}).`
+        );
       }
       setTools(data?.tools ?? []);
       setBanner("GitHub disconnected");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed");
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setBusyId(null);
     }
@@ -192,6 +201,9 @@ export default function ToolsClient() {
   const githubAvailable = available.find((a) => a.toolName === "github");
   const oauthReady = Boolean(githubAvailable?.oauthConfigured);
   const isConnected = Boolean(github?.connected);
+  const activePermission = PERMISSIONS.find(
+    (p) => p.value === github?.permission
+  );
 
   return (
     <main className="h-full overflow-y-auto">
@@ -199,16 +211,16 @@ export default function ToolsClient() {
         <PageHeader
           section="tools"
           title="Tool Mesh"
-          description="Connect organization tools and control how agents may invoke them. GitHub is available today; additional connectors will land here as they ship."
+          description="Connect your organization's tools and control how agents may use them in sessions."
         />
 
         {banner ? (
-          <p className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-base text-[var(--foreground)]">
+          <p className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--foreground)]">
             {banner}
           </p>
         ) : null}
         {error ? (
-          <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-base text-[#ffb4b2]">
+          <p className="rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger)]">
             {error}
           </p>
         ) : null}
@@ -217,202 +229,162 @@ export default function ToolsClient() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-section-label">Connectors</p>
-              <h2 className="mt-1 text-xl font-semibold text-[var(--foreground)]">
-                Integrations
-              </h2>
-              <p className="form-helper mt-1">
-                Enable a connector, then set invocation permissions for the org.
+              <h2 className="app-card-title mt-1.5">Integrations</h2>
+              <p className="app-card-description">
+                Add a connector, then choose how agents may use it.
               </p>
             </div>
             {!loading ? (
-              <Badge
-                variant="secondary"
-                className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--muted-foreground)]"
-              >
-                {tools.length} configured
-              </Badge>
+              <span className="meta-pill">{tools.length} configured</span>
             ) : null}
           </div>
 
           {loading ? (
-            <p className="card-prose">Loading…</p>
+            <div className="app-card h-48 animate-pulse" aria-busy="true" />
           ) : (
             <div
               data-testid="tool-mesh-panel"
-              className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+              className="grid grid-cols-1 gap-4"
             >
-              <Card className="settings-card gap-0 py-0 section-card-hover transition-colors lg:col-span-2">
-                <CardHeader className="space-y-0 px-0 pb-0 pt-0">
-                  <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 items-start gap-4">
-                      <div
-                        aria-hidden
-                        className="section-icon-well flex size-12 shrink-0 items-center justify-center rounded-xl border text-[var(--section-accent-fg)]"
+              <ConnectorCard
+                data-testid="connector-github"
+                logo={<GitHubMark />}
+                name="GitHub"
+                badges={
+                  <>
+                    <ConnectorStatus connected={isConnected} />
+                    <Tooltip>
+                      <TooltipTrigger
+                        type="button"
+                        className={cn(
+                          "meta-pill cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                          oauthReady
+                            ? "text-[var(--muted-foreground)]"
+                            : "border-dashed text-[var(--text-tertiary)]"
+                        )}
                       >
-                        <GitHubMark />
-                      </div>
-                      <div className="min-w-0 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CardTitle className="text-xl font-semibold text-[var(--foreground)]">
-                            GitHub
-                          </CardTitle>
-                          {isConnected ? (
-                            <Status variant="live">
-                              <StatusIndicator pulse />
-                              <StatusLabel className="normal-case">
-                                Connected
-                              </StatusLabel>
-                            </Status>
-                          ) : (
-                            <Status variant="default">
-                              <StatusIndicator />
-                              <StatusLabel className="normal-case">
-                                Not connected
-                              </StatusLabel>
-                            </Status>
-                          )}
-                          <Tooltip>
-                            <TooltipTrigger
-                              type="button"
-                              className="inline-flex rounded-full border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--section-accent)]"
-                            >
-                              <Badge
-                                variant="outline"
-                                className={cn(
-                                  "pointer-events-none cursor-default rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                                  oauthReady
-                                    ? "badge-section"
-                                    : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted-foreground)]"
-                                )}
-                              >
-                                {oauthReady
-                                  ? "OAuth configured"
-                                  : "OAuth not configured"}
-                              </Badge>
-                            </TooltipTrigger>
-                            <TooltipContent
-                              side="top"
-                              className="max-w-xs border border-[var(--border)] bg-[var(--surface-2)] text-[var(--foreground)] shadow-md"
-                            >
-                              {oauthReady
-                                ? "GitHub OAuth credentials are set. You can connect an account when the tool is added."
-                                : "Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to enable Connect."}
-                            </TooltipContent>
-                          </Tooltip>
-                        </div>
-                        <CardDescription className="card-prose">
-                          {isConnected
-                            ? `Connected as @${github?.accountLogin ?? "unknown"}. Agents can use repository context when permissions allow.`
-                            : "Add the GitHub tool to configure permissions, then connect with OAuth when credentials are ready. Mock gating works before Connect."}
-                        </CardDescription>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                      {!github ? (
-                        <Button
-                          type="button"
-                          size="lg"
-                          disabled={busyId === "ensure-github"}
-                          onClick={() => void ensureGithub()}
-                          className="h-10 btn-section px-5 text-sm font-semibold"
-                        >
-                          {busyId === "ensure-github"
-                            ? "Adding…"
-                            : "Add GitHub tool"}
-                        </Button>
-                      ) : null}
-                      {github && !github.connected && oauthReady ? (
-                        <a
-                          href="/api/org/tools/github/connect"
-                          className={cn(
-                            buttonVariants({ size: "lg" }),
-                            "btn-section h-10 px-5 text-sm font-semibold"
-                          )}
-                        >
-                          Connect GitHub
-                        </a>
-                      ) : null}
-                      {github?.connected ? (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="lg"
-                          disabled={busyId === github.id}
-                          onClick={() => void disconnect(github)}
-                          className="h-10 px-5 text-sm font-semibold"
-                        >
-                          {busyId === github.id ? "Disconnecting…" : "Disconnect"}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="px-0 pb-0 pt-6">
-                  {github ? (
+                        <KeyRound className="size-3" aria-hidden />
+                        {oauthReady ? "OAuth configured" : "OAuth not configured"}
+                      </TooltipTrigger>
+                      <TooltipContent
+                        side="top"
+                        className="max-w-xs border border-[var(--border)] bg-[var(--surface-2)] text-[var(--foreground)] shadow-md"
+                      >
+                        {oauthReady
+                          ? "GitHub OAuth credentials are set, so an account can be connected once the tool is added."
+                          : "Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to the server environment to enable Connect."}
+                      </TooltipContent>
+                    </Tooltip>
+                  </>
+                }
+                description={
+                  isConnected ? (
                     <>
-                      <Separator className="bg-[var(--border)]" />
-                      <div className="space-y-3 pt-6">
-                        <div>
-                          <p className="text-section-label">Permission</p>
-                          <p className="form-helper mt-1">
-                            Controls how agents may invoke GitHub in sessions.
-                          </p>
-                        </div>
-                        <div className="settings-tabs" role="group" aria-label="GitHub permission">
-                          {PERMISSIONS.map((perm) => (
-                            <button
-                              key={perm.value}
-                              type="button"
-                              data-testid={`permission-${perm.value}`}
-                              data-active={
-                                github.permission === perm.value
-                                  ? "true"
-                                  : undefined
-                              }
-                              aria-pressed={github.permission === perm.value}
-                              disabled={busyId === github.id}
-                              title={perm.hint}
-                              onClick={() =>
-                                void setPermission(github, perm.value)
-                              }
-                              className="settings-tab text-sm disabled:opacity-50"
-                            >
-                              {perm.label}
-                            </button>
-                          ))}
-                        </div>
-                        <p className="form-helper">
-                          Mock tool calls use{" "}
-                          <code className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">
-                            [mock_tool:github]
-                          </code>{" "}
-                          in a message to exercise this gate.
-                        </p>
-                      </div>
+                      Connected as{" "}
+                      <span className="font-medium text-[var(--foreground)]">
+                        @{github?.accountLogin ?? "unknown"}
+                      </span>
+                      . Agents can use repository context when permissions
+                      allow.
                     </>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)]/40 px-4 py-6 text-center">
-                      <p className="text-sm font-medium text-[var(--foreground)]">
-                        Tool not added yet
+                    "Add the GitHub tool to set how agents may use it, then connect an account once OAuth is configured. Permissions can be set before an account is connected."
+                  )
+                }
+                actions={
+                  <>
+                    {!github ? (
+                      <Button
+                        type="button"
+                        disabled={busyId === "ensure-github"}
+                        onClick={() => void ensureGithub()}
+                        className={PRIMARY_BUTTON}
+                      >
+                        {busyId === "ensure-github" ? null : (
+                          <Plus className="size-4" aria-hidden />
+                        )}
+                        {busyId === "ensure-github"
+                          ? "Adding…"
+                          : "Add GitHub tool"}
+                      </Button>
+                    ) : null}
+                    {github && !github.connected && oauthReady ? (
+                      <a
+                        href="/api/org/tools/github/connect"
+                        className={cn(buttonVariants(), PRIMARY_BUTTON)}
+                      >
+                        Connect GitHub
+                        <ArrowUpRight className="size-4" aria-hidden />
+                      </a>
+                    ) : null}
+                    {github?.connected ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busyId === github.id}
+                        onClick={() => void disconnect(github)}
+                        className="h-9 gap-1.5 rounded-[var(--radius)] border-[var(--danger-border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--danger)] hover:border-[var(--danger)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
+                      >
+                        <Unplug className="size-4" aria-hidden />
+                        {busyId === github.id ? "Disconnecting…" : "Disconnect"}
+                      </Button>
+                    ) : null}
+                  </>
+                }
+                footer={
+                  github && mockAiEnabled ? (
+                    <span data-testid="mock-tool-hint">
+                      To test this rule, send a session message containing{" "}
+                      <code className="rounded-[var(--radius)] border border-[var(--border-subtle)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">
+                        [mock_tool:github]
+                      </code>
+                      .
+                    </span>
+                  ) : null
+                }
+              >
+                {github ? (
+                  <ConnectorSection
+                    title="Permission"
+                    description="How agents may invoke GitHub in sessions. Individual agents can override this on the Agents page."
+                  >
+                    <SegmentedControl
+                      aria-label="GitHub permission"
+                      options={PERMISSIONS}
+                      value={github.permission}
+                      disabled={busyId === github.id}
+                      itemTestId={(value) => `permission-${value}`}
+                      onValueChange={(value) =>
+                        void setPermission(github, value)
+                      }
+                    />
+                    {activePermission ? (
+                      <p className="mt-2.5 text-[13px] text-[var(--muted-foreground)]">
+                        {activePermission.hint}
                       </p>
-                      <p className="card-prose mx-auto mt-1 max-w-md">
-                        Add the GitHub tool to configure permissions. This works
-                        before OAuth for mock gating tests.
-                      </p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                    ) : null}
+                  </ConnectorSection>
+                ) : (
+                  <div className="border-t border-[var(--border-subtle)] px-6 py-5">
+                    <EmptyState
+                      icon={Plug}
+                      title="GitHub isn't added yet"
+                      description="You can set permissions before connecting your GitHub account."
+                      className="py-6"
+                    />
+                  </div>
+                )}
+              </ConnectorCard>
             </div>
           )}
         </section>
 
-        <p className="card-prose max-w-2xl">
-          Future connectors such as Notion, Linear, and Slack will appear in this
-          grid. Only GitHub is available in this release.
-        </p>
+        <EmptyState
+          icon={Plug}
+          title="More connectors on the way"
+          description="Notion, Linear, and Slack will appear here as they ship. Only GitHub is available in this release."
+          className="py-6"
+        />
       </div>
     </main>
   );

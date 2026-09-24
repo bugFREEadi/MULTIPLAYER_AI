@@ -1,35 +1,44 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  Hand,
+  Plus,
+  Power,
+  ShieldCheck,
+  TextSearch,
+  UserCheck,
+  X,
+} from "lucide-react";
 import {
   DEFAULT_ENG_OPS_KEYWORDS,
   keywordList,
 } from "@/lib/checkpoints-shared";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
-import { Separator } from "@/components/ui/separator";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 type Policy = {
   id: string;
@@ -40,14 +49,56 @@ type Policy = {
   active: boolean;
 };
 
-function formatKeywords(config: Record<string, unknown>): string {
-  const list = keywordList(config);
-  if (list.length === 0) return "";
-  if (list.length <= 4) return list.map((k) => `“${k}”`).join(", ");
-  return `${list
-    .slice(0, 3)
-    .map((k) => `“${k}”`)
-    .join(", ")} +${list.length - 3} more`;
+const TRIGGER_OPTIONS = [
+  { value: "keyword", label: "Keyword" },
+  { value: "manual", label: "Manual" },
+];
+
+const ROLE_OPTIONS = [
+  { value: "owner", label: "Owner" },
+  { value: "pilot", label: "Pilot" },
+  { value: "co_pilot", label: "Co-pilot" },
+  { value: "reviewer", label: "Reviewer" },
+];
+
+function roleLabel(role: string) {
+  return ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+}
+
+function triggerLabel(trigger: string) {
+  return (
+    TRIGGER_OPTIONS.find((o) => o.value === trigger)?.label ??
+    trigger.replace(/_/g, " ")
+  );
+}
+
+const MAX_ROW_KEYWORDS = 4;
+
+function FormBand({
+  title,
+  description,
+  aside,
+  children,
+}: {
+  title: string;
+  description: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-4 border-t border-[var(--border-subtle)] px-6 py-5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+      <div>
+        <h3 className="text-sm font-semibold text-[var(--foreground)]">
+          {title}
+        </h3>
+        <p className="mt-1 text-[13px] leading-relaxed text-[var(--muted-foreground)]">
+          {description}
+        </p>
+        {aside}
+      </div>
+      <div className="min-w-0 max-w-2xl">{children}</div>
+    </div>
+  );
 }
 
 export default function CheckpointPoliciesClient() {
@@ -73,7 +124,7 @@ export default function CheckpointPoliciesClient() {
       error?: string;
     } | null;
     if (!res.ok) {
-      setError(data?.error ?? `Failed to load (${res.status})`);
+      setError(data?.error ?? `Couldn't load policies (error ${res.status}).`);
       setLoading(false);
       return;
     }
@@ -105,7 +156,7 @@ export default function CheckpointPoliciesClient() {
     setError(null);
     try {
       if (triggerType === "keyword" && keywords.length === 0) {
-        throw new Error("Add at least one keyword");
+        throw new Error("Add at least one keyword.");
       }
       const trigger_config =
         triggerType === "keyword" ? { keywords } : {};
@@ -124,11 +175,13 @@ export default function CheckpointPoliciesClient() {
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? `Create failed (${res.status})`);
+        throw new Error(
+          data?.error ?? `Couldn't create policy (error ${res.status}).`
+        );
       }
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Create failed");
+      setError(err instanceof Error ? err.message : "Couldn't create policy.");
     } finally {
       setSaving(false);
     }
@@ -145,11 +198,13 @@ export default function CheckpointPoliciesClient() {
       error?: string;
     } | null;
     if (!res.ok) {
-      setError(data?.error ?? `Toggle failed (${res.status})`);
+      setError(data?.error ?? `Couldn't update policy (error ${res.status}).`);
       return;
     }
     await load();
   }
+
+  const activeCount = policies.filter((p) => p.active).length;
 
   return (
     <main className="h-full overflow-y-auto">
@@ -157,127 +212,165 @@ export default function CheckpointPoliciesClient() {
         <PageHeader
           section="policies"
           title="Checkpoint policies"
-          description="Org rules that pause a session before the agent acts. Keyword and manual triggers."
+          description="Rules that pause a session for human review before the agent acts, and which role on your team can resolve them."
         />
 
         {error ? (
-          <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-base text-[#ffb4b2]">
+          <p className="rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger)]">
             {error}
           </p>
         ) : null}
 
-        <Card className="settings-card gap-0 py-0">
-          <CardHeader className="space-y-2 px-0 pb-0 pt-0">
+        <section className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--card)]">
+          <div className="px-6 pt-6 pb-5">
             <p className="text-section-label">Author</p>
-            <CardTitle className="text-xl font-semibold text-[var(--foreground)]">
-              Create policy
-            </CardTitle>
-            <CardDescription className="card-prose">
+            <h2 className="app-card-title mt-1.5">Create policy</h2>
+            <p className="app-card-description">
               Define when a session should pause and which role can resolve the
               checkpoint.
-            </CardDescription>
-          </CardHeader>
+            </p>
+          </div>
 
-          <CardContent className="px-0 pb-0 pt-6">
-            <form onSubmit={onCreate} className="space-y-6">
-              <div className="space-y-2.5">
-                <Label
-                  htmlFor="policy-name"
-                  className="form-label"
-                >
-                  Name
-                </Label>
-                <Input
-                  id="policy-name"
-                  className="section-ring-focus h-11 bg-[var(--surface-2)] text-base"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2.5">
-                  <Label className="form-label">
-                    Trigger type
+          <form onSubmit={onCreate}>
+            <FormBand
+              title="Details"
+              description="Name the policy, choose what triggers it, and who can resolve it."
+            >
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="policy-name" className="form-label text-sm">
+                    Name
                   </Label>
-                  <NativeSelect
-                    size="lg"
-                    value={triggerType}
-                    onChange={(e) =>
-                      setTriggerType(e.target.value as "keyword" | "manual")
-                    }
-                  >
-                    <NativeSelectOption value="keyword">
-                      keyword
-                    </NativeSelectOption>
-                    <NativeSelectOption value="manual">
-                      manual
-                    </NativeSelectOption>
-                  </NativeSelect>
+                  <Input
+                    id="policy-name"
+                    className="section-ring-focus h-9 bg-[var(--surface)] text-sm"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
                 </div>
-                <div className="space-y-2.5">
-                  <Label className="form-label">
-                    Required role to resolve
-                  </Label>
-                  <NativeSelect
-                    size="lg"
-                    value={requiredRole}
-                    onChange={(e) => setRequiredRole(e.target.value)}
-                  >
-                    <NativeSelectOption value="owner">owner</NativeSelectOption>
-                    <NativeSelectOption value="pilot">pilot</NativeSelectOption>
-                    <NativeSelectOption value="co_pilot">
-                      co_pilot
-                    </NativeSelectOption>
-                    <NativeSelectOption value="reviewer">
-                      reviewer
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </div>
-              </div>
-
-              {triggerType === "keyword" ? (
-                <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                  <div>
-                    <p className="form-label">
-                      Keywords
-                    </p>
-                    <p className="form-helper mt-1">
-                      Defaults cover common eng/ops risk phrases. Add or remove
-                      chips — saved as{" "}
-                      <code className="text-[11px]">trigger_config.keywords</code>
-                      .
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="policy-trigger-type"
+                      className="form-label text-sm"
+                    >
+                      Trigger type
+                    </Label>
+                    <Select
+                      items={TRIGGER_OPTIONS}
+                      value={triggerType}
+                      onValueChange={(v) => {
+                        if (v === "keyword" || v === "manual") setTriggerType(v);
+                      }}
+                    >
+                      <SelectTrigger
+                        id="policy-trigger-type"
+                        data-testid="policy-trigger-type"
+                        className="h-9 w-full text-sm"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent align="start" alignItemWithTrigger={false}>
+                        {TRIGGER_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs leading-relaxed text-[var(--text-tertiary)]">
+                      {triggerType === "keyword"
+                        ? "Pauses when a message contains one of the keywords below."
+                        : "Pauses only when someone raises a checkpoint by hand."}
                     </p>
                   </div>
-                  <ul
-                    data-testid="keyword-chips"
-                    className="flex flex-wrap gap-2"
-                  >
-                    {keywords.map((kw, i) => (
-                      <li key={`${kw}-${i}`}>
-                        <Badge
-                          variant="secondary"
-                          className="gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-sm text-[var(--foreground)]"
-                        >
-                          {kw}
-                          <button
-                            type="button"
-                            aria-label={`Remove ${kw}`}
-                            data-testid={`remove-keyword-${i}`}
-                            onClick={() => removeKeyword(i)}
-                            className="ml-0.5 text-[var(--muted-foreground)] hover:text-[var(--danger)]"
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="policy-required-role"
+                      className="form-label text-sm"
+                    >
+                      Required role to resolve
+                    </Label>
+                    <Select
+                      items={ROLE_OPTIONS}
+                      value={requiredRole}
+                      onValueChange={(v) => {
+                        if (v) setRequiredRole(String(v));
+                      }}
+                    >
+                      <SelectTrigger
+                        id="policy-required-role"
+                        data-testid="policy-required-role"
+                        className="h-9 w-full text-sm"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent align="start" alignItemWithTrigger={false}>
+                        {ROLE_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs leading-relaxed text-[var(--text-tertiary)]">
+                      Only this role can approve or reject the paused action.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </FormBand>
+
+            {triggerType === "keyword" ? (
+              <FormBand
+                title="Keywords"
+                description="Matching is case-insensitive and also catches the keyword inside longer phrases. The defaults cover common engineering and ops risks."
+                aside={
+                  <span className="meta-pill mt-3" data-testid="keyword-count">
+                    {keywords.length} keyword{keywords.length === 1 ? "" : "s"}
+                  </span>
+                }
+              >
+                <div className="space-y-3">
+                  <div className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)] p-3">
+                    {keywords.length > 0 ? (
+                      <ul
+                        data-testid="keyword-chips"
+                        className="flex flex-wrap gap-1.5"
+                      >
+                        {keywords.map((kw, i) => (
+                          <li
+                            key={`${kw}-${i}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] pr-1 pl-2.5 text-[13px] text-[var(--foreground)]"
                           >
-                            ×
-                          </button>
-                        </Badge>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="flex flex-wrap gap-2">
-                    <Input
+                            {kw}
+                            <button
+                              type="button"
+                              aria-label={`Remove ${kw}`}
+                              data-testid={`remove-keyword-${i}`}
+                              onClick={() => removeKeyword(i)}
+                              className="inline-flex size-5 items-center justify-center rounded-full text-[var(--text-tertiary)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
+                            >
+                              <X className="size-3" strokeWidth={2.25} aria-hidden />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p
+                        data-testid="keyword-chips"
+                        className="py-1 text-[13px] text-[var(--text-tertiary)]"
+                      >
+                        No keywords yet. Add at least one below.
+                      </p>
+                    )}
+                  </div>
+                  <InputGroup>
+                    <InputGroupInput
                       data-testid="keyword-draft"
-                      className="section-ring-focus h-11 min-w-[12rem] flex-1 bg-[var(--surface-2)] text-base"
+                      aria-label="Add custom keyword"
+                      className="pl-3 text-sm"
                       value={keywordDraft}
                       onChange={(e) => setKeywordDraft(e.target.value)}
                       onKeyDown={(e) => {
@@ -288,144 +381,181 @@ export default function CheckpointPoliciesClient() {
                       }}
                       placeholder="Add custom keyword…"
                     />
-                    <Button
-                      type="button"
-                      data-testid="add-keyword"
-                      variant="outline"
-                      size="lg"
-                      onClick={addKeyword}
-                      disabled={!keywordDraft.trim()}
-                      className="h-11 border-[var(--border)] bg-[var(--surface-2)]"
-                    >
-                      Add
-                    </Button>
-                  </div>
+                    <InputGroupAddon align="inline-end" className="pr-1">
+                      <InputGroupButton
+                        data-testid="add-keyword"
+                        onClick={addKeyword}
+                        disabled={!keywordDraft.trim()}
+                        className="h-7 gap-1 rounded-[calc(var(--radius)-1px)] border border-[var(--border-subtle)] bg-[var(--surface-2)] px-2.5 text-[13px] font-medium text-[var(--foreground)] hover:bg-[var(--surface-hover)]"
+                      >
+                        <Plus className="size-3.5" aria-hidden />
+                        Add
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
                 </div>
-              ) : null}
+              </FormBand>
+            ) : null}
 
-              <Separator className="bg-[var(--border)]" />
-
+            <div className="flex items-center gap-3 border-t border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--surface-2)_40%,transparent)] px-6 py-4">
               <Button
                 type="submit"
                 disabled={saving}
-                size="lg"
-                className="h-11 min-w-[9rem] btn-section px-6 text-base font-semibold"
+                className="h-9 min-w-[8.5rem] gap-1.5 rounded-[var(--radius)] bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mp-accent-hover)] disabled:opacity-80"
               >
-                {saving ? "Saving…" : "Create"}
+                {saving ? null : <Plus className="size-4" aria-hidden />}
+                {saving ? "Saving…" : "Create policy"}
               </Button>
-            </form>
-          </CardContent>
-        </Card>
+            </div>
+          </form>
+        </section>
 
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-section-label">Library</p>
-              <h2 className="mt-1 text-xl font-semibold text-[var(--foreground)]">
-                Policies
-              </h2>
+              <h2 className="app-card-title mt-1.5">Policies</h2>
             </div>
             {!loading ? (
-              <Badge
-                variant="secondary"
-                className="rounded-full bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--muted-foreground)]"
-              >
-                {policies.length} polic{policies.length === 1 ? "y" : "ies"}
-              </Badge>
+              <div className="flex gap-2">
+                {policies.length > 0 ? (
+                  <span className="meta-pill meta-pill-success">
+                    <span className="meta-pill-dot" aria-hidden />
+                    {activeCount} active
+                  </span>
+                ) : null}
+                <span className="meta-pill">
+                  {policies.length} polic{policies.length === 1 ? "y" : "ies"}
+                </span>
+              </div>
             ) : null}
           </div>
 
           {loading ? (
-            <p className="card-prose">Loading…</p>
+            <div className="app-card h-32 animate-pulse" aria-busy="true" />
           ) : policies.length === 0 ? (
-            <div className="settings-empty">
-              <p className="card-prose">No policies yet.</p>
-              <p className="card-prose mt-2">
-                Create a keyword or manual policy above to pause risky agent
-                actions.
-              </p>
-            </div>
+            <EmptyState
+              icon={ShieldCheck}
+              title="No policies yet"
+              description="Create a keyword or manual policy above to pause risky agent actions for review."
+              className="py-12"
+              data-testid="policies-empty"
+            />
           ) : (
-            <Card className="settings-card overflow-hidden gap-0 py-0">
-              <div className="overflow-hidden rounded-xl border border-[var(--border)]">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="border-[var(--border)] bg-[var(--surface-2)] hover:bg-[var(--surface-2)]">
-                      <TableHead className="text-[var(--muted-foreground)]">
-                        Name
-                      </TableHead>
-                      <TableHead className="text-[var(--muted-foreground)]">
-                        Trigger
-                      </TableHead>
-                      <TableHead className="text-[var(--muted-foreground)]">
-                        Resolve role
-                      </TableHead>
-                      <TableHead className="text-[var(--muted-foreground)]">
-                        Status
-                      </TableHead>
-                      <TableHead className="w-28 text-right text-[var(--muted-foreground)]">
-                        {" "}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {policies.map((policy) => (
-                      <TableRow
-                        key={policy.id}
-                        className="border-[var(--border)]"
-                      >
-                        <TableCell className="font-medium text-[var(--foreground)]">
-                          {policy.name}
-                        </TableCell>
-                        <TableCell className="text-[var(--muted-foreground)]">
-                          <span className="font-medium text-[var(--foreground)]">
-                            {policy.triggerType}
-                          </span>
-                          {policy.triggerType === "keyword" ? (
-                            <span className="mt-0.5 block text-meta">
-                              {formatKeywords(policy.triggerConfig) || "—"}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant="secondary"
-                            className="badge-section rounded-full"
-                          >
-                            {policy.requiredRole}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {policy.active ? (
-                            <Badge className="rounded-full badge-section">
-                              active
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="secondary"
-                              className="rounded-full bg-[var(--surface-2)] text-[var(--muted-foreground)]"
-                            >
-                              inactive
-                            </Badge>
+            <ul className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--card)]">
+              {policies.map((policy) => {
+                const kws =
+                  policy.triggerType === "keyword"
+                    ? keywordList(policy.triggerConfig)
+                    : [];
+                const TriggerIcon =
+                  policy.triggerType === "manual" ? Hand : TextSearch;
+                return (
+                  <li
+                    key={policy.id}
+                    data-testid={`policy-row-${policy.id}`}
+                    className={cn(
+                      "flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[color-mix(in_srgb,var(--surface-2)_35%,transparent)] sm:flex-row sm:items-center sm:gap-4",
+                      !policy.active &&
+                        "bg-[color-mix(in_srgb,var(--surface-2)_30%,transparent)]"
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "hidden size-9 shrink-0 items-center justify-center rounded-[var(--radius-card)] border sm:flex",
+                        policy.active
+                          ? "border-[var(--border-subtle)] bg-[var(--surface-2)] text-[var(--foreground)]"
+                          : "border-dashed border-[var(--border)] text-[var(--text-tertiary)]"
+                      )}
+                    >
+                      <ShieldCheck className="size-4" strokeWidth={1.75} />
+                    </span>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p
+                          className={cn(
+                            "truncate text-sm font-semibold",
+                            policy.active
+                              ? "text-[var(--foreground)]"
+                              : "text-[var(--muted-foreground)]"
                           )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void toggleActive(policy)}
-                            className="border-[var(--border)]"
-                          >
-                            {policy.active ? "Disable" : "Enable"}
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </Card>
+                        >
+                          {policy.name}
+                        </p>
+                        <span className="meta-pill" title="Trigger type">
+                          <TriggerIcon
+                            className="size-3 text-[var(--text-tertiary)]"
+                            aria-hidden
+                          />
+                          {triggerLabel(policy.triggerType)}
+                        </span>
+                        <span
+                          className="meta-pill"
+                          title="Required role to resolve"
+                        >
+                          <UserCheck
+                            className="size-3 text-[var(--text-tertiary)]"
+                            aria-hidden
+                          />
+                          {roleLabel(policy.requiredRole)}
+                        </span>
+                      </div>
+                      {policy.triggerType === "keyword" ? (
+                        kws.length > 0 ? (
+                          <ul className="flex flex-wrap items-center gap-1">
+                            {kws.slice(0, MAX_ROW_KEYWORDS).map((k) => (
+                              <li
+                                key={k}
+                                className="rounded-[var(--radius)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--muted-foreground)]"
+                              >
+                                {k}
+                              </li>
+                            ))}
+                            {kws.length > MAX_ROW_KEYWORDS ? (
+                              <li className="px-1 text-[11px] text-[var(--text-tertiary)]">
+                                +{kws.length - MAX_ROW_KEYWORDS} more
+                              </li>
+                            ) : null}
+                          </ul>
+                        ) : (
+                          <p className="text-xs text-[var(--text-tertiary)]">
+                            No keywords
+                          </p>
+                        )
+                      ) : (
+                        <p className="text-xs text-[var(--text-tertiary)]">
+                          Raised by hand from a session
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "meta-pill",
+                          policy.active && "meta-pill-success"
+                        )}
+                      >
+                        <span className="meta-pill-dot" aria-hidden />
+                        {policy.active ? "Active" : "Inactive"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid={`policy-toggle-${policy.id}`}
+                        onClick={() => void toggleActive(policy)}
+                        className="h-8 gap-1.5 rounded-[var(--radius)] border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-medium text-[var(--foreground)] hover:bg-[var(--surface-hover)]"
+                      >
+                        <Power className="size-3.5" aria-hidden />
+                        {policy.active ? "Disable" : "Enable"}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </section>
       </div>

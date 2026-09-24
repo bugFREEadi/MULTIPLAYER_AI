@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRight, MessagesSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -229,7 +230,7 @@ export default function SessionsPageClient() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <div className="settings-page space-y-6" data-section="sessions">
+      <div className="settings-page space-y-8" data-section="sessions">
         <PageHeader
           section="sessions"
           title="Sessions"
@@ -248,34 +249,35 @@ export default function SessionsPageClient() {
               }}
               disabled={creating}
               size="sm"
-              className="btn-section h-9 shrink-0 rounded-md px-4 text-sm font-medium"
+              className="btn-section h-9 shrink-0 gap-1.5 rounded-[var(--radius)] pr-4 pl-3 text-sm font-medium"
             >
+              <Plus aria-hidden className="size-4" strokeWidth={2} />
               {creating ? "Creating…" : "New Session"}
             </Button>
           }
         />
 
         {error ? (
-          <p className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[#ffb4b2]">
+          <p className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
             {error}
           </p>
         ) : null}
 
         {pickerOpen ? (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
           <Card
             data-testid="template-picker"
-            className="gap-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] py-5 ring-0"
+            className="gap-0 bg-[var(--surface)]"
           >
-            <div className="space-y-1 px-5">
-              <h2 className="text-base font-semibold text-[var(--foreground)]">
-                Choose a session type
-              </h2>
-              <p className="text-sm text-[var(--muted-foreground)]">
+            <div className="px-6">
+              <p className="text-section-label">New session</p>
+              <h2 className="app-card-title mt-2">Choose a session type</h2>
+              <p className="app-card-description">
                 Session type ≠ Pattern. Types add structured panels; patterns
                 pre-wire agent + checkpoint scaffold.
               </p>
             </div>
-            <div className="settings-tabs mt-4 px-5">
+            <div className="settings-tabs mt-5 px-6">
               <button
                 type="button"
                 data-testid="create-mode-template"
@@ -299,7 +301,7 @@ export default function SessionsPageClient() {
             </div>
 
             {createMode === "pattern" ? (
-              <div className="mt-4 space-y-1 px-5" data-testid="pattern-picker">
+              <div className="mt-5 space-y-1.5 px-6" data-testid="pattern-picker">
                 {patterns.length === 0 ? (
                   <p className="form-helper">
                     No patterns yet.{" "}
@@ -338,8 +340,8 @@ export default function SessionsPageClient() {
                 )}
               </div>
             ) : (
-              <div className="mt-4 space-y-4 px-5">
-                <div className="space-y-1">
+              <div className="mt-6 space-y-6 px-6">
+                <div className="space-y-2">
                   <p className="text-section-label">Generic</p>
                   <label className="flex cursor-pointer items-start gap-3 rounded-md border border-[var(--border-subtle)] px-3 py-2.5 transition-colors hover:bg-[var(--surface-hover)]">
                     <input
@@ -360,7 +362,7 @@ export default function SessionsPageClient() {
                   </label>
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-2">
                   <p className="text-section-label">Built-in types</p>
                   {templates.map((t) => (
                     <label
@@ -384,7 +386,7 @@ export default function SessionsPageClient() {
                   ))}
                 </div>
 
-                <div className="space-y-1" data-testid="org-custom-templates">
+                <div className="space-y-2" data-testid="org-custom-templates">
                   <p className="text-section-label">Org custom types</p>
                   {customTemplates.length === 0 ? (
                     <p className="form-helper">
@@ -426,7 +428,8 @@ export default function SessionsPageClient() {
                 </div>
               </div>
             )}
-            <label className="mt-5 block space-y-2 px-5">
+            <div className="mx-6 mt-6 border-t border-[var(--border-subtle)]" />
+            <label className="mt-6 block space-y-2 px-6">
               <span className="form-label">Subject / description</span>
               <input
                 data-testid="session-subject"
@@ -439,11 +442,11 @@ export default function SessionsPageClient() {
                       ? "e.g. checkout latency spike — matches GitHub issues/PRs"
                       : "Optional title"
                 }
-                className="section-ring-focus h-10 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--background)] px-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--text-tertiary)]"
+                className="section-ring-focus h-10 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--text-tertiary)]"
               />
             </label>
             {createMode === "template" ? (
-              <label className="mt-4 block space-y-2 px-5">
+              <label className="mt-5 block space-y-2 px-6">
                 <span className="form-label">Agent (optional)</span>
                 <NativeSelect
                   data-testid="agent-picker"
@@ -474,7 +477,7 @@ export default function SessionsPageClient() {
                 ) : null}
               </label>
             ) : null}
-            <div className="mt-5 flex flex-wrap gap-2 px-5">
+            <div className="mt-6 flex flex-wrap gap-2 px-6">
               <Button
                 type="button"
                 data-testid="create-session-confirm"
@@ -499,56 +502,113 @@ export default function SessionsPageClient() {
                 variant="outline"
                 size="sm"
                 onClick={() => setPickerOpen(false)}
-                className="h-9 border-[var(--border-subtle)] px-4"
+                className="h-9 border-[var(--border)] px-4"
               >
                 Cancel
               </Button>
             </div>
           </Card>
+          <aside className="app-card bg-transparent">
+            <p className="text-section-label">How sessions start</p>
+            <dl className="mt-4 space-y-4 text-sm">
+              <div>
+                <dt className="font-medium text-[var(--foreground)]">
+                  Session type
+                </dt>
+                <dd className="mt-1 leading-relaxed text-[var(--muted-foreground)]">
+                  Adds structured panels to the session.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-[var(--foreground)]">
+                  Pattern
+                </dt>
+                <dd className="mt-1 leading-relaxed text-[var(--muted-foreground)]">
+                  Pre-wires an agent and checkpoint scaffold.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-[var(--foreground)]">
+                  Generic
+                </dt>
+                <dd className="mt-1 leading-relaxed text-[var(--muted-foreground)]">
+                  Plain multiplayer chat — no extra panels.
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-5 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-4 text-sm">
+              <Link
+                href="/settings/session-types"
+                className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]"
+              >
+                Manage session types
+                <ArrowUpRight aria-hidden className="size-3.5" />
+              </Link>
+              <Link
+                href="/settings/patterns"
+                className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:text-[var(--accent-hover)]"
+              >
+                Pattern library
+                <ArrowUpRight aria-hidden className="size-3.5" />
+              </Link>
+            </div>
+          </aside>
+          </div>
         ) : null}
 
         {loading ? (
           <div
-            className="grid gap-3 sm:grid-cols-2"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
             data-testid="sessions-loading"
           >
-            {[0, 1, 2, 3].map((i) => (
+            {[0, 1, 2].map((i) => (
               <div
                 key={i}
-                className="h-[108px] animate-pulse rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)]"
+                className="h-[148px] animate-pulse rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)]"
               />
             ))}
           </div>
         ) : sessions.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[var(--border-subtle)] px-6 py-12 text-center">
-            <p className="text-base font-semibold text-[var(--foreground)]">
-              No sessions yet
+          <div className="app-card border-dashed border-[var(--border)] px-6 py-16 text-center">
+            <span className="mx-auto flex size-11 items-center justify-center rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--background)] text-[var(--accent)]">
+              <MessagesSquare aria-hidden className="size-5" strokeWidth={1.75} />
+            </span>
+            <p className="mt-5 text-[1.375rem] font-semibold tracking-[-0.02em] text-[var(--foreground)]">
+              No sessions <span className="app-accent">yet</span>
             </p>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted-foreground)]">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[var(--muted-foreground)]">
               Create a shared workspace to collaborate with teammates and
               agents in one timeline.
             </p>
             <Button
               type="button"
-              className="btn-section mt-5 h-9 px-4 text-sm font-medium"
+              className="btn-section mt-6 h-9 gap-1.5 pr-4 pl-3 text-sm font-medium"
               onClick={() => setPickerOpen(true)}
             >
+              <Plus aria-hidden className="size-4" strokeWidth={2} />
               New Session
             </Button>
           </div>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <section className="space-y-4">
+          <div className="app-section-head">
+            <h2 className="text-section-label">All sessions</h2>
+            <span className="text-xs text-[var(--text-tertiary)] tabular-nums">
+              {sessions.length} {sessions.length === 1 ? "session" : "sessions"}
+            </span>
+          </div>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {sessions.map((session) => (
               <li key={session.id}>
                 <Link
                   href={`/sessions/${session.id}`}
-                  className="group block h-full"
+                  className="group block h-full rounded-[var(--radius-card)]"
                 >
-                  <article className="flex h-full flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-3.5 transition-colors hover:bg-[var(--surface-hover)]">
-                    <p className="line-clamp-2 text-[15px] font-semibold tracking-tight text-[var(--foreground)]">
+                  <article className="app-card app-card-interactive flex h-full flex-col p-5">
+                    <p className="line-clamp-2 text-[15px] font-semibold tracking-[-0.012em] text-[var(--foreground)]">
                       {session.title?.trim() || "Untitled session"}
                     </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 mb-5 flex flex-wrap items-center gap-2">
                       <StatusBadge status={session.status} />
                       <MetaPill
                         tone={
@@ -569,14 +629,15 @@ export default function SessionsPageClient() {
                             : "Generic"}
                       </MetaPill>
                     </div>
-                    <div className="mt-auto flex items-center justify-between gap-3 pt-4">
-                      <p className="text-[11px] text-[var(--text-tertiary)]">
+                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
+                      <p className="text-xs text-[var(--text-tertiary)] tabular-nums">
                         {session.createdAt
                           ? new Date(session.createdAt).toLocaleString()
                           : "—"}
                       </p>
-                      <span className="text-[11px] font-medium text-[var(--muted-foreground)] opacity-0 transition-opacity group-hover:opacity-100">
-                        Open →
+                      <span className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--muted-foreground)] transition-colors group-hover:text-[var(--accent)]">
+                        Open
+                        <ArrowUpRight aria-hidden className="size-3.5" />
                       </span>
                     </div>
                   </article>
@@ -584,6 +645,7 @@ export default function SessionsPageClient() {
               </li>
             ))}
           </ul>
+          </section>
         )}
       </div>
     </div>
