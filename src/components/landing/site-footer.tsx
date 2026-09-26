@@ -19,7 +19,7 @@ const PRODUCT: FooterLink[] = [
 const PLATFORM: FooterLink[] = [
   { label: "Tool Mesh", href: "/#capability-tool-mesh" },
   { label: "Agents", href: "/agents" },
-  { label: "Roles & Permissions", href: "/#capability-roles" },
+  { label: "Roles & Permissions", href: "/help/roles" },
   { label: "API", href: "/platform/api" },
   { label: "Status", href: "/status" },
 ];

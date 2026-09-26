@@ -87,3 +87,34 @@ export async function publishSessionEvent(row: SessionEventRow): Promise<void> {
     console.error("[realtime] publish failed", row.sessionId, error);
   }
 }
+
+/**
+ * Immediate kick for a removed/leaving member on open SSE tabs.
+ * Live subscribers ignore the message unless target_user_id matches them.
+ */
+export async function publishAccessRevoked(opts: {
+  sessionId: string;
+  targetUserId: string;
+  reason?: string;
+  orgName?: string | null;
+}): Promise<void> {
+  const message = {
+    type: "access_revoked" as const,
+    session_id: opts.sessionId,
+    target_user_id: opts.targetUserId,
+    reason: opts.reason ?? "removed_from_org",
+    org_name: opts.orgName ?? null,
+  };
+  try {
+    const publisher = getRedisPublisher();
+    if (publisher.status !== "ready") {
+      await publisher.connect();
+    }
+    await publisher.publish(
+      sessionChannel(opts.sessionId),
+      JSON.stringify(message)
+    );
+  } catch (error) {
+    console.error("[realtime] access_revoked publish failed", opts.sessionId, error);
+  }
+}

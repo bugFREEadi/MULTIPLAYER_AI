@@ -17,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { UserAccountMenu } from "@/components/user-account-menu";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import {
   Status,
   StatusIndicator,
@@ -86,7 +87,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         section: "session-types",
         icon: LayoutTemplate,
       },
-      { href: "/settings/team", label: "Team", section: "team", icon: Users },
+      {
+        href: "/settings/organization",
+        label: "Organization",
+        section: "organization",
+        icon: Users,
+      },
     ],
   },
 ];
@@ -127,6 +133,7 @@ export function AppShell({
             Multiplayer AI
           </Link>
         </div>
+        <WorkspaceSwitcher />
         <nav
           aria-label="Primary"
           className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 pt-2 pb-4"

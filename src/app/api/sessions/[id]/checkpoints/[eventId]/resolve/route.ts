@@ -41,6 +41,9 @@ export async function POST(request: Request, context: RouteContext) {
       decision: body.decision,
     });
 
+    const { touchLastActive } = await import("@/lib/session-control");
+    await touchLastActive(sessionId, user.id);
+
     let agentEvent = approvedToolEvent;
     let paused = false;
     let checkpoint = null;

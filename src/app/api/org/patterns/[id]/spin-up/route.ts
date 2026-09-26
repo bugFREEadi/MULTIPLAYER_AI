@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { spinUpSessionFromPattern } from "@/lib/patterns";
 
 type Params = { params: Promise<{ id: string }> };
@@ -6,9 +7,8 @@ type Params = { params: Promise<{ id: string }> };
 export async function POST(request: Request, { params }: Params) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await params;
 
     let title: string | null = null;
@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     const { session, pattern } = await spinUpSessionFromPattern({
-      orgId: user.orgId,
+      orgId: orgId,
       userId: user.id,
       patternId: id,
       title,

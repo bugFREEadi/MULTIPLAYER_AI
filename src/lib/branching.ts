@@ -63,6 +63,8 @@ export async function createSessionBranch(opts: {
         parentSessionId: parent.id,
         forkedFromEventSeq: fromSequenceNumber,
         createdBy: actor.id,
+        controllerUserId: actor.id,
+        controlMode: "request",
       })
       .returning();
 

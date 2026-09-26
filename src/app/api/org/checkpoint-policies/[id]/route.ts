@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { setCheckpointPolicyActive } from "@/lib/checkpoints";
 
 type RouteContext = {
@@ -12,9 +13,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as {
       active?: unknown;
@@ -24,7 +24,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       return Response.json({ error: "active must be a boolean" }, { status: 400 });
     }
 
-    const policy = await setCheckpointPolicyActive(user.orgId, id, body.active);
+    const policy = await setCheckpointPolicyActive(orgId, id, body.active);
     return Response.json({ policy });
   } catch (error) {
     return jsonError(error);

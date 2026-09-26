@@ -24,6 +24,9 @@ export async function GET(request: Request, context: RouteContext) {
     const actor = await requireActor({ sessionId });
     await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
 
+    const { touchLastSeen } = await import("@/lib/session-control");
+    await touchLastSeen(sessionId, actor.user.id);
+
     const channel = sessionChannel(sessionId);
     const subscriber = createRedisSubscriber();
     await subscriber.connect();
@@ -44,21 +47,40 @@ export async function GET(request: Request, context: RouteContext) {
 
         send("ready", { session_id: sessionId, channel });
 
+        let abortFn: (() => void) | null = null;
+
         const onMessage = (ch: string, message: string) => {
           if (ch !== channel || closed) return;
           try {
-            const parsed = JSON.parse(message) as LiveSessionEventPayload;
-            send("session_event", parsed);
+            const parsed = JSON.parse(message) as {
+              type?: string;
+              session_id?: string;
+              target_user_id?: string;
+              reason?: string;
+              org_name?: string | null;
+            } & Partial<LiveSessionEventPayload>;
+            if (parsed.type === "access_revoked") {
+              if (
+                parsed.target_user_id &&
+                parsed.target_user_id !== actor.user.id
+              ) {
+                return;
+              }
+              send("access_revoked", {
+                reason: parsed.reason ?? "removed_from_org",
+                session_id: parsed.session_id ?? sessionId,
+                org_name: parsed.org_name ?? null,
+              });
+              abortFn?.();
+              return;
+            }
+            send("session_event", parsed as LiveSessionEventPayload);
           } catch (error) {
             console.error("[live] bad redis payload", error);
           }
         };
 
         subscriber.on("message", onMessage);
-
-        heartbeat = setInterval(() => {
-          send("ping", { t: Date.now() });
-        }, 15000);
 
         const abort = () => {
           if (closed) return;
@@ -74,6 +96,44 @@ export async function GET(request: Request, context: RouteContext) {
             /* already closed */
           }
         };
+        abortFn = abort;
+
+        heartbeat = setInterval(() => {
+          send("ping", { t: Date.now() });
+          void (async () => {
+            try {
+              // Re-check membership each heartbeat — removed org members lose access live
+              await requireSessionAccess(
+                actor.user,
+                sessionId,
+                actor.guestSessionId
+              );
+              await touchLastSeen(sessionId, actor.user.id);
+            } catch {
+              let orgName: string | null = null;
+              try {
+                const { db } = await import("@/db");
+                const { eq } = await import("drizzle-orm");
+                const { orgs, sessions } = await import("@/db/schema");
+                const [row] = await db
+                  .select({ name: orgs.name })
+                  .from(sessions)
+                  .innerJoin(orgs, eq(orgs.id, sessions.orgId))
+                  .where(eq(sessions.id, sessionId))
+                  .limit(1);
+                orgName = row?.name ?? null;
+              } catch {
+                /* best-effort */
+              }
+              send("access_revoked", {
+                reason: "removed_from_org",
+                session_id: sessionId,
+                org_name: orgName,
+              });
+              abort();
+            }
+          })();
+        }, 15000);
 
         request.signal.addEventListener("abort", abort);
       },

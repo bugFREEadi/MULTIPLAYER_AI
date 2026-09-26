@@ -93,6 +93,8 @@ async function createChildSession(opts: {
       orgId: opts.orgId,
       title: opts.title,
       createdBy: opts.createdBy,
+      controllerUserId: opts.createdBy,
+      controlMode: "request",
       agentId: opts.agentId,
       status: "active",
       visibility: "internal_only",

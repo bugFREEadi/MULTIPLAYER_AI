@@ -1,4 +1,5 @@
-import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { getOrgAnalytics } from "@/lib/analytics";
 
 /**
@@ -7,9 +8,8 @@ import { getOrgAnalytics } from "@/lib/analytics";
 export async function GET(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
     const { searchParams } = new URL(request.url);
     const daysParam = searchParams.get("days");
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       days = n;
     }
 
-    const analytics = await getOrgAnalytics(user.orgId, { days });
+    const analytics = await getOrgAnalytics(orgId, { days });
     return Response.json({ analytics });
   } catch (error) {
     return jsonError(error);

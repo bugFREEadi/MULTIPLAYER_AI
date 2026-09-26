@@ -1,9 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { sessionMembers, users } from "@/db/schema";
+import { orgMemberships, sessionMembers, users } from "@/db/schema";
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
 import { isSessionRole, requireSessionPermission } from "@/lib/rbac";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { findOrgMemberByEmail, userIsOrgMember } from "@/lib/workspace";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -25,18 +26,23 @@ export async function GET(_request: Request, context: RouteContext) {
 /**
  * POST /api/sessions/:id/members
  * Body: { role: string, email?: string, clerk_id?: string }
- * Prefer `email` (org teammate lookup). `clerk_id` still accepted for scripts.
- * Adds (or updates) a member — needed so non-pilots can join and post suggestions.
+ * Prefer `email` (session workspace teammate lookup). `clerk_id` still accepted for scripts.
+ * Search is scoped to members of the **session's** org only.
  */
 export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "members.manage");
+    const { session } = await requireSessionPermission(
+      user,
+      sessionId,
+      "members.manage"
+    );
 
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
+    if (!session.orgId) {
+      throw new AuthError("Session has no workspace", 400);
     }
+    const sessionOrgId = session.orgId;
 
     const body = (await request.json().catch(() => null)) as {
       email?: unknown;
@@ -66,56 +72,57 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    let target =
-      email.length > 0
-        ? (
-            await db
-              .select()
-              .from(users)
-              .where(
-                and(
-                  eq(users.orgId, user.orgId),
-                  sql`lower(${users.email}) = ${email}`
-                )
-              )
-              .limit(1)
-          )[0]
-        : undefined;
+    let target:
+      | { id: string; name: string | null; email: string | null }
+      | undefined;
+
+    if (email.length > 0) {
+      const member = await findOrgMemberByEmail(sessionOrgId, email);
+      if (member) {
+        target = { id: member.id, name: member.name, email: member.email };
+      }
+    }
 
     if (!target && clerkId) {
       const [byClerk] = await db
-        .select()
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+        })
         .from(users)
+        .innerJoin(
+          orgMemberships,
+          and(
+            eq(orgMemberships.userId, users.id),
+            eq(orgMemberships.orgId, sessionOrgId)
+          )
+        )
         .where(eq(users.clerkId, clerkId))
         .limit(1);
       target = byClerk;
     }
 
     if (!target) {
-      // Distinguish "never signed in" vs "different org" when email was used.
       if (email) {
         const [anywhere] = await db
           .select()
           .from(users)
           .where(sql`lower(${users.email}) = ${email}`)
           .limit(1);
-        if (anywhere && anywhere.orgId !== user.orgId) {
-          throw new AuthError(
-            "That user exists but is not in your organization — they must share this org before they can be added to the session",
-            404
-          );
+        if (anywhere) {
+          const inOrg = await userIsOrgMember(sessionOrgId, anywhere.id);
+          if (!inOrg) {
+            throw new AuthError(
+              "That user exists but is not in this workspace — invite them to the Team organization first",
+              404
+            );
+          }
         }
       }
       throw new AuthError(
-        "User not found in your organization — they must sign in at least once (so their email is stored) and belong to this org",
+        "User not found in this workspace — they must sign in at least once and belong to this Team organization",
         404
-      );
-    }
-
-    if (target.orgId !== user.orgId) {
-      throw new AuthError(
-        "That user is not in your organization — they cannot be added to this session",
-        403
       );
     }
 
@@ -140,6 +147,12 @@ export async function POST(request: Request, context: RouteContext) {
             eq(sessionMembers.userId, target.id)
           )
         );
+      const { onMemberRoleChanged } = await import("@/lib/session-control");
+      await onMemberRoleChanged({
+        sessionId,
+        targetUserId: target.id,
+        newRole: body.role,
+      });
     } else {
       await db.insert(sessionMembers).values({
         sessionId,

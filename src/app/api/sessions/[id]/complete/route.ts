@@ -8,22 +8,22 @@ type Params = { params: Promise<{ id: string }> };
 export async function POST(_request: Request, { params }: Params) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
     const { id } = await params;
-    await requireSessionPermission(
+    const { session } = await requireSessionPermission(
       user,
       id,
       "members.manage",
       null
     );
+    if (!session.orgId) {
+      throw new AuthError("Session has no workspace", 400);
+    }
 
-    const session = await markSessionCompleted({
-      orgId: user.orgId,
+    const updated = await markSessionCompleted({
+      orgId: session.orgId,
       sessionId: id,
     });
-    return Response.json({ session });
+    return Response.json({ session: updated });
   } catch (error) {
     return jsonError(error);
   }

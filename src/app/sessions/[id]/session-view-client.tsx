@@ -7,6 +7,7 @@ import {
   Brain,
   ChevronRight,
   CircleCheck,
+  CircleHelp,
   FileText,
   LayoutTemplate,
   MessagesSquare,
@@ -46,6 +47,7 @@ import {
 } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
+import { useSessionControl } from "@/hooks/use-session-control";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
 import {
   isSessionTemplateId,
@@ -62,6 +64,14 @@ import { TemplateStructuredPanels } from "./template-panels";
 import { RelatedContextPanel } from "./related-context-panel";
 import { PatternScaffoldPanel } from "./pattern-scaffold-panel";
 import TimelineScrubber from "./timeline-scrubber";
+import {
+  ControlComposerHint,
+  SessionControlBar,
+  type ControlMode,
+  type ControlState,
+} from "./session-control-bar";
+import { RolesDrawer } from "@/components/roles/roles-drawer";
+import { ROLE_META, isRole } from "@/lib/permissions";
 
 /**
  * Attach Clerk session JWT when available. Cookie auth alone has been flaky on
@@ -232,6 +242,15 @@ function eventContent(event: SessionEvent): string {
     return `[tool_call] ${tool}`;
   }
   if (event.eventType === "role_change") {
+    if (payload.action === "take_control") {
+      const to =
+        typeof payload.new_pilot_name === "string" && payload.new_pilot_name.trim()
+          ? payload.new_pilot_name.trim()
+          : typeof payload.new_pilot_user_id === "string"
+            ? payload.new_pilot_user_id.slice(0, 8)
+            : "someone";
+      return `${to} took control (legacy)`;
+    }
     const to =
       typeof payload.new_pilot_name === "string" && payload.new_pilot_name.trim()
         ? payload.new_pilot_name.trim()
@@ -250,63 +269,50 @@ function eventContent(event: SessionEvent): string {
     }
     return `${to} took pilot control`;
   }
+  if (event.eventType.startsWith("control_")) {
+    const target =
+      typeof payload.target_name === "string" && payload.target_name.trim()
+        ? payload.target_name.trim()
+        : typeof payload.target_user_id === "string"
+          ? payload.target_user_id.slice(0, 8)
+          : null;
+    const via = typeof payload.via === "string" ? payload.via : null;
+    switch (event.eventType) {
+      case "control_granted":
+        return target
+          ? `${target} granted control${via ? ` (${via})` : ""}`
+          : `Control granted${via ? ` (${via})` : ""}`;
+      case "control_requested":
+        return "Control requested";
+      case "control_denied":
+        return target ? `Control denied for ${target}` : "Control denied";
+      case "control_expired":
+        return target
+          ? `Control request expired for ${target}`
+          : "Control request expired";
+      case "control_released":
+        return "Control released";
+      case "control_revoked":
+        return target ? `Control revoked from ${target}` : "Control revoked";
+      case "control_handed":
+        return target ? `Control handed to ${target}` : "Control handed off";
+      case "control_mode_changed": {
+        const fromMode =
+          typeof payload.from === "string" ? payload.from : "?";
+        const toMode = typeof payload.to === "string" ? payload.to : "?";
+        return `Control mode ${fromMode} → ${toMode}`;
+      }
+      default:
+        return event.eventType.replaceAll("_", " ");
+    }
+  }
   return JSON.stringify(payload);
-}
-
-/** Active pilot: latest take_control event, else role=pilot, else owner. */
-function deriveCurrentPilot(
-  members: SessionMember[],
-  events: SessionEvent[]
-): { userId: string; label: string } | null {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    if (e.eventType !== "role_change") continue;
-    if (e.payload.action !== "take_control") continue;
-    const id =
-      typeof e.payload.new_pilot_user_id === "string"
-        ? e.payload.new_pilot_user_id
-        : null;
-    if (!id) continue;
-    const member = members.find((m) => m.userId === id);
-    const nameFromPayload =
-      typeof e.payload.new_pilot_name === "string"
-        ? e.payload.new_pilot_name.trim()
-        : "";
-    return {
-      userId: id,
-      label:
-        nameFromPayload ||
-        member?.name?.trim() ||
-        member?.email?.trim() ||
-        id.slice(0, 8),
-    };
-  }
-  const pilot = members.find((m) => m.role === "pilot");
-  if (pilot) {
-    return {
-      userId: pilot.userId,
-      label:
-        pilot.name?.trim() ||
-        pilot.email?.trim() ||
-        pilot.userId.slice(0, 8),
-    };
-  }
-  const owner = members.find((m) => m.role === "owner");
-  if (owner) {
-    return {
-      userId: owner.userId,
-      label:
-        owner.name?.trim() ||
-        owner.email?.trim() ||
-        owner.userId.slice(0, 8),
-    };
-  }
-  return null;
 }
 
 function isUserSide(event: SessionEvent) {
   if (
     event.eventType === "role_change" ||
+    event.eventType.startsWith("control_") ||
     event.eventType === "suggestion" ||
     event.eventType === "handoff_brief" ||
     event.eventType === "checkpoint_raised"
@@ -518,6 +524,12 @@ export default function SessionViewClient({
   const [streamText, setStreamText] = useState("");
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [takingControl, setTakingControl] = useState(false);
+  const {
+    control,
+    loadControl,
+    applyControlResponse: applyControlState,
+    onControlLiveEvent,
+  } = useSessionControl(sessionId);
   const [resolvingCheckpointId, setResolvingCheckpointId] = useState<
     string | null
   >(null);
@@ -579,6 +591,7 @@ export default function SessionViewClient({
     setOpenPanels((prev) => ({ ...prev, [id]: !prev[id] }));
   }
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [rolesDrawerOpen, setRolesDrawerOpen] = useState(false);
   const [showFirstSessionHint, setShowFirstSessionHint] = useState(false);
   const [dismissingHint, setDismissingHint] = useState(false);
   const [inviteTab, setInviteTab] = useState<"team" | "guest" | "external">(
@@ -598,13 +611,20 @@ export default function SessionViewClient({
 
   const canWrite = Boolean(permissions?.canWriteUserMessage);
   const canSuggest = Boolean(permissions?.canPostSuggestion);
-  /** Writers (owner/pilot/co_pilot) always send messages — never the suggest box. */
-  const inputMode: "message" | "suggest" | "none" = canWrite
+  const isController = Boolean(
+    control?.controller?.userId &&
+      membership?.userId &&
+      control.controller.userId === membership.userId
+  );
+  /** Only the controller sends messages; reviewers keep Suggest. */
+  const inputMode: "message" | "suggest" | "none" = isController
     ? "message"
     : canSuggest
       ? "suggest"
       : "none";
-  const canResolve = Boolean(permissions?.canResolveSuggestion);
+  const canResolve =
+    Boolean(permissions?.canResolveSuggestion) &&
+    (isController || membership?.role === "owner");
   const canTakeControl =
     Boolean(permissions?.canTakeControl) && !membership?.isGuest;
   const canBranch = Boolean(permissions?.canBranch);
@@ -727,6 +747,10 @@ export default function SessionViewClient({
         }
       }
 
+      if (event.eventType.startsWith("control_")) {
+        await onControlLiveEvent(payload);
+      }
+
       if (
         event.eventType === "checkpoint_raised" ||
         event.eventType === "checkpoint_resolved"
@@ -739,12 +763,45 @@ export default function SessionViewClient({
         }
       }
     },
-    [loadEvents, loadPendingDecisions, refreshMembership, sessionId]
+    [
+      loadEvents,
+      loadPendingDecisions,
+      onControlLiveEvent,
+      refreshMembership,
+      sessionId,
+    ]
   );
 
-  useSessionLiveChannel(sessionId, liveReady, (payload) => {
-    void ingestLiveEvent(payload);
-  });
+  useSessionLiveChannel(
+    sessionId,
+    liveReady,
+    (payload) => {
+      void ingestLiveEvent(payload);
+    },
+    {
+      onReady: () => {
+        void loadControl();
+      },
+      onAccessRevoked: (payload) => {
+        const orgLabel =
+          typeof payload?.org_name === "string" && payload.org_name.trim()
+            ? payload.org_name.trim()
+            : "this organization";
+        try {
+          sessionStorage.setItem(
+            "mp_toast",
+            JSON.stringify({
+              message: `You were removed from ${orgLabel}.`,
+              t: Date.now(),
+            })
+          );
+        } catch {
+          /* ignore */
+        }
+        window.location.href = "/sessions";
+      },
+    }
+  );
 
   const {
     completion,
@@ -812,13 +869,14 @@ export default function SessionViewClient({
       await refreshMembership();
       await loadEvents(0);
       await loadPendingDecisions();
+      await loadControl();
       setLiveReady(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load session");
     } finally {
       setLoading(false);
     }
-  }, [loadEvents, loadPendingDecisions, refreshMembership]);
+  }, [loadControl, loadEvents, loadPendingDecisions, refreshMembership]);
 
   useEffect(() => {
     void loadAll();
@@ -989,26 +1047,241 @@ export default function SessionViewClient({
     }
   }
 
+  async function applyControlResponse(data: {
+    members?: SessionMember[];
+    control?: ControlState;
+    error?: string;
+  } | null) {
+    if (data?.members) setMembers(data.members);
+    if (data?.control) applyControlState(data.control);
+    else await loadControl();
+    await refreshMembership();
+  }
+
   async function onTakeControl() {
     if (!canTakeControl || takingControl) return;
     setTakingControl(true);
     setError(null);
     try {
       const res = await fetch(
-        `/api/sessions/${sessionId}/take-control`,
+        `/api/sessions/${sessionId}/control/take`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            expectedControllerUserId: control?.controller?.userId ?? null,
+          }),
+        })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        members?: SessionMember[];
+        control?: ControlState;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        if (res.status === 409) await loadControl();
+        throw new Error(data?.error ?? `Take control failed (${res.status})`);
+      }
+      await applyControlResponse(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to take control");
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onRequestControl() {
+    if (!canTakeControl || takingControl) return;
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control/request`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        control?: ControlState;
+        error?: string;
+        details?: { myCooldownUntil?: string };
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? `Request failed (${res.status})`);
+      }
+      await applyControlResponse(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to request control");
+      await loadControl();
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onCancelControl(requestId: string) {
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control/cancel`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ requestId }),
+        })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        control?: ControlState;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? `Cancel failed (${res.status})`);
+      }
+      await applyControlResponse(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to cancel request");
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onReleaseControl() {
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control/release`,
         await withClerkRequestInit(getToken, { method: "POST" })
       );
       const data = (await res.json().catch(() => null)) as {
         members?: SessionMember[];
+        control?: ControlState;
         error?: string;
       } | null;
       if (!res.ok) {
-        throw new Error(data?.error ?? `Take control failed (${res.status})`);
+        throw new Error(data?.error ?? `Release failed (${res.status})`);
       }
-      if (data?.members) setMembers(data.members);
-      await refreshMembership();
+      await applyControlResponse(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to take control");
+      setError(err instanceof Error ? err.message : "Failed to release control");
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onRevokeControl() {
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control/revoke`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            expectedControllerUserId: control?.controller?.userId ?? null,
+          }),
+        })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        members?: SessionMember[];
+        control?: ControlState;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        if (res.status === 409) await loadControl();
+        throw new Error(data?.error ?? `Revoke failed (${res.status})`);
+      }
+      await applyControlResponse(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to revoke control");
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onRespondControl(
+    requestId: string,
+    decision: "approve" | "deny"
+  ) {
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control/respond`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ requestId, decision }),
+        })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        control?: ControlState;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? `Respond failed (${res.status})`);
+      }
+      await applyControlResponse(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to respond");
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onHandControlTo(memberId: string) {
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control/hand-to`,
+        await withClerkRequestInit(getToken, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            memberId,
+            expectedControllerUserId: control?.controller?.userId ?? null,
+          }),
+        })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        members?: SessionMember[];
+        control?: ControlState;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        if (res.status === 409) await loadControl();
+        throw new Error(data?.error ?? `Hand-off failed (${res.status})`);
+      }
+      await applyControlResponse(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to hand off");
+    } finally {
+      setTakingControl(false);
+    }
+  }
+
+  async function onControlModeChange(mode: ControlMode) {
+    setTakingControl(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/control-mode`,
+        await withClerkRequestInit(getToken, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode }),
+        })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        mode?: ControlMode;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? `Mode change failed (${res.status})`);
+      }
+      await loadControl();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to change mode");
     } finally {
       setTakingControl(false);
     }
@@ -1399,10 +1672,16 @@ export default function SessionViewClient({
 
   const displayStream = isReplaying ? "" : streamText || completion;
   const showPendingUser = !isReplaying ? pendingUser : null;
-  const currentPilot = useMemo(
-    () => deriveCurrentPilot(members, displayEvents),
-    [members, displayEvents]
-  );
+  const currentController = control?.controller
+    ? {
+        userId: control.controller.userId,
+        label:
+          control.controller.name?.trim() ||
+          control.controller.email?.trim() ||
+          control.controller.userId.slice(0, 8),
+        role: control.controller.role,
+      }
+    : null;
 
   const inputPlaceholder = isReplaying
     ? "Return to live to send messages"
@@ -1410,11 +1689,15 @@ export default function SessionViewClient({
       ? "Session completed — extract a playbook or browse Patterns"
       : sessionPaused
         ? "Session paused — resolve checkpoint to continue"
-        : inputMode === "none"
-          ? "View only — your role cannot post"
-          : inputMode === "suggest"
-            ? "Suggest a next message…"
-            : "Message the session…";
+        : !isController && canWrite
+          ? currentController
+            ? `${currentController.label} is driving`
+            : "Waiting for a controller…"
+          : inputMode === "none"
+            ? "View only — your role cannot post"
+            : inputMode === "suggest"
+              ? "Suggest a next message…"
+              : "Message the session…";
   const submitLabel = isStreaming
     ? "Streaming…"
     : inputMode === "suggest"
@@ -1486,15 +1769,6 @@ export default function SessionViewClient({
                   </span>
                 </span>
               ) : null}
-              {currentPilot ? (
-                <span data-testid="current-pilot" className="meta-pill">
-                  <span className="text-[var(--text-tertiary)]">Pilot</span>
-                  <span>
-                    {currentPilot.label}
-                    {currentPilot.userId === membership?.userId ? " (you)" : ""}
-                  </span>
-                </span>
-              ) : null}
               <span
                 data-testid="session-cost-meter"
                 className="meta-pill font-mono tabular-nums"
@@ -1522,6 +1796,24 @@ export default function SessionViewClient({
                   </span>
                 </span>
               ) : null}
+            </div>
+            <div className="mt-3 w-full max-w-3xl">
+              <SessionControlBar
+                control={control}
+                membership={membership}
+                members={members}
+                busy={takingControl}
+                disabled={sessionCompleted || isReplaying}
+                onTake={() => void onTakeControl()}
+                onRequest={() => void onRequestControl()}
+                onCancel={(id) => void onCancelControl(id)}
+                onRelease={() => void onReleaseControl()}
+                onRevoke={() => void onRevokeControl()}
+                onRespond={(id, d) => void onRespondControl(id, d)}
+                onHandTo={(id) => void onHandControlTo(id)}
+                onModeChange={(mode) => void onControlModeChange(mode)}
+                onOpenRoles={() => setRolesDrawerOpen(true)}
+              />
             </div>
             {session?.parentSessionId ? (
               <p className="text-meta mt-3 opacity-80">
@@ -1629,27 +1921,6 @@ export default function SessionViewClient({
               </Button>
             ) : null}
             </div>
-            {canTakeControl ? (
-              <Button
-                type="button"
-                variant={membership?.role === "pilot" ? "outline" : "default"}
-                size="sm"
-                data-testid="take-control"
-                disabled={takingControl || membership?.role === "pilot"}
-                onClick={() => void onTakeControl()}
-                className={`h-8 rounded-[var(--radius)] px-3.5 text-[13px] ${
-                  membership?.role === "pilot" ? "" : "btn-section"
-                }`}
-              >
-                {membership?.role === "pilot" || membership?.role === "owner"
-                  ? membership?.role === "pilot"
-                    ? "You are pilot"
-                    : "Take control"
-                  : takingControl
-                    ? "Taking…"
-                    : "Take control"}
-              </Button>
-            ) : null}
             <span
               className="rounded-[var(--radius)] border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-tertiary)]"
               title={sessionId}
@@ -1709,11 +1980,18 @@ export default function SessionViewClient({
             ) : (
               <ul className="mx-auto flex w-full max-w-3xl flex-col gap-5">
                 {visibleEvents.map((event) => {
-                  if (event.eventType === "role_change") {
+                  if (
+                    event.eventType === "role_change" ||
+                    event.eventType.startsWith("control_")
+                  ) {
                     return (
                       <li key={event.id} className="flex justify-center py-1">
                         <p
-                          data-testid="role-change-event"
+                          data-testid={
+                            event.eventType.startsWith("control_")
+                              ? "control-event"
+                              : "role-change-event"
+                          }
                           className="max-w-[90%] rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-1.5 text-center text-[12px] text-[var(--muted-foreground)]"
                         >
                           #{event.sequenceNumber} · {eventContent(event)}
@@ -2078,6 +2356,14 @@ export default function SessionViewClient({
               {submitLabel}
             </Button>
           </form>
+          {!isController && canWrite && !sessionPaused && !sessionCompleted && !isReplaying ? (
+            <ControlComposerHint
+              control={control}
+              membership={membership}
+              onTake={() => void onTakeControl()}
+              onRequest={() => void onRequestControl()}
+            />
+          ) : null}
           {showFirstSessionHint ? (
             <div
               data-testid="first-session-hint"
@@ -2133,32 +2419,47 @@ export default function SessionViewClient({
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="rail-panel-title">People</h2>
-              {canManageMembers && !isReplaying ? (
+              <div className="flex items-center gap-1">
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  data-testid="open-invite-modal"
-                  onClick={() => {
-                    setInviteTab("team");
-                    setInviteModalOpen(true);
-                  }}
-                  className="h-7 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  data-testid="open-roles-drawer"
+                  onClick={() => setRolesDrawerOpen(true)}
+                  className="h-7 gap-1 px-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  title="Roles & permissions"
                 >
-                  + Invite
+                  <CircleHelp aria-hidden className="size-3.5" strokeWidth={1.75} />
+                  Roles
                 </Button>
-              ) : null}
+                {canManageMembers && !isReplaying ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    data-testid="open-invite-modal"
+                    onClick={() => {
+                      setInviteTab("team");
+                      setInviteModalOpen(true);
+                    }}
+                    className="h-7 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  >
+                    + Invite
+                  </Button>
+                ) : null}
+              </div>
             </div>
             {members.length > 0 ? (
               <ul className="space-y-1" data-testid="member-badges">
                 {members.map((member) => {
-                  const isActivePilot = currentPilot?.userId === member.userId;
+                  const isControllerMember =
+                    currentController?.userId === member.userId;
                   const display = memberDisplayName(member);
                   return (
                     <li
                       key={member.userId}
                       data-testid={
-                        isActivePilot
+                        isControllerMember
                           ? "member-badge-active-pilot"
                           : member.isExternal
                             ? "member-badge-external"
@@ -2167,7 +2468,7 @@ export default function SessionViewClient({
                               : `member-badge-${member.role}`
                       }
                       className={`flex items-center gap-2 rounded-md px-1.5 py-1 ${
-                        isActivePilot
+                        isControllerMember
                           ? "bg-[var(--surface-hover)]"
                           : "hover:bg-[var(--surface-hover)]"
                       }`}
@@ -2175,7 +2476,7 @@ export default function SessionViewClient({
                         memberRoleLabel(member) +
                         " · " +
                         (member.email ?? member.userId) +
-                        (isActivePilot ? " · current pilot" : "")
+                        (isControllerMember ? " · driving" : "")
                       }
                     >
                       <Avatar size="sm">
@@ -2196,7 +2497,14 @@ export default function SessionViewClient({
                           </p>
                         ) : null}
                         <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                          <span className="origin-left scale-90">
+                          <span
+                            className="origin-left scale-90"
+                            title={
+                              isRole(member.role)
+                                ? ROLE_META[member.role].whoFor
+                                : undefined
+                            }
+                          >
                             <RoleBadge role={member.role} />
                           </span>
                           {member.isExternal ? (
@@ -2212,9 +2520,9 @@ export default function SessionViewClient({
                               Guest
                             </span>
                           ) : null}
-                          {isActivePilot ? (
+                          {isControllerMember ? (
                             <span className="text-[11px] text-[var(--muted-foreground)]">
-                              pilot
+                              driving
                             </span>
                           ) : null}
                         </div>
@@ -2561,25 +2869,30 @@ export default function SessionViewClient({
                           )
                         }
                         className="mt-0.5 w-[9rem]"
+                        title={
+                          isRole(memberRole)
+                            ? ROLE_META[memberRole].whoFor
+                            : undefined
+                        }
                       >
-                        <NativeSelectOption value="owner">
-                          Owner
-                        </NativeSelectOption>
-                        <NativeSelectOption value="pilot">
-                          Pilot
-                        </NativeSelectOption>
-                        <NativeSelectOption value="co_pilot">
-                          Co-pilot
-                        </NativeSelectOption>
-                        <NativeSelectOption value="reviewer">
-                          Reviewer
-                        </NativeSelectOption>
-                        <NativeSelectOption value="observer">
-                          Observer
-                        </NativeSelectOption>
-                        <NativeSelectOption value="auditor">
-                          Auditor
-                        </NativeSelectOption>
+                        {(
+                          [
+                            "owner",
+                            "pilot",
+                            "co_pilot",
+                            "reviewer",
+                            "observer",
+                            "auditor",
+                          ] as const
+                        ).map((r) => (
+                          <NativeSelectOption
+                            key={r}
+                            value={r}
+                            title={ROLE_META[r].whoFor}
+                          >
+                            {ROLE_META[r].label}
+                          </NativeSelectOption>
+                        ))}
                       </NativeSelect>
                     </label>
                     <button
@@ -2747,6 +3060,13 @@ export default function SessionViewClient({
           </div>
         </div>
       ) : null}
+
+      <RolesDrawer
+        open={rolesDrawerOpen}
+        onOpenChange={setRolesDrawerOpen}
+        viewerRole={membership?.role}
+        controlMode={control?.mode ?? null}
+      />
     </main>
   );
 }

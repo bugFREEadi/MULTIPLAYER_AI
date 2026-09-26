@@ -15,6 +15,14 @@ function markerKind(
       return "checkpoint";
     case "handoff_brief":
     case "role_change":
+    case "control_granted":
+    case "control_requested":
+    case "control_denied":
+    case "control_expired":
+    case "control_released":
+    case "control_revoked":
+    case "control_handed":
+    case "control_mode_changed":
     case "suggestion":
     case "template_state":
     case "template_update":
@@ -55,6 +63,22 @@ function shortLabel(eventType: string): string {
       return "tmpl↑";
     case "role_change":
       return "role";
+    case "control_granted":
+      return "ctrl✓";
+    case "control_requested":
+      return "ctrl?";
+    case "control_denied":
+      return "ctrl✗";
+    case "control_expired":
+      return "ctrl…";
+    case "control_released":
+      return "ctrl↓";
+    case "control_revoked":
+      return "ctrl↩";
+    case "control_handed":
+      return "ctrl→";
+    case "control_mode_changed":
+      return "mode";
     default:
       return eventType.slice(0, 6);
   }

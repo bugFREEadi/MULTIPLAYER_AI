@@ -11,11 +11,16 @@ type Params = { params: Promise<{ id: string }> };
 export async function POST(request: Request, { params }: Params) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
     const { id } = await params;
-    await requireSessionPermission(user, id, "members.manage", null);
+    const { session } = await requireSessionPermission(
+      user,
+      id,
+      "members.manage",
+      null
+    );
+    if (!session.orgId) {
+      throw new AuthError("Session has no workspace", 400);
+    }
 
     let name: string | null = null;
     const contentType = request.headers.get("content-type") ?? "";
@@ -35,12 +40,11 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     const { pattern, extraction } = await extractPlaybookFromSession({
-      orgId: user.orgId,
+      orgId: session.orgId,
       sessionId: id,
       actorId: user.id,
       name,
     });
-
     return Response.json({ pattern, extraction }, { status: 201 });
   } catch (error) {
     return jsonError(error);

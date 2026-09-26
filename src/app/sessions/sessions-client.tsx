@@ -123,6 +123,30 @@ export default function SessionsPageClient() {
   }, [loadSessions]);
 
   useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("mp_toast");
+      if (!raw) return;
+      sessionStorage.removeItem("mp_toast");
+      const parsed = JSON.parse(raw) as { message?: string };
+      if (parsed.message) {
+        setError(parsed.message);
+        window.setTimeout(() => setError(null), 6000);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const onWorkspace = () => {
+      setLoading(true);
+      void loadSessions();
+    };
+    window.addEventListener("workspace-changed", onWorkspace);
+    return () => window.removeEventListener("workspace-changed", onWorkspace);
+  }, [loadSessions]);
+
+  useEffect(() => {
     void (async () => {
       const [tRes, aRes, pRes] = await Promise.all([
         fetch("/api/sessions/templates"),

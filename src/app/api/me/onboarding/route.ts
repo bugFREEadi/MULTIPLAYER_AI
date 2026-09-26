@@ -1,4 +1,4 @@
-import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { jsonError, requireAppUser } from "@/lib/auth";
 import {
   completeOnboarding,
   finishWorkspaceStep,
@@ -18,14 +18,11 @@ function templatePayload() {
 }
 
 /**
- * GET /api/me/onboarding — Path B bootstrap (org name, step, templates).
+ * GET /api/me/onboarding — Path B bootstrap (workspace name, step, templates).
  */
 export async function GET() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
     const org = await getCallerOrg(user);
     if (user.onboardingCompletedAt) {
       return Response.json({
@@ -56,9 +53,6 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
 
     if (user.onboardingCompletedAt) {
       const org = await getCallerOrg(user);
@@ -89,7 +83,7 @@ export async function PATCH(request: Request) {
       return Response.json({
         completed: false,
         step: normalizeOnboardingStep(result.user.onboardingStep),
-        org: { id: user.orgId, name: result.orgName },
+        org: { id: result.user.activeOrgId, name: result.orgName },
       });
     }
 

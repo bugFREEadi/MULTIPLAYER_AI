@@ -2,6 +2,13 @@ import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
 import { assertSessionNotPausedForWrites } from "@/lib/checkpoints";
 import {
+  isRole,
+  roleHasCapability,
+  SESSION_ACTION_CAPABILITY,
+  type SessionActionFromPermissions,
+  type Role,
+} from "@/lib/permissions";
+import {
   requireSessionAccess,
   type MembershipRow,
   type SessionRow,
@@ -9,42 +16,21 @@ import {
 
 /**
  * Mutating actions that must pass through {@link requireSessionPermission}.
- * Phase 3 RBAC (custom roles / permission matrix) should extend this vocabulary
- * and the role→permission map — not add per-route role if-checks.
+ * Role eligibility is sourced from {@link ROLE_CAPABILITIES} in permissions.ts.
+ * Runtime conditions (controller, mode, policy) are enforced in route/control libs.
  */
-export type SessionAction =
-  | "user_message.write"
-  | "suggestion.write"
-  | "suggestion.resolve"
-  | "members.manage"
-  | "session.take_control"
-  | "checkpoint.raise_manual"
-  | "session.branch"
-  | "session.merge"
-  | "session.handoff";
+export type SessionAction = SessionActionFromPermissions;
 
-const SESSION_ROLES = [
-  "owner",
-  "pilot",
-  "co_pilot",
-  "reviewer",
-  "observer",
-  "auditor",
-] as const;
+export type SessionRole = Role;
 
-export type SessionRole = (typeof SESSION_ROLES)[number];
+export function isSessionRole(role: string): role is SessionRole {
+  return isRole(role);
+}
 
-const ACTION_ROLES: Record<SessionAction, ReadonlySet<string>> = {
-  "user_message.write": new Set(["owner", "pilot", "co_pilot"]),
-  "suggestion.write": new Set(["reviewer"]),
-  "suggestion.resolve": new Set(["owner", "pilot"]),
-  "members.manage": new Set(["owner", "pilot"]),
-  "session.take_control": new Set(["owner", "pilot", "co_pilot", "reviewer"]),
-  "checkpoint.raise_manual": new Set(["owner", "pilot", "co_pilot"]),
-  "session.branch": new Set(["owner", "pilot", "co_pilot"]),
-  "session.merge": new Set(["owner", "pilot"]),
-  "session.handoff": new Set(["owner", "pilot", "co_pilot"]),
-};
+export function roleAllows(role: string, action: SessionAction): boolean {
+  const capability = SESSION_ACTION_CAPABILITY[action];
+  return roleHasCapability(role, capability);
+}
 
 const PAUSED_BLOCKED_ACTIONS = new Set<SessionAction>([
   "user_message.write",
@@ -52,14 +38,6 @@ const PAUSED_BLOCKED_ACTIONS = new Set<SessionAction>([
   "suggestion.resolve",
   "checkpoint.raise_manual",
 ]);
-
-export function isSessionRole(role: string): role is SessionRole {
-  return (SESSION_ROLES as readonly string[]).includes(role);
-}
-
-export function roleAllows(role: string, action: SessionAction): boolean {
-  return ACTION_ROLES[action].has(role);
-}
 
 export function assertSessionPermission(
   membership: MembershipRow,
@@ -122,8 +100,7 @@ export function permissionsForRole(
     canResolveSuggestion: roleAllows(role, "suggestion.resolve"),
     canManageMembers: roleAllows(role, "members.manage"),
     // Guests must never take control, regardless of invite role.
-    canTakeControl:
-      !isGuest && roleAllows(role, "session.take_control"),
+    canTakeControl: !isGuest && roleAllows(role, "session.take_control"),
     canRaiseManualCheckpoint: roleAllows(role, "checkpoint.raise_manual"),
     canBranch: roleAllows(role, "session.branch"),
     canMerge: roleAllows(role, "session.merge"),

@@ -1,6 +1,8 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { requireSessionPermission } from "@/lib/rbac";
-import { takeSessionControl } from "@/lib/sessions";
+import {
+  parseExpectedControllerUserId,
+  postTakeControlAction,
+} from "@/lib/session-control-api";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -8,20 +10,23 @@ type RouteContext = {
 
 /**
  * POST /api/sessions/:id/take-control
- * Caller becomes active pilot; previous pilot → co_pilot; broadcasts role_change.
+ * Alias of control/take — same handler so behavior stays identical.
  */
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "session.take_control");
+    const body = (await request.json().catch(() => null)) as {
+      expectedControllerUserId?: unknown;
+    } | null;
 
-    const { members, roleChangeEvent } = await takeSessionControl({
+    const result = await postTakeControlAction({
+      user,
       sessionId,
-      actor: user,
+      expectedControllerUserId: parseExpectedControllerUserId(body),
     });
 
-    return Response.json({ members, event: roleChangeEvent });
+    return Response.json(result);
   } catch (error) {
     return jsonError(error);
   }

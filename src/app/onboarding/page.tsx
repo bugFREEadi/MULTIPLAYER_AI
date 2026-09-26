@@ -21,7 +21,7 @@ export default async function OnboardingPage() {
   if (user.onboardingCompletedAt) {
     redirect("/sessions");
   }
-  if (!user.orgId) {
+  if (!user.activeOrgId) {
     redirect("/post-auth");
   }
 

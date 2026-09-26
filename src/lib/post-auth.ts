@@ -25,21 +25,21 @@ export type PostAuthDestination = {
 /**
  * Single post-Clerk gate: Path A (invite), Path B (onboarding), or returning.
  *
- * Path A prefers joining by pending email invite WITHOUT creating a personal org.
- * Path B creates a personal org and sends the user to /onboarding.
+ * Path A joins a Team organization (membership) and still ensures a Personal workspace.
+ * Path B ensures Personal workspace and sends the user to /onboarding.
  */
 export async function resolvePostAuthDestination(): Promise<PostAuthDestination> {
   let user = await ensureAppUserRow();
 
-  if (user.orgId && user.onboardingCompletedAt) {
+  if (user.activeOrgId && user.onboardingCompletedAt) {
     return { path: "returning", href: "/sessions", user };
   }
 
-  if (user.orgId && !user.onboardingCompletedAt) {
+  if (user.activeOrgId && !user.onboardingCompletedAt) {
     return { path: "path_b", href: "/onboarding", user };
   }
 
-  // No org yet — try Path A before creating a personal org.
+  // No active workspace yet — try Path A before creating Personal.
   const joined = await acceptPendingOrgInviteByEmail({ user });
   if (joined) {
     return {

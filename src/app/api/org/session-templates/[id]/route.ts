@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   deleteOrgSessionTemplate,
   updateOrgSessionTemplate,
@@ -15,9 +16,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;
@@ -30,7 +30,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const template = await updateOrgSessionTemplate({
-      orgId: user.orgId,
+      orgId: orgId,
       id,
       name: typeof body.name === "string" ? body.name : undefined,
       description:
@@ -51,11 +51,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
-    const template = await deleteOrgSessionTemplate(user.orgId, id);
+    const template = await deleteOrgSessionTemplate(orgId, id);
     return Response.json({ template });
   } catch (error) {
     return jsonError(error);

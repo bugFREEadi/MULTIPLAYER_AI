@@ -4,10 +4,11 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db } from "@/db";
-import { orgs, users } from "@/db/schema";
+import { users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { isGuestClerkId, resolveGuestUser } from "@/lib/guest-auth";
 import { acceptPendingOrgInviteByEmail } from "@/lib/org-invites";
+import { ensurePersonalWorkspace } from "@/lib/workspace";
 
 export type AppUser = typeof users.$inferSelect;
 export { AuthError };
@@ -124,31 +125,12 @@ export async function ensureAppUserRow(): Promise<AppUser> {
 }
 
 /**
- * Path B: create a personal org and attach it. No-op if user already has orgId.
- * Uses the user row's name/email (already synced by {@link ensureAppUserRow}).
+ * Path B: ensure a Personal workspace (kind=personal, owner membership).
+ * No-op if the user already owns a Personal workspace.
+ * @deprecated name kept for callers — prefers activeOrgId + org_memberships.
  */
 export async function ensurePersonalOrg(user: AppUser): Promise<AppUser> {
-  if (user.orgId) {
-    return user;
-  }
-
-  const [org] = await db
-    .insert(orgs)
-    .values({
-      name: `${user.name ?? user.email ?? "Personal"}'s Org`,
-    })
-    .returning();
-
-  const [updated] = await db
-    .update(users)
-    .set({
-      orgId: org.id,
-      onboardingStep: user.onboardingStep ?? "workspace",
-    })
-    .where(eq(users.id, user.id))
-    .returning();
-
-  return updated;
+  return ensurePersonalWorkspace(user);
 }
 
 /**
@@ -156,23 +138,21 @@ export async function ensurePersonalOrg(user: AppUser): Promise<AppUser> {
  * Prefer {@link requireActor} for session APIs that guests may call.
  *
  * Provisioning order:
- * 1. Ensure users row (no org yet)
- * 2. If no org: Path A — accept pending org invite by email (no personal org)
- * 3. If still no org: Path B — create personal org
+ * 1. Ensure users row (no workspace yet)
+ * 2. Path A — accept pending org invite by email (adds Team membership; still gets Personal)
+ * 3. Path B — ensure Personal workspace
  */
 export async function requireAppUser(): Promise<AppUser> {
   let user = await ensureAppUserRow();
 
-  if (user.orgId) {
-    return user;
-  }
-
+  // Path A: pending Team org invite by email
   const joined = await acceptPendingOrgInviteByEmail({ user });
   if (joined) {
-    return joined.user;
+    user = joined.user;
   }
 
-  return ensurePersonalOrg(user);
+  // Every user must have exactly one Personal workspace
+  return ensurePersonalWorkspace(user);
 }
 
 /**

@@ -18,16 +18,52 @@ import {
  * Source: multiplayer-ai-technical-buildguide.md Section 2
  */
 
+/**
+ * Workspace container. kind = Personal (solo) or Team organization (shared).
+ * Clerk Organizations are NOT used — this is the app-owned org table.
+ */
 export const orgs = pgTable("orgs", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  /** personal = solo/freelancer; team = shared Team organization */
+  kind: text("kind").notNull().default("personal"),
+  createdBy: uuid("created_by").references((): AnyPgColumn => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+/**
+ * Org role: Owner · Admin · Member — who manages the Team organization.
+ * Distinct from Session role (Owner · Pilot · Co-Pilot · …).
+ */
+export const orgMemberships = pgTable(
+  "org_memberships",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references((): AnyPgColumn => users.id),
+    /** owner | admin | member */
+    orgRole: text("org_role").notNull().default("member"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.userId] }),
+    index("org_memberships_user_id_idx").on(table.userId),
+  ]
+);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   clerkId: text("clerk_id").notNull().unique(),
+  /**
+   * @deprecated Prefer activeOrgId + org_memberships. Kept readable during
+   * migration; stop writing after workspace switchover.
+   */
   orgId: uuid("org_id").references(() => orgs.id),
+  /** Workspace currently being viewed — must be an org the user belongs to. */
+  activeOrgId: uuid("active_org_id").references(() => orgs.id),
   name: text("name"),
   email: text("email"),
   /** Set when Path A (invite join) or Path B onboarding finishes. */
@@ -73,6 +109,13 @@ export const sessions = pgTable("sessions", {
     "attached_checkpoint_policy_ids"
   ).$type<string[] | null>(),
   createdBy: uuid("created_by").references(() => users.id),
+  /**
+   * Who currently holds the pen (drives the agent). Distinct from role —
+   * control actions never rewrite session_members.role.
+   */
+  controllerUserId: uuid("controller_user_id").references(() => users.id),
+  /** open | request | locked — only Owner can change. Default request. */
+  controlMode: text("control_mode").notNull().default("request"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
@@ -90,8 +133,44 @@ export const sessionMembers = pgTable(
     /** Clerk-authenticated freelancer/contractor — session-only, not org-moved. */
     isExternal: boolean("is_external").default(false),
     guestOrgName: text("guest_org_name"),
+    /** SSE connect/heartbeat presence — throttled updates (max once / 30s). */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /** Last meaningful action (message, accept, resolve, control). */
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
   },
   (table) => [primaryKey({ columns: [table.sessionId, table.userId] })]
+);
+
+/**
+ * Pending / resolved control handoff requests (Request mode).
+ * requester_user_id / resolved_by_user_id must be (or have been) session members.
+ */
+export const controlRequests = pgTable(
+  "control_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    requesterUserId: uuid("requester_user_id")
+      .notNull()
+      .references(() => users.id),
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    resolvedByUserId: uuid("resolved_by_user_id").references(() => users.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("control_requests_session_id_status_idx").on(
+      table.sessionId,
+      table.status
+    ),
+    index("control_requests_session_id_requester_idx").on(
+      table.sessionId,
+      table.requesterUserId
+    ),
+  ]
 );
 
 export const sessionEvents = pgTable(
@@ -437,8 +516,9 @@ export const sessionCollaboratorInvites = pgTable(
 );
 
 /**
- * Invite a Clerk user into the inviter's organization (employees / teammates).
- * Accept sets users.org_id — never used for freelancers (use collaborator invites).
+ * Invite a Clerk user into a Team organization (employees / teammates).
+ * Accept inserts org_memberships (member) and switches active_org_id —
+ * never used for freelancers (use collaborator invites). Guests never become org members.
  */
 export const orgInvites = pgTable(
   "org_invites",
@@ -492,6 +572,34 @@ export const orgSessionTemplates = pgTable(
     unique("org_session_templates_org_id_slug_unique").on(
       table.orgId,
       table.slug
+    ),
+  ]
+);
+
+/**
+ * Org audit log — rename, invites, role changes, removals, ownership transfer.
+ * Distinct from the session event timeline.
+ */
+export const orgAuditEvents = pgTable(
+  "org_audit_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    action: text("action").notNull(),
+    targetUserId: uuid("target_user_id").references(() => users.id),
+    payload: jsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    index("org_audit_events_org_id_created_at_idx").on(
+      table.orgId,
+      table.createdAt
     ),
   ]
 );

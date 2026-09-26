@@ -12,11 +12,15 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "members.manage");
+    const { session } = await requireSessionPermission(
+      user,
+      sessionId,
+      "members.manage"
+    );
+    if (!session.orgId) {
+      throw new AuthError("Session has no workspace", 400);
+    }
 
     const body = (await request.json().catch(() => null)) as {
       visibility?: unknown;
@@ -33,13 +37,13 @@ export async function PATCH(request: Request, context: RouteContext) {
       );
     }
 
-    const session = await setSessionVisibility({
+    const updated = await setSessionVisibility({
       sessionId,
-      orgId: user.orgId,
+      orgId: session.orgId,
       visibility: body.visibility,
     });
 
-    return Response.json({ session });
+    return Response.json({ session: updated });
   } catch (error) {
     return jsonError(error);
   }

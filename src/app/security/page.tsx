@@ -132,6 +132,14 @@ export default function SecurityPage() {
       <section className="bg-[var(--bg-soft)] pb-16 pt-4 sm:pb-24 sm:pt-8">
         <Container>
           <MarketingFeatureGrid items={FEATURES} />
+          <p className="mt-8 text-[14px]">
+            <Link
+              href="/help/roles"
+              className="font-medium text-[var(--accent)] underline-offset-4 hover:underline"
+            >
+              See full roles and permissions →
+            </Link>
+          </p>
         </Container>
       </section>
 

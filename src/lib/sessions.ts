@@ -3,11 +3,14 @@ import { db } from "@/db";
 import { sessionMembers, sessions, users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
-import { appendSessionEvent } from "@/lib/events";
 import {
   assertGuestSessionScope,
   isGuestClerkId,
 } from "@/lib/guest-auth";
+import {
+  maybeAutoSwitchWorkspaceForSession,
+  userIsOrgMember,
+} from "@/lib/workspace";
 
 export type SessionRow = typeof sessions.$inferSelect;
 export type MembershipRow = typeof sessionMembers.$inferSelect;
@@ -26,6 +29,10 @@ export type SessionMemberPublic = {
  * Membership is the access grant. Guests are additionally constrained to:
  * - the single session on their magic-link cookie
  * - client_facing visibility only (internal_only never accessible)
+ *
+ * Org teammates must also be a member of the session's Team/Personal workspace
+ * (org_memberships). External collaborators and guests keep session-only access.
+ * Opening a session in another of the user's workspaces auto-switches active_org_id.
  */
 export async function requireSessionAccess(
   user: AppUser,
@@ -90,6 +97,26 @@ export async function requireSessionAccess(
     );
   }
 
+  // Org teammates auto-switch to the session's workspace when they belong to it.
+  // External / guest / legacy session-only members keep membership-only access
+  // (no org_membership required — mirrors prior collaborator behavior).
+  if (
+    !guest &&
+    !membership.isGuest &&
+    !membership.isExternal &&
+    session.orgId
+  ) {
+    const inOrg = await userIsOrgMember(session.orgId, user.id);
+    if (inOrg) {
+      await maybeAutoSwitchWorkspaceForSession({
+        user,
+        sessionOrgId: session.orgId,
+        isGuest: false,
+        isExternal: false,
+      });
+    }
+  }
+
   return { session, membership };
 }
 
@@ -130,119 +157,4 @@ export async function listSessionMembers(
     isExternal: row.isExternal,
     guestOrgName: row.guestOrgName,
   }));
-}
-
-/**
- * Promote caller to active pilot; demote any other pilot → co_pilot.
- * Owner keeps the `owner` role but is recorded as active pilot in the event.
- * Broadcasts `role_change` via appendSessionEvent → Redis fan-out.
- */
-export async function takeSessionControl(opts: {
-  sessionId: string;
-  actor: AppUser;
-}): Promise<{
-  members: SessionMemberPublic[];
-  roleChangeEvent: Awaited<ReturnType<typeof appendSessionEvent>>;
-}> {
-  const { sessionId, actor } = opts;
-
-  if (isGuestClerkId(actor.clerkId)) {
-    throw new AuthError("Guests cannot take control", 403);
-  }
-
-  const result = await db.transaction(async (tx) => {
-    const members = await tx
-      .select()
-      .from(sessionMembers)
-      .where(eq(sessionMembers.sessionId, sessionId));
-
-    const actorRow = members.find((m) => m.userId === actor.id);
-    if (!actorRow) {
-      throw new AuthError(
-        "Forbidden: your account is not a member of this session — ask an owner/pilot to invite you, or open a session you belong to",
-        403
-      );
-    }
-
-    const previousPilots = members.filter((m) => m.role === "pilot");
-    const previousPilotUserId =
-      previousPilots.find((m) => m.userId !== actor.id)?.userId ??
-      previousPilots[0]?.userId ??
-      null;
-
-    const changes: Array<{
-      user_id: string;
-      from: string;
-      to: string;
-    }> = [];
-
-    for (const pilot of previousPilots) {
-      if (pilot.userId === actor.id) continue;
-      await tx
-        .update(sessionMembers)
-        .set({ role: "co_pilot" })
-        .where(
-          and(
-            eq(sessionMembers.sessionId, sessionId),
-            eq(sessionMembers.userId, pilot.userId)
-          )
-        );
-      changes.push({
-        user_id: pilot.userId,
-        from: "pilot",
-        to: "co_pilot",
-      });
-    }
-
-    // Owner stays owner; everyone else who takes control becomes pilot.
-    if (actorRow.role !== "owner" && actorRow.role !== "pilot") {
-      await tx
-        .update(sessionMembers)
-        .set({ role: "pilot" })
-        .where(
-          and(
-            eq(sessionMembers.sessionId, sessionId),
-            eq(sessionMembers.userId, actor.id)
-          )
-        );
-      changes.push({
-        user_id: actor.id,
-        from: actorRow.role,
-        to: "pilot",
-      });
-    } else if (actorRow.role === "owner" && previousPilotUserId === actor.id) {
-      // already the only pilot-equivalent; still emit for UI sync
-    }
-
-    return {
-      previousPilotUserId:
-        previousPilotUserId === actor.id ? null : previousPilotUserId,
-      changes,
-    };
-  });
-
-  const membersBeforeLabel = await listSessionMembers(sessionId);
-  const nameFor = (userId: string | null) => {
-    if (!userId) return null;
-    const m = membersBeforeLabel.find((row) => row.userId === userId);
-    return m?.name?.trim() || m?.email?.trim() || userId.slice(0, 8);
-  };
-
-  const roleChangeEvent = await appendSessionEvent({
-    sessionId,
-    eventType: "role_change",
-    actorId: actor.id,
-    actorType: "human",
-    payload: {
-      action: "take_control",
-      new_pilot_user_id: actor.id,
-      previous_pilot_user_id: result.previousPilotUserId,
-      new_pilot_name: nameFor(actor.id),
-      previous_pilot_name: nameFor(result.previousPilotUserId),
-      changes: result.changes,
-    },
-  });
-
-  const members = await listSessionMembers(sessionId);
-  return { members, roleChangeEvent };
 }

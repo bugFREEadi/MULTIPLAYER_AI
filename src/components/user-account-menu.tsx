@@ -188,6 +188,13 @@ export function UserAccountMenu() {
           Settings
         </DropdownMenuItem>
         <DropdownMenuItem
+          data-testid="account-menu-organization"
+          onClick={() => router.push("/settings/organization")}
+        >
+          <Settings className="size-4 text-[var(--text-tertiary)]" aria-hidden />
+          Organization
+        </DropdownMenuItem>
+        <DropdownMenuItem
           data-testid="account-menu-account"
           onClick={() => router.push("/settings/account")}
         >
@@ -216,6 +223,16 @@ export function UserAccountMenu() {
             aria-hidden
           />
           Contact
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid="account-menu-roles-help"
+          onClick={() => router.push("/help/roles")}
+        >
+          <HelpCircle
+            className="size-4 text-[var(--text-tertiary)]"
+            aria-hidden
+          />
+          Roles &amp; permissions
         </DropdownMenuItem>
 
         <DropdownMenuSeparator className="mx-1 bg-[var(--border-subtle)]" />

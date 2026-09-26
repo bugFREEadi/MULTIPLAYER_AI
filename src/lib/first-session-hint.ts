@@ -10,7 +10,7 @@ import type { AppUser } from "@/lib/auth";
  * Hint appears only when ALL are true:
  * 1. Actor is not a guest (no guest cookie / isGuest membership)
  * 2. Membership is not external (freelancer collaborator)
- * 3. User's org_id matches the session's org_id (same workspace)
+ * 3. User's active workspace matches the session's org (same workspace)
  * 4. users.first_session_hint_dismissed_at is null
  * 5. User has exactly ONE non-guest membership in sessions belonging to
  *    their current org (their first org session)
@@ -49,16 +49,16 @@ export async function shouldShowFirstSessionHint(opts: {
   if (opts.user.firstSessionHintDismissedAt) {
     return false;
   }
-  if (!opts.user.orgId || !opts.sessionOrgId) {
+  if (!opts.user.activeOrgId || !opts.sessionOrgId) {
     return false;
   }
-  if (opts.user.orgId !== opts.sessionOrgId) {
+  if (opts.user.activeOrgId !== opts.sessionOrgId) {
     return false;
   }
 
   const n = await countUserOrgSessionMemberships(
     opts.user.id,
-    opts.user.orgId
+    opts.user.activeOrgId
   );
   return n === 1;
 }

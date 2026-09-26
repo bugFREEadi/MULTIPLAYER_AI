@@ -1,13 +1,13 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { createPattern, listOrgPatterns } from "@/lib/patterns";
 
 export async function GET() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
-    const patterns = await listOrgPatterns(user.orgId);
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
+    const patterns = await listOrgPatterns(orgId);
     return Response.json({ patterns });
   } catch (error) {
     return jsonError(error);
@@ -17,9 +17,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;
@@ -32,7 +31,7 @@ export async function POST(request: Request) {
     }
 
     const pattern = await createPattern({
-      orgId: user.orgId,
+      orgId: orgId,
       name: body.name,
       steps: body.steps,
       isPublic: body.is_public === true,

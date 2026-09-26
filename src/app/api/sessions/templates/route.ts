@@ -1,4 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { listOrgSessionTemplates } from "@/lib/org-session-templates";
 import { listSessionTemplates } from "@/lib/session-templates";
 
@@ -9,11 +10,10 @@ import { listSessionTemplates } from "@/lib/session-templates";
 export async function GET() {
   try {
     const user = await requireAppUser();
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const builtins = listSessionTemplates();
-    const custom = user.orgId
-      ? await listOrgSessionTemplates(user.orgId)
-      : [];
-    return Response.json({
+    const custom = await listOrgSessionTemplates(orgId);    return Response.json({
       templates: builtins,
       builtins,
       custom,

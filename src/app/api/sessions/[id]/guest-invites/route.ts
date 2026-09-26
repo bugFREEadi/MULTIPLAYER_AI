@@ -39,11 +39,15 @@ export async function GET(_request: Request, context: RouteContext) {
 export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "members.manage");
+    const { session } = await requireSessionPermission(
+      user,
+      sessionId,
+      "members.manage"
+    );
+    if (!session.orgId) {
+      throw new AuthError("Session has no workspace", 400);
+    }
 
     const body = (await request.json().catch(() => null)) as {
       role?: unknown;
@@ -60,7 +64,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     const result = await createGuestInvite({
       sessionId,
-      orgId: user.orgId,
+      orgId: session.orgId,
       createdBy: user.id,
       role: body.role,
       guestOrgName:
@@ -84,7 +88,6 @@ export async function POST(request: Request, context: RouteContext) {
           inviteUrl: `${origin}${result.inviteUrlPath}`,
           token: result.token,
         },
-        visibility: "client_facing",
       },
       { status: 201 }
     );

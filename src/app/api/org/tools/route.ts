@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   ensureOrgTool,
   isSupportedToolName,
@@ -14,11 +15,10 @@ import { githubOAuthConfigured } from "@/lib/github-oauth";
 export async function GET() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
-    const tools = await listOrgTools(user.orgId);
+    const tools = await listOrgTools(orgId);
     return Response.json({
       tools,
       available: SUPPORTED_TOOLS.map((name) => ({
@@ -34,9 +34,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
     const body = (await request.json().catch(() => null)) as {
       tool_name?: unknown;
@@ -49,8 +48,8 @@ export async function POST(request: Request) {
       );
     }
 
-    await ensureOrgTool(user.orgId, body.tool_name);
-    const tools = await listOrgTools(user.orgId);
+    await ensureOrgTool(orgId, body.tool_name);
+    const tools = await listOrgTools(orgId);
     return Response.json({ tools }, { status: 201 });
   } catch (error) {
     return jsonError(error);

@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   createOrgSessionTemplate,
   listOrgSessionTemplates,
@@ -11,10 +12,9 @@ import {
 export async function GET() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
-    const templates = await listOrgSessionTemplates(user.orgId);
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
+    const templates = await listOrgSessionTemplates(orgId);
     return Response.json({ templates });
   } catch (error) {
     return jsonError(error);
@@ -24,9 +24,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;
@@ -40,7 +39,7 @@ export async function POST(request: Request) {
     }
 
     const template = await createOrgSessionTemplate({
-      orgId: user.orgId,
+      orgId: orgId,
       createdBy: user.id,
       name: body.name,
       description:

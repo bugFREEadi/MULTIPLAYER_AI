@@ -1,7 +1,6 @@
-import { auth } from "@clerk/nextjs/server";
-import TeamClient from "./team-client";
+import { permanentRedirect } from "next/navigation";
 
-export default async function TeamPage() {
-  await auth.protect();
-  return <TeamClient />;
+/** Legacy Team settings → Organization settings (Part 2). */
+export default function TeamPage() {
+  permanentRedirect("/settings/organization");
 }

@@ -46,12 +46,17 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const { id: sessionId } = await context.params;
     const actor = await requireActor({ sessionId });
-    const { session } = await requireSessionPermission(
+    const { session, membership } = await requireSessionPermission(
       actor.user,
       sessionId,
       "user_message.write",
       actor.guestSessionId
     );
+
+    const { assertIsController, touchLastActive } = await import(
+      "@/lib/session-control"
+    );
+    await assertIsController(sessionId, actor.user.id);
 
     await assertOrgBudgetAllowsNewWork(session.orgId);
 
@@ -89,6 +94,8 @@ export async function POST(request: Request, context: RouteContext) {
       actorType: "human",
       payload,
     });
+
+    await touchLastActive(sessionId, actor.user.id);
 
     const { paused, checkpoint } = await maybeRaiseCheckpointForUserMessage({
       sessionId,

@@ -1,9 +1,8 @@
 import { desc, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
-import { sessionMembers, sessions } from "@/db/schema";
+import { orgMemberships, sessionMembers, sessions } from "@/db/schema";
 import { getOrgAgent } from "@/lib/agents";
 import {
-  AuthError,
   jsonError,
   requireActor,
   requireAppUser,
@@ -21,12 +20,14 @@ import {
   templateUsesRelatedContext,
 } from "@/lib/session-templates";
 import { seedTemplateStateEvent } from "@/lib/session-template-seed";
+import { getActiveWorkspace } from "@/lib/workspace";
 
 /**
  * GET /api/sessions
  * - Guests: only their magic-link session
- * - Org teammates: all sessions in their org UNION sessions they are members of
- *   (external collaborators only appear via membership — their org_id stays theirs)
+ * - Active workspace sessions only (no mixing other Team/Personal workspaces)
+ * - Plus collaborative memberships outside orgs the user belongs to
+ *   (external/guest, or legacy session_members without org_membership)
  */
 export async function GET() {
   try {
@@ -47,27 +48,51 @@ export async function GET() {
       return Response.json({ sessions: [session] });
     }
 
+    const { org } = await getActiveWorkspace(actor.user);
+    const orgId = org.id;
+
+    const myOrgs = await db
+      .select({ orgId: orgMemberships.orgId })
+      .from(orgMemberships)
+      .where(eq(orgMemberships.userId, actor.user.id));
+    const myOrgIds = new Set(myOrgs.map((o) => o.orgId));
+
     const memberRows = await db
-      .select({ sessionId: sessionMembers.sessionId })
+      .select({
+        sessionId: sessionMembers.sessionId,
+        isExternal: sessionMembers.isExternal,
+        isGuest: sessionMembers.isGuest,
+      })
       .from(sessionMembers)
       .where(eq(sessionMembers.userId, actor.user.id));
-    const memberIds = memberRows.map((r) => r.sessionId);
 
-    const orgId = actor.user.orgId;
-    if (!orgId && memberIds.length === 0) {
-      return Response.json({ sessions: [] });
+    const collabIds: string[] = [];
+    if (memberRows.length > 0) {
+      const memberSessionIds = memberRows.map((r) => r.sessionId);
+      const memberSessions = await db
+        .select({ id: sessions.id, orgId: sessions.orgId })
+        .from(sessions)
+        .where(inArray(sessions.id, memberSessionIds));
+      const orgBySession = new Map(
+        memberSessions.map((s) => [s.id, s.orgId] as const)
+      );
+      for (const m of memberRows) {
+        if (m.isExternal || m.isGuest) {
+          collabIds.push(m.sessionId);
+          continue;
+        }
+        const sOrg = orgBySession.get(m.sessionId);
+        // Outside any workspace the user belongs to → always list (legacy / external)
+        if (!sOrg || !myOrgIds.has(sOrg)) {
+          collabIds.push(m.sessionId);
+        }
+        // In another of my workspaces → hidden until switch (not mixed)
+      }
     }
 
-    const conditions = [];
-    if (orgId) {
-      conditions.push(eq(sessions.orgId, orgId));
-    }
-    if (memberIds.length > 0) {
-      conditions.push(inArray(sessions.id, memberIds));
-    }
-
-    if (conditions.length === 0) {
-      return Response.json({ sessions: [] });
+    const conditions = [eq(sessions.orgId, orgId)];
+    if (collabIds.length > 0) {
+      conditions.push(inArray(sessions.id, collabIds));
     }
 
     const rows = await db
@@ -76,24 +101,12 @@ export async function GET() {
       .where(conditions.length === 1 ? conditions[0] : or(...conditions))
       .orderBy(desc(sessions.createdAt));
 
-    // External collaborators must not see other org sessions they aren't on —
-    // org filter only includes THEIR org (usually empty freelancer org).
-    // Membership adds invited host sessions. Filter out internal_only for
-    // sessions where the user is only an external/guest member.
-    const membershipMeta = await db
-      .select({
-        sessionId: sessionMembers.sessionId,
-        isExternal: sessionMembers.isExternal,
-        isGuest: sessionMembers.isGuest,
-      })
-      .from(sessionMembers)
-      .where(eq(sessionMembers.userId, actor.user.id));
     const metaBySession = new Map(
-      membershipMeta.map((m) => [m.sessionId, m] as const)
+      memberRows.map((m) => [m.sessionId, m] as const)
     );
 
     const visible = rows.filter((s) => {
-      if (orgId && s.orgId === orgId) return true;
+      if (s.orgId === orgId) return true;
       const meta = metaBySession.get(s.id);
       if (!meta) return false;
       if (s.visibility === "internal_only" && (meta.isExternal || meta.isGuest)) {
@@ -111,11 +124,10 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
-    await assertOrgBudgetAllowsNewWork(user.orgId);
+    await assertOrgBudgetAllowsNewWork(orgId);
 
     let title: string | null = null;
     let sessionTemplate: string | null = null;
@@ -157,12 +169,12 @@ export async function POST(request: Request) {
           );
         }
         const custom = await getOrgSessionTemplate(
-          user.orgId,
+          orgId,
           body.org_session_template_id
         );
         if (!custom) {
           return Response.json(
-            { error: "org_session_template_id not found in your org" },
+            { error: "org_session_template_id not found in your workspace" },
             { status: 400 }
           );
         }
@@ -193,10 +205,10 @@ export async function POST(request: Request) {
             { status: 400 }
           );
         }
-        const agent = await getOrgAgent(user.orgId, body.agent_id);
+        const agent = await getOrgAgent(orgId, body.agent_id);
         if (!agent || agent.status !== "active") {
           return Response.json(
-            { error: "agent_id must reference an active org agent" },
+            { error: "agent_id must reference an active workspace agent" },
             { status: 400 }
           );
         }
@@ -216,12 +228,14 @@ export async function POST(request: Request) {
       const [session] = await tx
         .insert(sessions)
         .values({
-          orgId: user.orgId,
+          orgId,
           title: title || contextSubject,
           sessionTemplate,
           orgSessionTemplateId,
           agentId,
           createdBy: user.id,
+          controllerUserId: user.id,
+          controlMode: "request",
           status: "active",
           visibility: "internal_only",
         })
@@ -246,17 +260,14 @@ export async function POST(request: Request) {
         await seedRelatedContextEvent({
           sessionId: created.id,
           actorId: user.id,
-          orgId: user.orgId,
+          orgId,
           templateId: sessionTemplate,
           subject:
             contextSubject || SESSION_TEMPLATES[sessionTemplate].defaultTitle,
         });
       }
     } else if (orgSessionTemplateId) {
-      const custom = await getOrgSessionTemplate(
-        user.orgId,
-        orgSessionTemplateId
-      );
+      const custom = await getOrgSessionTemplate(orgId, orgSessionTemplateId);
       if (custom) {
         await seedCustomTemplateStateEvent({
           sessionId: created.id,

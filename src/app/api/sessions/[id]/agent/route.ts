@@ -18,8 +18,8 @@ export async function PUT(request: Request, context: RouteContext) {
       sessionId,
       "user_message.write"
     );
-    if (!user.orgId || !session.orgId) {
-      throw new AuthError("Session has no organization", 400);
+    if (!session.orgId) {
+      throw new AuthError("Session has no workspace", 400);
     }
 
     const body = (await request.json().catch(() => null)) as {

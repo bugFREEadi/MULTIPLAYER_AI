@@ -105,6 +105,25 @@ export default function SettingsClient() {
 
         <section className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--card)]">
           <div className="px-6 pt-6 pb-5">
+            <p className="text-section-label">Workspace</p>
+            <h2 className="app-card-title mt-1.5">Organization</h2>
+            <p className="app-card-description">
+              Rename your workspace, manage Team members, invites, and ownership.
+            </p>
+          </div>
+          <div className="border-t border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--surface-2)_40%,transparent)] px-6 py-4">
+            <Link
+              href="/settings/organization"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              Organization settings
+              <ArrowUpRight className="size-3.5 opacity-80" aria-hidden />
+            </Link>
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--card)]">
+          <div className="px-6 pt-6 pb-5">
             <p className="text-section-label">Security</p>
             <h2 className="app-card-title mt-1.5">Authentication</h2>
             <p className="app-card-description">

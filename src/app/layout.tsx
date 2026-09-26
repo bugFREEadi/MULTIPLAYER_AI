@@ -14,11 +14,12 @@ const outfit = Outfit({
   display: "swap",
 });
 
+/** Sparse italic accent words only — weight 400 italic. */
 const garamond = EB_Garamond({
   subsets: ["latin"],
   variable: "--font-serif",
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
+  weight: ["400"],
+  style: ["italic"],
   display: "swap",
 });
 

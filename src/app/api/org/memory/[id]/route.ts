@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { curateMemoryFact, serializeFact } from "@/lib/memory";
 
 type RouteContext = {
@@ -11,9 +12,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as {
       status?: unknown;
@@ -30,7 +30,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const fact = await curateMemoryFact({
-      orgId: user.orgId,
+      orgId: orgId,
       factId: id,
       status: body.status,
     });

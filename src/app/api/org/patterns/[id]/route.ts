@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   deletePattern,
   getOrgPattern,
@@ -10,11 +11,10 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, { params }: Params) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await params;
-    const pattern = await getOrgPattern(user.orgId, id);
+    const pattern = await getOrgPattern(orgId, id);
     if (!pattern) {
       throw new AuthError("Pattern not found", 404);
     }
@@ -27,9 +27,8 @@ export async function GET(_request: Request, { params }: Params) {
 export async function PATCH(request: Request, { params }: Params) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;
@@ -37,7 +36,7 @@ export async function PATCH(request: Request, { params }: Params) {
       is_public?: unknown;
     } | null;
 
-    const pattern = await updatePattern(user.orgId, id, {
+    const pattern = await updatePattern(orgId, id, {
       name: typeof body?.name === "string" ? body.name : undefined,
       steps: body?.steps !== undefined ? body.steps : undefined,
       isPublic:
@@ -53,11 +52,10 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await params;
-    await deletePattern(user.orgId, id);
+    await deletePattern(orgId, id);
     return Response.json({ ok: true });
   } catch (error) {
     return jsonError(error);

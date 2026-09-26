@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   disconnectTool,
   isToolPermission,
@@ -17,9 +18,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id: toolId } = await context.params;
 
     const body = (await request.json().catch(() => null)) as {
@@ -53,12 +53,12 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     await setToolPermission({
-      orgId: user.orgId,
+      orgId: orgId,
       toolId,
       permission: body.permission,
       agentId,
     });
-    const tools = await listOrgTools(user.orgId);
+    const tools = await listOrgTools(orgId);
     return Response.json({ tools });
   } catch (error) {
     return jsonError(error);
@@ -68,12 +68,11 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id: toolId } = await context.params;
-    await disconnectTool({ orgId: user.orgId, toolId });
-    const tools = await listOrgTools(user.orgId);
+    await disconnectTool({ orgId: orgId, toolId });
+    const tools = await listOrgTools(orgId);
     return Response.json({ tools });
   } catch (error) {
     return jsonError(error);

@@ -209,6 +209,18 @@ export async function getOrgAnalytics(
     ) {
       takeControlCount += 1;
     }
+
+    if (event.eventType === "control_granted") {
+      const via = typeof payload.via === "string" ? payload.via : "";
+      if (
+        via === "owner_take" ||
+        via === "open_take" ||
+        via === "approve" ||
+        via === "auto_idle"
+      ) {
+        takeControlCount += 1;
+      }
+    }
   }
 
   const policyIds = [...perPolicy.keys()].filter((id) => id !== "__none__");

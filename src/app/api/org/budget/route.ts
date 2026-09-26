@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   evaluateOrgBudget,
   getOrgBudgetStatus,
@@ -12,10 +13,9 @@ import {
 export async function GET() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
-    const status = await getOrgBudgetStatus(user.orgId);
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
+    const status = await getOrgBudgetStatus(orgId);
     return Response.json({ budget: status });
   } catch (error) {
     return jsonError(error);
@@ -25,9 +25,8 @@ export async function GET() {
 export async function PUT(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
 
     const body = (await request.json().catch(() => null)) as {
       monthly_limit_usd?: unknown;
@@ -46,7 +45,7 @@ export async function PUT(request: Request) {
     }
 
     const limit = await upsertBudgetLimit({
-      orgId: user.orgId,
+      orgId: orgId,
       monthlyLimitUsd: body.monthly_limit_usd,
       alertThresholdPct:
         typeof body.alert_threshold_pct === "number"
@@ -54,7 +53,7 @@ export async function PUT(request: Request) {
           : undefined,
     });
 
-    const status = await getOrgBudgetStatus(user.orgId);
+    const status = await getOrgBudgetStatus(orgId);
     return Response.json({ limit, budget: status });
   } catch (error) {
     return jsonError(error);
@@ -65,11 +64,10 @@ export async function PUT(request: Request) {
 export async function POST() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
-    const limit = await evaluateOrgBudget(user.orgId);
-    const status = await getOrgBudgetStatus(user.orgId);
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
+    const limit = await evaluateOrgBudget(orgId);
+    const status = await getOrgBudgetStatus(orgId);
     return Response.json({ limit, budget: status });
   } catch (error) {
     return jsonError(error);

@@ -40,49 +40,49 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1788733673538,
+      "when": 1788740000000,
       "tag": "0005_volatile_nico_minoru",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1788734074102,
+      "when": 1788820000000,
       "tag": "0006_true_talisman",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1788736959811,
+      "when": 1788900000000,
       "tag": "0007_known_redwing",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1788740080359,
+      "when": 1788980000000,
       "tag": "0008_round_maverick",
       "breakpoints": true
     },
     {
       "idx": 9,
       "version": "7",
-      "when": 1788740643992,
+      "when": 1789060000000,
       "tag": "0009_shocking_speed_demon",
       "breakpoints": true
     },
     {
       "idx": 10,
       "version": "7",
-      "when": 1788741091395,
+      "when": 1789140000000,
       "tag": "0010_pattern_library",
       "breakpoints": true
     },
     {
       "idx": 11,
       "version": "7",
-      "when": 1788978000000,
+      "when": 1789220000000,
       "tag": "0011_external_collab_session_types",
       "breakpoints": true
     },
@@ -98,6 +98,27 @@
       "version": "7",
       "when": 1789323600000,
       "tag": "0013_first_session_hint",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1789330000000,
+      "tag": "0014_session_control_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1789400000000,
+      "tag": "0015_workspaces_v1",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1789500000000,
+      "tag": "0016_org_audit_events",
       "breakpoints": true
     }
   ]

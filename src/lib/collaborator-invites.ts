@@ -23,6 +23,7 @@ import {
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser } from "@/lib/auth";
 import { isSessionRole, type SessionRole } from "@/lib/rbac";
+import { userIsOrgMember } from "@/lib/workspace";
 
 export type CollaboratorInviteRow =
   typeof sessionCollaboratorInvites.$inferSelect;
@@ -168,8 +169,10 @@ export async function acceptCollaboratorInvite(opts: {
   }
 
   // Same-org users should use Add team member, not this path — but allow accept
-  // if they were invited this way; still mark is_external only when org differs.
-  const isExternal = session.orgId !== opts.user.orgId;
+  // if they were invited this way; still mark is_external only when not an org member.
+  const isExternal = session.orgId
+    ? !(await userIsOrgMember(session.orgId, opts.user.id))
+    : true;
 
   const [existing] = await db
     .select()
@@ -280,13 +283,13 @@ export function assertValidSessionRole(role: string): asserts role is SessionRol
 
 /** Find org user by email (case-insensitive) — used only for same-org add. */
 export async function findOrgUserByEmail(orgId: string, email: string) {
-  const normalized = normalizeEmail(email);
-  const [row] = await db
+  const { findOrgMemberByEmail } = await import("@/lib/workspace");
+  const row = await findOrgMemberByEmail(orgId, email);
+  if (!row) return null;
+  const [user] = await db
     .select()
     .from(users)
-    .where(
-      and(eq(users.orgId, orgId), sql`lower(${users.email}) = ${normalized}`)
-    )
+    .where(eq(users.id, row.id))
     .limit(1);
-  return row ?? null;
+  return user ?? null;
 }

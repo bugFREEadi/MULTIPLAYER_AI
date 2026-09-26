@@ -9,6 +9,7 @@ import {
   normalizeOnboardingStep,
   type OnboardingStep,
 } from "@/lib/onboarding-shared";
+import { getActiveWorkspace } from "@/lib/workspace";
 
 export {
   isOnboardingStep,
@@ -24,18 +25,9 @@ const STEP_ORDER: Record<OnboardingStep, number> = {
   done: 3,
 };
 
+/** Active workspace org for onboarding rename / display. */
 export async function getCallerOrg(user: AppUser) {
-  if (!user.orgId) {
-    throw new AuthError("User has no organization", 400);
-  }
-  const [org] = await db
-    .select()
-    .from(orgs)
-    .where(eq(orgs.id, user.orgId))
-    .limit(1);
-  if (!org) {
-    throw new AuthError("Organization not found", 404);
-  }
+  const { org } = await getActiveWorkspace(user);
   return org;
 }
 

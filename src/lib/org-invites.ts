@@ -1,9 +1,10 @@
 import "server-only";
 
 /**
- * Invite to organization — for real teammates / employees.
- * Accept sets users.org_id to the inviter's org.
- * Never use this for freelancers (use collaborator-invites instead).
+ * Invite to a Team organization — for real teammates / employees.
+ * Accept inserts org_memberships (member) and switches active_org_id.
+ * Never overwrites Personal workspace. Never use for freelancers
+ * (use collaborator-invites instead). Guests never become org members.
  */
 
 import { randomBytes } from "crypto";
@@ -12,24 +13,16 @@ import { db } from "@/db";
 import { orgInvites, orgs, users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser } from "@/lib/auth";
+import {
+  addTeamMembershipAndSwitch,
+  ensurePersonalWorkspace,
+  isPersonalOrg,
+} from "@/lib/workspace";
 
 export type OrgInviteRow = typeof orgInvites.$inferSelect;
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
-}
-
-async function markJoinedViaInvite(userId: string, orgId: string) {
-  const [updated] = await db
-    .update(users)
-    .set({
-      orgId,
-      onboardingCompletedAt: new Date(),
-      onboardingStep: "done",
-    })
-    .where(eq(users.id, userId))
-    .returning();
-  return updated;
 }
 
 export async function createOrgInvite(opts: {
@@ -50,6 +43,13 @@ export async function createOrgInvite(opts: {
     .limit(1);
   if (!org) {
     throw new AuthError("Organization not found", 404);
+  }
+  if (isPersonalOrg(org)) {
+    throw new AuthError(
+      "Cannot invite into a Personal workspace",
+      409,
+      { code: "PERSONAL_ORG_NO_INVITES" }
+    );
   }
 
   const hours = opts.expiresInHours ?? 72 * 3;
@@ -170,9 +170,18 @@ export async function findPendingOrgInviteByEmail(
   return invite ?? null;
 }
 
+async function refreshUser(userId: string): Promise<AppUser> {
+  const [row] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!row) throw new AuthError("User not found", 500);
+  return row;
+}
+
 /**
- * Path A: join invite org by matching email — never creates a personal org.
- * Caller must pass a user row that already exists (orgId may be null).
+ * Path A: join Team org by matching email — adds membership, keeps/creates Personal.
  */
 export async function acceptPendingOrgInviteByEmail(opts: {
   user: AppUser;
@@ -195,31 +204,19 @@ export async function acceptPendingOrgInviteByEmail(opts: {
   if (!org) {
     throw new AuthError("Organization not found", 404);
   }
-
-  if (opts.user.orgId && opts.user.orgId !== invite.orgId) {
-    // Already provisioned into a different org — do not silently move here.
-    // Token accept path still handles explicit invite-link accepts.
+  if (isPersonalOrg(org)) {
     return null;
   }
 
-  let user = opts.user;
-  if (opts.user.orgId !== invite.orgId) {
-    const updated = await markJoinedViaInvite(opts.user.id, invite.orgId);
-    if (!updated) {
-      throw new AuthError("Failed to join organization", 500);
-    }
-    user = updated;
-  } else if (!opts.user.onboardingCompletedAt) {
-    const [updated] = await db
-      .update(users)
-      .set({
-        onboardingCompletedAt: new Date(),
-        onboardingStep: "done",
-      })
-      .where(eq(users.id, opts.user.id))
-      .returning();
-    if (updated) user = updated;
-  }
+  // Ensure Personal first so invariants hold
+  let user = await ensurePersonalWorkspace(opts.user);
+
+  await addTeamMembershipAndSwitch({
+    userId: user.id,
+    orgId: invite.orgId,
+    completeOnboarding: true,
+  });
+  user = await refreshUser(user.id);
 
   if (!invite.acceptedUserId) {
     await db
@@ -235,11 +232,8 @@ export async function acceptPendingOrgInviteByEmail(opts: {
 }
 
 /**
- * Accept: move the signed-in user's org_id to the invite org.
- * Email must match. Does not touch session_members.
- * Marks onboarding complete (invite join skips Path B workspace naming).
- *
- * Soft success when this user already accepted / already in the invite org.
+ * Accept: insert org_memberships (member), switch active_org_id to the Team.
+ * Does not overwrite Personal. Soft success if already a member.
  */
 export async function acceptOrgInvite(opts: {
   token: string;
@@ -264,20 +258,22 @@ export async function acceptOrgInvite(opts: {
   if (!org) {
     throw new AuthError("Organization not found", 404);
   }
+  if (isPersonalOrg(org)) {
+    throw new AuthError(
+      "Cannot invite into a Personal workspace",
+      409,
+      { code: "PERSONAL_ORG_NO_INVITES" }
+    );
+  }
 
   // Soft success: this user already accepted (even if expired).
   if (invite.acceptedUserId && invite.acceptedUserId === opts.user.id) {
-    if (opts.user.orgId !== invite.orgId) {
-      await markJoinedViaInvite(opts.user.id, invite.orgId);
-    } else if (!opts.user.onboardingCompletedAt) {
-      await db
-        .update(users)
-        .set({
-          onboardingCompletedAt: new Date(),
-          onboardingStep: "done",
-        })
-        .where(eq(users.id, opts.user.id));
-    }
+    await ensurePersonalWorkspace(opts.user);
+    await addTeamMembershipAndSwitch({
+      userId: opts.user.id,
+      orgId: invite.orgId,
+      completeOnboarding: true,
+    });
     return { orgId: org.id, orgName: org.name, alreadyAccepted: true };
   }
 
@@ -317,39 +313,38 @@ export async function acceptOrgInvite(opts: {
     );
   }
 
-  if (opts.user.orgId === invite.orgId) {
-    if (!invite.acceptedUserId) {
-      await db
-        .update(orgInvites)
-        .set({
-          acceptedUserId: opts.user.id,
-          acceptedAt: new Date(),
-        })
-        .where(eq(orgInvites.id, invite.id));
-    }
-    if (!opts.user.onboardingCompletedAt) {
-      await db
-        .update(users)
-        .set({
-          onboardingCompletedAt: new Date(),
-          onboardingStep: "done",
-        })
-        .where(eq(users.id, opts.user.id));
-    }
-    return { orgId: org.id, orgName: org.name, alreadyAccepted: true };
+  await ensurePersonalWorkspace(opts.user);
+  const { alreadyMember } = await addTeamMembershipAndSwitch({
+    userId: opts.user.id,
+    orgId: invite.orgId,
+    completeOnboarding: true,
+  });
+
+  if (!alreadyMember) {
+    const { recordOrgAudit } = await import("@/lib/org-admin");
+    await recordOrgAudit({
+      orgId: invite.orgId,
+      actorUserId: opts.user.id,
+      action: "member_joined",
+      targetUserId: opts.user.id,
+    });
   }
 
-  await markJoinedViaInvite(opts.user.id, invite.orgId);
+  if (!invite.acceptedUserId) {
+    await db
+      .update(orgInvites)
+      .set({
+        acceptedUserId: opts.user.id,
+        acceptedAt: new Date(),
+      })
+      .where(eq(orgInvites.id, invite.id));
+  }
 
-  await db
-    .update(orgInvites)
-    .set({
-      acceptedUserId: opts.user.id,
-      acceptedAt: new Date(),
-    })
-    .where(eq(orgInvites.id, invite.id));
-
-  return { orgId: org.id, orgName: org.name };
+  return {
+    orgId: org.id,
+    orgName: org.name,
+    alreadyAccepted: alreadyMember,
+  };
 }
 
 export async function listOrgInvites(orgId: string) {

@@ -28,6 +28,11 @@ export async function POST(request: Request, context: RouteContext) {
       "user_message.write"
     );
 
+    const { assertIsController, touchLastActive } = await import(
+      "@/lib/session-control"
+    );
+    await assertIsController(sessionId, user.id);
+
     await assertOrgBudgetAllowsNewWork(session.orgId);
 
     const body = (await request.json().catch(() => null)) as {
@@ -50,6 +55,8 @@ export async function POST(request: Request, context: RouteContext) {
       actorType: "human",
       payload: { content },
     });
+
+    await touchLastActive(sessionId, user.id);
 
     const { paused, checkpoint } = await maybeRaiseCheckpointForUserMessage({
       sessionId,

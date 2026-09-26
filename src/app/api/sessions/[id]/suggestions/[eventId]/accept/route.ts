@@ -8,21 +8,38 @@ type RouteContext = {
 
 /**
  * POST /api/sessions/:id/suggestions/:eventId/accept
- * Pilot/owner accepts → user_message + streamed agent reply.
+ * Controller or Owner accepts → user_message + streamed agent reply.
+ * Owner accepting while not controlling auto-takes control first.
  */
 export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId, eventId } = await context.params;
-    await requireSessionPermission(user, sessionId, "suggestion.resolve");
+    const { membership } = await requireSessionPermission(
+      user,
+      sessionId,
+      "suggestion.resolve"
+    );
+
+    const { ensureOwnerControlForAccept, touchLastActive } = await import(
+      "@/lib/session-control"
+    );
+    await ensureOwnerControlForAccept({
+      sessionId,
+      actor: user,
+      actorRole: membership.role,
+    });
 
     await request.text().catch(() => "");
 
-    return acceptSuggestion({
+    const response = await acceptSuggestion({
       sessionId,
       suggestionEventId: eventId,
       actorId: user.id,
     });
+
+    await touchLastActive(sessionId, user.id);
+    return response;
   } catch (error) {
     return jsonError(error);
   }

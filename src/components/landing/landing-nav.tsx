@@ -24,17 +24,21 @@ const LINKS = [
 
 export function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
-  // True while the bar floats over the dark hero — flips the type to light.
-  // Default false so cream marketing pages (no hero) don't flash invisible type.
+  // True while the bar floats over the dark hero (and we're still at the top).
+  // Default false so cream marketing pages don't flash invisible type.
   const [overDark, setOverDark] = useState(false);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const onScroll = () => {
-      setScrolled(window.scrollY > 12);
+      const y = window.scrollY;
+      setScrolled(y > 8);
       const hero = document.querySelector<HTMLElement>("[data-hero-dark]");
+      // Once scrolled, force cream + ink so page text never shows through.
       setOverDark(
-        hero ? window.scrollY < hero.offsetTop + hero.offsetHeight - 72 : false
+        y <= 8 && hero
+          ? y < hero.offsetTop + hero.offsetHeight - 72
+          : false
       );
     };
     onScroll();
@@ -42,23 +46,21 @@ export function LandingNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const brand = overDark ? "text-[var(--text-on-dark)]" : "text-[var(--text)]";
-  const link = overDark
+  // Scrolled: always cream + ink. Top-of-page over dark hero: light type on transparent.
+  const useLightType = overDark && !scrolled;
+  const brand = useLightType
+    ? "text-[var(--text-on-dark)]"
+    : "text-[var(--text)]";
+  const link = useLightType
     ? "text-[var(--text-muted-on-dark)] hover:text-[var(--text-on-dark)]"
     : "text-[var(--text-muted)] hover:text-[var(--text)]";
-  const ghost = overDark
+  const ghost = useLightType
     ? "text-[var(--text-muted-on-dark)] hover:bg-white/5 hover:text-[var(--text-on-dark)]"
     : "text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text)]";
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 border-b transition-all ${
-        scrolled
-          ? overDark
-            ? "border-[var(--border-dark)] bg-[#0d0d0d]/80 py-2.5 backdrop-blur-xl"
-            : "border-[var(--border)] bg-[var(--bg)]/85 py-2.5 backdrop-blur-xl"
-          : "border-transparent bg-transparent py-4"
-      }`}
+      className={cn("landing-nav", scrolled && "landing-nav--scrolled")}
     >
       <Container className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">

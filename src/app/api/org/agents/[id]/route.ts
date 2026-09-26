@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   deactivateAgent,
   getAgentMetrics,
@@ -18,11 +19,10 @@ type RouteContext = {
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
-    const agent = await getOrgAgent(user.orgId, id);
+    const agent = await getOrgAgent(orgId, id);
     if (!agent) {
       throw new AuthError("Agent not found", 404);
     }
@@ -36,9 +36,8 @@ export async function GET(_request: Request, context: RouteContext) {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;
@@ -115,7 +114,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const agent = await updateAgent({
-      orgId: user.orgId,
+      orgId: orgId,
       agentId: id,
       patch,
     });
@@ -129,11 +128,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id } = await context.params;
-    const agent = await deactivateAgent(user.orgId, id);
+    const agent = await deactivateAgent(orgId, id);
     return Response.json({ agent });
   } catch (error) {
     return jsonError(error);

@@ -148,7 +148,7 @@ export function MarketingPageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="pt-24 sm:pt-28">
+    <div className="pt-24 sm:pt-28" data-hero-dark>
       <Container className="overflow-visible">
         <ParticleCrown
           height={88}

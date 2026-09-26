@@ -2,6 +2,7 @@ import { runScheduledHandoffs } from "@/lib/handoff";
 import { evaluateAllOrgBudgets } from "@/lib/budget";
 import { runScheduledMemoryExtraction } from "@/lib/memory";
 import { advanceTaskGraph } from "@/lib/manager-agent";
+import { runScheduledControlExpiry } from "@/lib/session-control";
 import { inngest } from "@/inngest/client";
 
 /**
@@ -16,6 +17,21 @@ export const scheduledHandoffs = inngest.createFunction(
   },
   async () => {
     return runScheduledHandoffs();
+  }
+);
+
+/**
+ * Control request expiry / auto-grant — every minute.
+ * Precise 60s resolution also runs lazily on every control read/mutation;
+ * clients poll GET /control when a countdown hits zero.
+ */
+export const scheduledControlExpiry = inngest.createFunction(
+  {
+    id: "scheduled-control-expiry",
+    triggers: [{ cron: "* * * * *" }],
+  },
+  async () => {
+    return runScheduledControlExpiry();
   }
 );
 

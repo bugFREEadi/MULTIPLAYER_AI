@@ -296,6 +296,8 @@ export async function spinUpSessionFromPattern(input: {
         attachedCheckpointPolicyIds:
           attachedPolicyIds.length > 0 ? attachedPolicyIds : [],
         createdBy: input.userId,
+        controllerUserId: input.userId,
+        controlMode: "request",
       })
       .returning();
 

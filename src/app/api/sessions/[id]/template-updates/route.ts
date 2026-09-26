@@ -1,4 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import { appendSessionEvent } from "@/lib/events";
 import {
   getOrgSessionTemplate,
@@ -22,6 +23,8 @@ type RouteContext = {
 export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const { id: sessionId } = await context.params;
     const { session } = await requireSessionPermission(
       user,
@@ -55,11 +58,8 @@ export async function POST(request: Request, context: RouteContext) {
     let allowedFields: Set<string>;
 
     if (session.orgSessionTemplateId) {
-      if (!user.orgId) {
-        return Response.json({ error: "User has no organization" }, { status: 400 });
-      }
       const custom = await getOrgSessionTemplate(
-        user.orgId,
+        session.orgId ?? orgId,
         session.orgSessionTemplateId
       );
       if (!custom) {

@@ -1,4 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
+import { getActiveWorkspace } from "@/lib/workspace";
 import {
   listOrgMemoryFacts,
   listPendingMemoryFacts,
@@ -12,21 +13,20 @@ import {
 export async function GET(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
+    const orgId = org.id;
     const url = new URL(request.url);
     const status = url.searchParams.get("status") ?? "pending";
 
     if (status === "all") {
-      const facts = await listOrgMemoryFacts(user.orgId);
+      const facts = await listOrgMemoryFacts(orgId);
       return Response.json({
         facts: await Promise.all(facts.map(serializeFact)),
       });
     }
 
     if (status === "pending") {
-      const facts = await listPendingMemoryFacts(user.orgId);
+      const facts = await listPendingMemoryFacts(orgId);
       return Response.json({
         facts: await Promise.all(facts.map(serializeFact)),
       });
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const facts = await listOrgMemoryFacts(user.orgId, status);
+    const facts = await listOrgMemoryFacts(orgId, status);
     return Response.json({
       facts: await Promise.all(facts.map(serializeFact)),
     });

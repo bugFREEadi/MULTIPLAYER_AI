@@ -1,17 +1,23 @@
-import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
-import { createOrgInvite, listOrgInvites } from "@/lib/org-invites";
+import { jsonError, requireAppUser } from "@/lib/auth";
+import {
+  createOrgInviteForSettings,
+  listOrgInvitesForSettings,
+} from "@/lib/org-admin";
+import { getActiveWorkspace } from "@/lib/workspace";
 
 /**
- * GET /api/org/invites — list org invites for the signed-in user's org.
- * POST — create org invite + inviteUrl.
+ * Legacy GET/POST /api/org/invites — delegates to the same Owner/Admin
+ * checks as /api/orgs/:orgId/invites, scoped to the active workspace.
+ * Kept for onboarding + older e2e callers.
  */
 export async function GET() {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
-    const invites = await listOrgInvites(user.orgId);
+    const { org } = await getActiveWorkspace(user);
+    const invites = await listOrgInvitesForSettings({
+      actor: user,
+      orgId: org.id,
+    });
     return Response.json({
       invites: invites.map((i) => ({
         id: i.id,
@@ -30,9 +36,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAppUser();
-    if (!user.orgId) {
-      throw new AuthError("User has no organization", 400);
-    }
+    const { org } = await getActiveWorkspace(user);
 
     const body = (await request.json().catch(() => null)) as {
       email?: unknown;
@@ -43,9 +47,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "email is required" }, { status: 400 });
     }
 
-    const result = await createOrgInvite({
-      orgId: user.orgId,
-      createdBy: user.id,
+    const result = await createOrgInviteForSettings({
+      actor: user,
+      orgId: org.id,
       email: body.email,
       expiresInHours:
         typeof body.expires_in_hours === "number"
