@@ -326,7 +326,9 @@ export async function listAccessibleSessions(
     ORDER BY s.created_at DESC
   `);
 
-  const rows = (Array.isArray(result) ? result : result.rows) as Array<{
+  const rows = (
+    Array.isArray(result) ? result : (result as { rows: unknown[] }).rows
+  ) as Array<{
     id: string;
     source: "member" | "team_admin" | "team";
     role: string;

@@ -23,6 +23,16 @@ import {
 import { seedTemplateStateEvent } from "@/lib/session-template-seed";
 import { getActiveWorkspace } from "@/lib/workspace";
 
+type CreateSessionBody = {
+  title?: unknown;
+  session_template?: unknown;
+  org_session_template_id?: unknown;
+  agent_id?: unknown;
+  subject?: unknown;
+  general_access?: unknown;
+  team_access_role?: unknown;
+};
+
 /**
  * GET /api/sessions
  * - Guests: only their magic-link session
@@ -156,18 +166,10 @@ export async function POST(request: Request) {
     let orgSessionTemplateId: string | null = null;
     let agentId: string | null = null;
     let subject: string | null = null;
-    let body: {
-      title?: unknown;
-      session_template?: unknown;
-      org_session_template_id?: unknown;
-      agent_id?: unknown;
-      subject?: unknown;
-      general_access?: unknown;
-      team_access_role?: unknown;
-    } | null = null;
+    let body: CreateSessionBody | null = null;
     const contentType = request.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
-      body = (await request.json().catch(() => null)) as typeof body;
+      body = (await request.json().catch(() => null)) as CreateSessionBody | null;
       if (body?.title != null) {
         if (typeof body.title !== "string") {
           return Response.json({ error: "title must be a string" }, { status: 400 });
