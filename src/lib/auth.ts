@@ -201,6 +201,17 @@ export async function requireActor(opts?: {
 
 export function jsonError(error: unknown) {
   if (error instanceof AuthError) {
+    if (error.details?.cannotSend === true) {
+      return Response.json(
+        {
+          error: "cannot_send",
+          reason: error.code,
+          message: error.message,
+          meta: (error.details.meta as Record<string, unknown> | undefined) ?? {},
+        },
+        { status: error.status }
+      );
+    }
     return Response.json(
       {
         error: error.message,

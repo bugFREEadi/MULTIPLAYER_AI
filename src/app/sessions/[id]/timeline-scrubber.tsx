@@ -230,7 +230,7 @@ export default function TimelineScrubber({
             onClick={onReturnLive}
             className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
           >
-            Return to live
+            Back to live
           </button>
         </p>
       ) : null}

@@ -1,5 +1,6 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { requireSessionPermission } from "@/lib/rbac";
+import { rethrowSendBlock } from "@/lib/send-block";
 import { acceptSuggestion } from "@/lib/suggestions";
 
 type RouteContext = {
@@ -41,6 +42,10 @@ export async function POST(request: Request, context: RouteContext) {
     await touchLastActive(sessionId, user.id);
     return response;
   } catch (error) {
-    return jsonError(error);
+    try {
+      rethrowSendBlock(error);
+    } catch (mapped) {
+      return jsonError(mapped);
+    }
   }
 }

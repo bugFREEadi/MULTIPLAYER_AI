@@ -3,6 +3,9 @@ import { shouldShowFirstSessionHint } from "@/lib/first-session-hint";
 import { permissionsForRole } from "@/lib/rbac";
 import { canManageShare } from "@/lib/session-access";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { db } from "@/db";
+import { orgs } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -20,6 +23,13 @@ export async function GET(_request: Request, context: RouteContext) {
       actor.guestSessionId
     );
     const members = await listSessionMembers(id);
+    const [org] = session.orgId
+      ? await db
+          .select({ id: orgs.id, name: orgs.name, kind: orgs.kind })
+          .from(orgs)
+          .where(eq(orgs.id, session.orgId))
+          .limit(1)
+      : [undefined];
 
     const showFirstSessionHint = await shouldShowFirstSessionHint({
       user: actor.user,
@@ -41,6 +51,9 @@ export async function GET(_request: Request, context: RouteContext) {
         isGuest: membership.isGuest || Boolean(actor.guestSessionId),
       }),
       members,
+      workspace: org
+        ? { id: org.id, name: org.name, kind: org.kind }
+        : null,
       actorKind: actor.guestSessionId ? "guest" : "member",
       showFirstSessionHint,
       access: {

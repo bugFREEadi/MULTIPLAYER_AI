@@ -85,7 +85,14 @@ import {
   type ControlState,
 } from "./session-control-bar";
 import { RolesDrawer } from "@/components/roles/roles-drawer";
+import { resolveComposerState } from "@/lib/composer-state";
 import { ROLE_META, isRole } from "@/lib/permissions";
+import { formatTeamRole } from "@/lib/team-labels";
+import {
+  ADD_MEMBER_EMPTY,
+  GUEST_HELPER,
+  PERSONAL_SESSION_SHARE,
+} from "@/lib/workspace-help";
 
 /**
  * Attach Clerk session JWT when available. Cookie auth alone has been flaky on
@@ -146,6 +153,12 @@ type SessionAccessInfo = {
   canManageShare: boolean;
 };
 
+type SessionWorkspace = {
+  id: string;
+  name: string;
+  kind: string;
+};
+
 type Membership = {
   role: string;
   userId?: string;
@@ -188,6 +201,7 @@ type SessionMember = {
   isExternal?: boolean | null;
   guestOrgName?: string | null;
   isGuest?: boolean | null;
+  orgRole?: string | null;
 };
 
 const SESSION_ROLE_OPTIONS = [
@@ -692,6 +706,12 @@ export default function SessionViewClient({
   const [inviteTab, setInviteTab] = useState<"team" | "guest" | "external">(
     "team"
   );
+  const [workspace, setWorkspace] = useState<SessionWorkspace | null>(null);
+  const [budgetBlocked, setBudgetBlocked] = useState(false);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [orgMemberHits, setOrgMemberHits] = useState<
+    { userId: string; name: string | null; email: string | null }[]
+  >([]);
   const canManageMembers = Boolean(permissions?.canManageMembers);
   /** null = live view; otherwise reconstruct state for events with seq ≤ N */
   const [replayThroughSeq, setReplayThroughSeq] = useState<number | null>(null);
@@ -728,11 +748,8 @@ export default function SessionViewClient({
   const sessionPaused = session?.status === "paused_checkpoint";
   const sessionCompleted = session?.status === "completed";
   const isReplaying = replayThroughSeq != null;
-  const inputEnabled =
-    inputMode !== "none" &&
-    !sessionPaused &&
-    !sessionCompleted &&
-    !isReplaying;
+  const personalWorkspace = workspace?.kind === "personal" || !session?.orgId;
+  const selfMember = members.find((m) => m.userId === membership?.userId);
 
   const refreshMembership = useCallback(async () => {
     if (leavingWorkspaceRef.current) return;
@@ -746,6 +763,7 @@ export default function SessionViewClient({
       members?: SessionMember[];
       showFirstSessionHint?: boolean;
       access?: SessionAccessInfo;
+      workspace?: SessionWorkspace | null;
       error?: string;
     } | null;
     if (detailRes.status === 403) {
@@ -774,6 +792,7 @@ export default function SessionViewClient({
     setPermissions(detailData.permissions ?? null);
     setMembers(detailData.members ?? []);
     setAccessInfo(detailData.access ?? null);
+    setWorkspace(detailData.workspace ?? null);
     setShowFirstSessionHint(Boolean(detailData.showFirstSessionHint));
 
     const branchesRes = await fetch(`/api/sessions/${sessionId}/branches`);
@@ -1004,9 +1023,70 @@ export default function SessionViewClient({
       } catch {
         /* ignore */
       }
+      if (/budget/i.test(err.message)) setBudgetBlocked(true);
       setError(err.message);
     },
   });
+
+  const composerBlock = sessionCompleted
+    ? null
+    : resolveComposerState({
+        isReplaying,
+        isStreaming,
+        paused: sessionPaused,
+        canWrite,
+        canSuggest,
+        isController,
+        role: membership?.role,
+        controlMode: control?.mode,
+        driverName: control?.controller
+          ? control.controller.name?.trim() ||
+            control.controller.email?.trim() ||
+            "Someone"
+          : null,
+        requiredRole: pendingDecisions[0]?.requiredRole ?? null,
+        budgetBlocked,
+        canManageBudget:
+          selfMember?.orgRole === "owner" || selfMember?.orgRole === "admin",
+      });
+  const inputEnabled =
+    inputMode !== "none" &&
+    !sessionPaused &&
+    !sessionCompleted &&
+    !isReplaying &&
+    !composerBlock;
+
+  useEffect(() => {
+    if (
+      !inviteModalOpen ||
+      inviteTab !== "team" ||
+      personalWorkspace ||
+      !workspace?.id
+    ) {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        const res = await fetch(
+          `/api/orgs/${workspace.id}/members?q=${encodeURIComponent(memberQuery)}`
+        );
+        const data = (await res.json().catch(() => null)) as {
+          members?: { userId: string; name: string | null; email: string | null }[];
+        } | null;
+        setOrgMemberHits(
+          (data?.members ?? []).filter((m) => m.userId !== membership?.userId)
+        );
+      })();
+    }, 200);
+    return () => window.clearTimeout(handle);
+  }, [
+    inviteModalOpen,
+    inviteTab,
+    personalWorkspace,
+    workspace?.id,
+    memberQuery,
+    membership?.userId,
+  ]);
 
   useEffect(() => {
     if (completion === completionLogRef.current) return;
@@ -1053,7 +1133,7 @@ export default function SessionViewClient({
   useEffect(() => {
     if (leavingWorkspaceRef.current) return;
     if (!error) return;
-    if (!/not a member|Forbidden/i.test(error)) return;
+    if (!/not a member|no longer have access|Forbidden/i.test(error)) return;
     try {
       sessionStorage.setItem(
         "mp_toast",
@@ -1075,7 +1155,9 @@ export default function SessionViewClient({
 
   useEffect(() => {
     if (completionError) {
-      setError(completionError.message);
+      const message = completionError.message;
+      if (/budget/i.test(message)) setBudgetBlocked(true);
+      setError(message);
       setPendingUser(null);
       setResolvingId(null);
       // Stream may return 409 JSON when a keyword checkpoint pauses the turn.
@@ -2269,6 +2351,7 @@ export default function SessionViewClient({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-[34rem] lg:pr-6">
           {sessionPaused && !isReplaying ? (
             <p
+              id="checkpoint-paused"
               data-testid="checkpoint-paused"
               className="mt-4 rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2 text-sm text-[var(--danger)]"
             >
@@ -2693,6 +2776,47 @@ export default function SessionViewClient({
           </div>
 
           <div className="composer-zone">
+          {composerBlock ? (
+            <div
+              data-testid="composer-block"
+              data-reason={composerBlock.reason}
+              className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 rounded-[8px] border border-[#E6E2D9] bg-[#F7F5F0] px-3 py-2.5 text-[13px] text-[#141414]"
+            >
+              <p>{composerBlock.sentence}</p>
+              {composerBlock.action && composerBlock.actionLabel ? (
+                composerBlock.action === "budget_settings" ? (
+                  <Link
+                    href="/settings/organization"
+                    data-testid="composer-action"
+                    className="shrink-0 text-[13px] font-medium text-[#E85D33]"
+                  >
+                    {composerBlock.actionLabel}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="composer-action"
+                    className="shrink-0 text-[13px] font-medium text-[#E85D33]"
+                    onClick={() => {
+                      if (composerBlock.action === "take_control") {
+                        void onTakeControl();
+                      } else if (composerBlock.action === "request_control") {
+                        void onRequestControl();
+                      } else if (composerBlock.action === "view_checkpoint") {
+                        document
+                          .getElementById("checkpoint-paused")
+                          ?.scrollIntoView({ behavior: "smooth" });
+                      } else if (composerBlock.action === "back_to_live") {
+                        setReplayThroughSeq(null);
+                      }
+                    }}
+                  >
+                    {composerBlock.actionLabel}
+                  </button>
+                )
+              ) : null}
+            </div>
+          ) : (
           <form onSubmit={onSubmit} className="composer mx-auto w-full max-w-3xl">
             <Input
               type="text"
@@ -2712,7 +2836,8 @@ export default function SessionViewClient({
               {submitLabel}
             </Button>
           </form>
-          {!isController && canWrite && !sessionPaused && !sessionCompleted && !isReplaying ? (
+          )}
+          {!composerBlock && !isController && canWrite && !sessionPaused && !sessionCompleted && !isReplaying ? (
             <ControlComposerHint
               control={control}
               membership={membership}
@@ -2795,7 +2920,7 @@ export default function SessionViewClient({
                     variant="ghost"
                     data-testid="open-invite-modal"
                     onClick={() => {
-                      setInviteTab("team");
+                      setInviteTab(personalWorkspace ? "guest" : "team");
                       setInviteModalOpen(true);
                     }}
                     className="h-7 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -2829,10 +2954,12 @@ export default function SessionViewClient({
                           : "hover:bg-[var(--surface-hover)]"
                       }`}
                       title={
-                        memberRoleLabel(member) +
-                        " · " +
-                        (member.email ?? member.userId) +
-                        (isControllerMember ? " · driving" : "")
+                        member.orgRole && workspace?.name
+                          ? `${formatTeamRole(member.orgRole)} in ${workspace.name} · ${sessionRoleLabel(member.role)} in this session`
+                          : memberRoleLabel(member) +
+                            " · " +
+                            (member.email ?? member.userId) +
+                            (isControllerMember ? " · driving" : "")
                       }
                     >
                       <Avatar size="sm">
@@ -3203,17 +3330,28 @@ export default function SessionViewClient({
                 Close
               </Button>
             </div>
+            {personalWorkspace ? (
+              <p
+                data-testid="personal-share-note"
+                className="border-b border-[var(--border)] px-4 py-3 text-xs text-[var(--muted-foreground)]"
+              >
+                {PERSONAL_SESSION_SHARE}
+              </p>
+            ) : null}
             <div className="flex gap-1 border-b border-[var(--border)] px-2 pt-2">
               {(
                 [
-                  ["team", "Team member"],
-                  ["guest", "Guest"],
+                  ...(personalWorkspace
+                    ? []
+                    : ([["team", "Add member"]] as const)),
+                  ["guest", "Invite outside guest (link)"],
                   ["external", "External collaborator"],
                 ] as const
               ).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
+                  data-testid={id === "team" ? "add-member-tab" : undefined}
                   onClick={() => setInviteTab(id)}
                   className={`rounded-t-md px-3 py-1.5 text-xs ${
                     inviteTab === id
@@ -3226,14 +3364,58 @@ export default function SessionViewClient({
               ))}
             </div>
             <div className="px-4 py-3">
+              {!personalWorkspace ? (
               <div
                 data-testid="add-member-panel"
                 hidden={inviteTab !== "team"}
               >
-                  <p className="text-xs text-[var(--muted-foreground)]">
-                    Same-org teammates only — existing Clerk users in your org
-                    (by email).
-                  </p>
+                  <label className="text-xs text-[var(--muted-foreground)]">
+                    Search
+                    <input
+                      type="search"
+                      data-testid="add-member-search"
+                      value={memberQuery}
+                      onChange={(e) => setMemberQuery(e.target.value)}
+                      className="mt-0.5 block w-full rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[var(--foreground)]"
+                      placeholder={`Search members of ${workspace?.name ?? "this team"}`}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <ul
+                    data-testid="add-member-results"
+                    className="mt-2 max-h-40 space-y-1 overflow-y-auto"
+                  >
+                    {orgMemberHits.length === 0 ? (
+                      <li
+                        data-testid="add-member-empty"
+                        className="text-xs text-[var(--muted-foreground)]"
+                      >
+                        {memberQuery.trim()
+                          ? "No matches in this team organization."
+                          : ADD_MEMBER_EMPTY}
+                      </li>
+                    ) : (
+                      orgMemberHits.map((hit) => (
+                        <li key={hit.userId}>
+                          <button
+                            type="button"
+                            data-testid="add-member-hit"
+                            className="w-full rounded px-2 py-1 text-left text-xs hover:bg-[var(--surface-hover)]"
+                            onClick={() => {
+                              if (hit.email) setMemberEmail(hit.email);
+                            }}
+                          >
+                            {hit.name?.trim() || hit.email}
+                            {hit.email ? (
+                              <span className="ml-1 text-[var(--muted-foreground)]">
+                                {hit.email}
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      ))
+                    )}
+                  </ul>
                   <div className="mt-2 flex flex-wrap items-end gap-2">
                     <label className="text-xs text-[var(--muted-foreground)]">
                       Email
@@ -3243,7 +3425,7 @@ export default function SessionViewClient({
                         value={memberEmail}
                         onChange={(e) => setMemberEmail(e.target.value)}
                         className="mt-0.5 block w-full min-w-[12rem] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[var(--foreground)]"
-                        placeholder="teammate@company.com"
+                        placeholder={`Search members of ${workspace?.name ?? "this team"}`}
                         autoComplete="off"
                       />
                     </label>
@@ -3310,14 +3492,17 @@ export default function SessionViewClient({
                     </p>
                   ) : null}
                 </div>
+              ) : null}
 
               <div
                 data-testid="guest-invite-panel"
                 hidden={inviteTab !== "guest"}
               >
-                  <p className="text-xs text-[var(--muted-foreground)]">
-                    No account — magic link, temporary. Sets session to
-                    client-facing.
+                  <p
+                    data-testid="guest-helper"
+                    className="text-xs text-[var(--muted-foreground)]"
+                  >
+                    {GUEST_HELPER}
                   </p>
                   <div className="mt-2 flex flex-wrap items-end gap-2">
                     <label className="text-xs text-[var(--muted-foreground)]">
@@ -3356,7 +3541,7 @@ export default function SessionViewClient({
                       onClick={() => void onInviteGuest()}
                       className="rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-xs text-[var(--warn)] disabled:opacity-50"
                     >
-                      {invitingGuest ? "Creating…" : "Generate link"}
+                      {invitingGuest ? "Creating…" : "Invite outside guest (link)"}
                     </button>
                   </div>
                   {guestInviteUrl ? (

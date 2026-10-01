@@ -10,7 +10,6 @@ import {
   Loader2,
   MailPlus,
   Search,
-  Shield,
   UserMinus,
   Users,
 } from "lucide-react";
@@ -25,6 +24,7 @@ import {
   useState,
 } from "react";
 import { useToast } from "@/components/app-toast";
+import { WorkspaceHelpView } from "@/components/workspace-help-view";
 import {
   Select,
   SelectContent,
@@ -43,7 +43,6 @@ import {
   workspaceDisplayName,
 } from "@/lib/team-labels";
 import { cn } from "@/lib/utils";
-import { FIGMA_ANALOGY, WHO_CAN_SEE } from "@/lib/workspace-help";
 
 type OrgInfo = { id: string; name: string; kind: string };
 
@@ -606,6 +605,7 @@ export default function OrganizationSettingsClient({
             </p>
             <button
               type="button"
+              data-testid="whats-the-difference"
               onClick={() => setHelpOpen(true)}
               className="mt-2 inline-flex items-center gap-1 text-[12px] text-[#E85D33] hover:underline"
             >
@@ -1398,7 +1398,7 @@ export default function OrganizationSettingsClient({
           <div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-[8px] border border-[#E6E2D9] bg-[#FBFAF7] p-5 shadow-lg">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-[16px] font-semibold text-[#141414]">
-                Team vs session — who sees what?
+                What&apos;s the difference?
               </h3>
               <button
                 type="button"
@@ -1408,41 +1408,14 @@ export default function OrganizationSettingsClient({
                 Close
               </button>
             </div>
-            <p className="mt-2 text-[13px] text-[#5C5A55]">
-              Two layers, never mixed: Team role controls who manages the
-              workspace; session role controls what you can do inside one
-              session.
-            </p>
-            <table className="mt-4 w-full text-left text-[12px]">
-              <thead>
-                <tr className="border-b border-[#E6E2D9] text-[#8A8780]">
-                  <th className="py-1.5 font-medium">Figma</th>
-                  <th className="py-1.5 font-medium">Multiplayer AI</th>
-                </tr>
-              </thead>
-              <tbody className="text-[#141414]">
-                {FIGMA_ANALOGY.map((row) => (
-                  <tr key={row.figma} className="border-b border-[#E6E2D9]/70">
-                    <td className="py-1.5">{row.figma}</td>
-                    <td className="py-1.5">{row.here}</td>
-                  </tr>
-                ))}
-                {WHO_CAN_SEE.slice(0, 1).map((row) => (
-                  <tr key={row.who}>
-                    <td className="py-1.5" colSpan={2}>
-                      {row.who}: private {row.private}; team {row.team}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <Link href="/help/roles#who-can-see" className="mt-3 inline-block text-[13px] text-[#E85D33] hover:underline">
-              Learn more
-            </Link>
-            <div className="mt-3 flex items-center gap-2 text-[12px] text-[#5C5A55]">
-              <Shield className="size-3.5" />
-              Driving always needs an explicit session role (Owner / Pilot /
-              Co-Pilot).
+            <div className="mt-3">
+              <WorkspaceHelpView />
+              <Link
+                href="/help/roles#who-can-see"
+                className="mt-3 inline-block text-[13px] text-[#E85D33] hover:underline"
+              >
+                Who can see a session?
+              </Link>
             </div>
           </div>
         </div>

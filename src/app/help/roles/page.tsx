@@ -19,6 +19,7 @@ import {
   MarketingPageShell,
   PageCtaRow,
 } from "@/components/landing/marketing-page-shell";
+import { WorkspaceHelpView } from "@/components/workspace-help-view";
 
 export const metadata: Metadata = {
   title: "Roles & permissions",
@@ -164,6 +165,19 @@ export default function HelpRolesPage() {
               </div>
             ))}
           </dl>
+        </Container>
+      </section>
+
+      <section
+        id="workspaces"
+        data-testid="workspaces-help"
+        className="bg-[var(--bg-soft)] pb-16 pt-4 sm:pb-20 sm:pt-8"
+      >
+        <Container>
+          <header className="mb-8 max-w-[40rem]">
+            <h2 className="page-h2">Workspaces, organizations, and guests</h2>
+          </header>
+          <WorkspaceHelpView />
         </Container>
       </section>
 

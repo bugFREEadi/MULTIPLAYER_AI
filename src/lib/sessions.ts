@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { sessionMembers, sessions, users } from "@/db/schema";
+import { sessionMembers, sessions, users, orgMemberships } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
 import { getSessionAccess } from "@/lib/session-access";
@@ -17,6 +17,7 @@ export type SessionMemberPublic = {
   isGuest: boolean | null;
   isExternal: boolean | null;
   guestOrgName: string | null;
+  orgRole: string | null;
 };
 
 /**
@@ -110,6 +111,12 @@ function userOrActor(actor: ActorContext | AppUser): AppUser {
 export async function listSessionMembers(
   sessionId: string
 ): Promise<SessionMemberPublic[]> {
+  const [meta] = await db
+    .select({ orgId: sessions.orgId })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+
   const rows = await db
     .select({
       userId: sessionMembers.userId,
@@ -119,9 +126,19 @@ export async function listSessionMembers(
       guestOrgName: sessionMembers.guestOrgName,
       name: users.name,
       email: users.email,
+      orgRole: orgMemberships.orgRole,
     })
     .from(sessionMembers)
     .innerJoin(users, eq(users.id, sessionMembers.userId))
+    .leftJoin(
+      orgMemberships,
+      meta?.orgId
+        ? and(
+            eq(orgMemberships.userId, sessionMembers.userId),
+            eq(orgMemberships.orgId, meta.orgId)
+          )
+        : sql`false`
+    )
     .where(eq(sessionMembers.sessionId, sessionId));
 
   return rows.map((row) => ({
@@ -132,5 +149,6 @@ export async function listSessionMembers(
     isGuest: row.isGuest,
     isExternal: row.isExternal,
     guestOrgName: row.guestOrgName,
+    orgRole: row.orgRole ?? null,
   }));
 }

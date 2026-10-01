@@ -1,9 +1,8 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { streamAgentTurnResponse } from "@/lib/agent-loop";
-import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
 import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints";
 import { appendSessionEvent } from "@/lib/events";
-import { requireSessionPermission } from "@/lib/rbac";
+import { assertCanSendUserMessage } from "@/lib/send-block";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -22,18 +21,9 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    const { session } = await requireSessionPermission(
-      user,
-      sessionId,
-      "user_message.write"
-    );
+    const { session } = await assertCanSendUserMessage(user, sessionId);
 
-    const { assertIsController, touchLastActive } = await import(
-      "@/lib/session-control"
-    );
-    await assertIsController(sessionId, user.id);
-
-    await assertOrgBudgetAllowsNewWork(session.orgId);
+    const { touchLastActive } = await import("@/lib/session-control");
 
     const body = (await request.json().catch(() => null)) as {
       prompt?: unknown;

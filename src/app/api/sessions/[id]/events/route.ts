@@ -1,9 +1,8 @@
 import { jsonError, requireActor } from "@/lib/auth";
 import { runAgentTurn } from "@/lib/agent-loop";
-import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
 import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints";
 import { appendSessionEvent, listSessionEvents } from "@/lib/events";
-import { requireSessionPermission } from "@/lib/rbac";
+import { assertCanSendUserMessage } from "@/lib/send-block";
 import { requireSessionAccess } from "@/lib/sessions";
 
 type RouteContext = {
@@ -46,19 +45,11 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const { id: sessionId } = await context.params;
     const actor = await requireActor({ sessionId });
-    const { session, membership } = await requireSessionPermission(
+    const { session } = await assertCanSendUserMessage(
       actor.user,
       sessionId,
-      "user_message.write",
       actor.guestSessionId
     );
-
-    const { assertIsController, touchLastActive } = await import(
-      "@/lib/session-control"
-    );
-    await assertIsController(sessionId, actor.user.id);
-
-    await assertOrgBudgetAllowsNewWork(session.orgId);
 
     const body = (await request.json().catch(() => null)) as {
       event_type?: unknown;
@@ -95,6 +86,7 @@ export async function POST(request: Request, context: RouteContext) {
       payload,
     });
 
+    const { touchLastActive } = await import("@/lib/session-control");
     await touchLastActive(sessionId, actor.user.id);
 
     const { paused, checkpoint } = await maybeRaiseCheckpointForUserMessage({

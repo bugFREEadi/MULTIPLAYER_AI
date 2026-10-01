@@ -19,6 +19,7 @@ import {
   type Role,
 } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { WorkspaceHelpView } from "@/components/workspace-help-view";
 import { WHO_CAN_SEE, ACCESS_FAQ } from "@/lib/workspace-help";
 
 type Props = {
@@ -39,6 +40,7 @@ export function RolesDrawer({
   const mode: ControlMode = controlMode ?? "request";
   const [selectedRole, setSelectedRole] = useState<Role>(role ?? "owner");
   const [helpOpen, setHelpOpen] = useState(false);
+  const [personalOpen, setPersonalOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -89,6 +91,19 @@ export function RolesDrawer({
                 <Link href="/help/roles#who-can-see" className="text-[#E85D33]">
                   Learn more
                 </Link>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              data-testid="roles-personal-vs-team"
+              className="mt-3 text-sm font-medium text-[#E85D33]"
+              onClick={() => setPersonalOpen((open) => !open)}
+            >
+              Personal vs team
+            </button>
+            {personalOpen ? (
+              <div className="mt-3">
+                <WorkspaceHelpView />
               </div>
             ) : null}
           </div>
