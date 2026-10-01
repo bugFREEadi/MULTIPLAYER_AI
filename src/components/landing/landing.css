@@ -413,6 +413,82 @@
   padding-block: 0.625rem;
 }
 
+/* Cream bar and cream sheet: ink. Light type only on data-tone="light". */
+.landing-nav[data-tone="ink"] .landing-nav-brand,
+.landing-nav-sheet .landing-nav-brand {
+  color: #141414;
+}
+
+.landing-nav[data-tone="light"] .landing-nav-brand {
+  color: #f5f3ee;
+}
+
+.landing-nav[data-tone="ink"] .landing-nav-link,
+.landing-nav-sheet .landing-nav-link,
+.landing-nav[data-tone="ink"] .landing-nav-ghost {
+  color: #5c5a55;
+}
+
+.landing-nav[data-tone="ink"] .landing-nav-link:hover,
+.landing-nav[data-tone="ink"] .landing-nav-link:active,
+.landing-nav[data-tone="ink"] .landing-nav-link:focus,
+.landing-nav[data-tone="ink"] .landing-nav-link:focus-visible,
+.landing-nav-sheet .landing-nav-link:hover,
+.landing-nav-sheet .landing-nav-link:active,
+.landing-nav-sheet .landing-nav-link:focus,
+.landing-nav-sheet .landing-nav-link:focus-visible,
+.landing-nav[data-tone="ink"] .landing-nav-ghost:hover,
+.landing-nav[data-tone="ink"] .landing-nav-ghost:active,
+.landing-nav[data-tone="ink"] .landing-nav-ghost:focus,
+.landing-nav[data-tone="ink"] .landing-nav-ghost:focus-visible {
+  color: #141414;
+}
+
+.landing-nav[data-tone="light"] .landing-nav-link,
+.landing-nav[data-tone="light"] .landing-nav-ghost {
+  color: #a8a59e;
+}
+
+.landing-nav[data-tone="light"] .landing-nav-link:hover,
+.landing-nav[data-tone="light"] .landing-nav-link:active,
+.landing-nav[data-tone="light"] .landing-nav-link:focus,
+.landing-nav[data-tone="light"] .landing-nav-link:focus-visible,
+.landing-nav[data-tone="light"] .landing-nav-ghost:hover,
+.landing-nav[data-tone="light"] .landing-nav-ghost:active,
+.landing-nav[data-tone="light"] .landing-nav-ghost:focus,
+.landing-nav[data-tone="light"] .landing-nav-ghost:focus-visible {
+  color: #f5f3ee;
+  background-color: transparent;
+}
+
+.landing-nav[data-tone="light"] .landing-nav-ghost:hover,
+.landing-nav[data-tone="light"] .landing-nav-ghost:active,
+.landing-nav[data-tone="light"] .landing-nav-ghost:focus-visible {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.landing-nav .landing-nav-cta,
+.landing-nav .landing-nav-cta:hover,
+.landing-nav .landing-nav-cta:active,
+.landing-nav .landing-nav-cta:focus,
+.landing-nav .landing-nav-cta:focus-visible,
+.landing-nav-sheet .landing-nav-cta,
+.landing-nav-sheet .landing-nav-cta:hover,
+.landing-nav-sheet .landing-nav-cta:active,
+.landing-nav-sheet .landing-nav-cta:focus,
+.landing-nav-sheet .landing-nav-cta:focus-visible {
+  color: #fff;
+  background-color: #e85d33;
+}
+
+.landing-nav a:focus-visible,
+.landing-nav button:focus-visible,
+.landing-nav-sheet a:focus-visible,
+.landing-nav-sheet button:focus-visible {
+  outline: 2px solid #e85d33;
+  outline-offset: 2px;
+}
+
 /* Brief accent pulse when deep-linked via hash (e.g. #team-memory) */
 @keyframes pillar-hash-pulse {
   0%,
