@@ -66,6 +66,8 @@ export const users = pgTable("users", {
   activeOrgId: uuid("active_org_id").references(() => orgs.id),
   name: text("name"),
   email: text("email"),
+  /** Throttled presence (at most once / 60s) from the shared actor helper. */
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   /** Set when Path A (invite join) or Path B onboarding finishes. */
   onboardingCompletedAt: timestamp("onboarding_completed_at", {
     withTimezone: true,

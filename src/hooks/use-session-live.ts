@@ -54,6 +54,8 @@ export function useSessionLiveChannel(
     if (!enabled || !sessionId) return;
 
     const abort = new AbortController();
+    const onWorkspace = () => abort.abort();
+    window.addEventListener("workspace-changed", onWorkspace);
     let attempt = 0;
 
     void (async () => {
@@ -134,7 +136,7 @@ export function useSessionLiveChannel(
           if (abort.signal.aborted) return;
           console.warn("[live] stream ended; reconnecting");
         } catch (err) {
-          if ((err as Error).name === "AbortError") return;
+          if (abort.signal.aborted || (err as Error).name === "AbortError") return;
           console.error("[live] connection error", err);
         }
 
@@ -148,6 +150,9 @@ export function useSessionLiveChannel(
       }
     })();
 
-    return () => abort.abort();
+    return () => {
+      window.removeEventListener("workspace-changed", onWorkspace);
+      abort.abort();
+    };
   }, [sessionId, enabled]);
 }

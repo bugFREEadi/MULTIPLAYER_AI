@@ -4,7 +4,10 @@ import {
   sessionChannel,
 } from "@/lib/realtime";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
-import { requireSessionAccess } from "@/lib/sessions";
+import {
+  requireSessionAccess,
+  sessionMemberStillPresent,
+} from "@/lib/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -102,12 +105,15 @@ export async function GET(request: Request, context: RouteContext) {
           send("ping", { t: Date.now() });
           void (async () => {
             try {
-              // Re-check membership each heartbeat — removed org members lose access live
-              await requireSessionAccess(
-                actor.user,
+              // Fallback only. access_revoked is the fast path.
+              // One PK read on session_members; do not run the full access stack.
+              const still = await sessionMemberStillPresent(
                 sessionId,
-                actor.guestSessionId
+                actor.user.id
               );
+              if (!still) {
+                throw new Error("membership gone");
+              }
               await touchLastSeen(sessionId, actor.user.id);
             } catch {
               let orgName: string | null = null;

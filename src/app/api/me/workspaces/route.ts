@@ -1,9 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import {
-  getActiveWorkspace,
-  listUserWorkspaces,
-  setActiveWorkspace,
-} from "@/lib/workspace";
+import { getActiveWorkspace, listUserWorkspaces } from "@/lib/workspace";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/me/workspaces — Personal first, then Team organizations.
@@ -13,10 +11,13 @@ export async function GET() {
     const user = await requireAppUser();
     const active = await getActiveWorkspace(user);
     const workspaces = await listUserWorkspaces(user.id, active.org.id);
-    return Response.json({
-      activeOrgId: active.org.id,
-      workspaces,
-    });
+    return Response.json(
+      {
+        activeOrgId: active.org.id,
+        workspaces,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     return jsonError(error);
   }

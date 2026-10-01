@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { UserAccountMenu } from "@/components/user-account-menu";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import {
@@ -89,8 +89,8 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       },
       {
         href: "/settings/organization",
-        label: "Organization",
-        section: "organization",
+        label: "Team settings",
+        section: "team",
         icon: Users,
       },
     ],
@@ -116,8 +116,41 @@ export function AppShell({
 }) {
   const pathname = usePathname() || "";
 
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "PageDown" && e.key !== "PageUp" && e.key !== " ") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, button, a, [contenteditable='true']"
+        )
+      ) {
+        return;
+      }
+      const main = document.getElementById("app-main");
+      if (!main) return;
+      let nested: HTMLElement | null = target;
+      while (nested && nested !== main) {
+        const oy = getComputedStyle(nested).overflowY;
+        if (
+          (oy === "auto" || oy === "scroll") &&
+          nested.scrollHeight > nested.clientHeight + 1
+        ) {
+          return;
+        }
+        nested = nested.parentElement;
+      }
+      e.preventDefault();
+      const delta =
+        e.key === "PageUp" ? -main.clientHeight * 0.85 : main.clientHeight * 0.85;
+      main.scrollBy({ top: delta, behavior: "smooth" });
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <div className="flex h-screen min-h-0 bg-[var(--background)] text-[var(--foreground)]">
+    <div className="flex h-screen min-h-0 overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
       <aside
         data-testid="app-sidebar"
         className="flex w-[244px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
@@ -174,13 +207,18 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {headerRight ? (
           <div className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-[var(--border-subtle)] bg-[var(--background)] px-6">
             {headerRight}
           </div>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+        <div
+          id="app-main"
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

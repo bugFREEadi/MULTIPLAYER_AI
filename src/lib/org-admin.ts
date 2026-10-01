@@ -158,21 +158,11 @@ export async function listOrgMembers(opts: {
   // Guests never appear (clerkId guest:…)
   const filtered = rows.filter((r) => !r.clerkId.startsWith("guest:"));
 
-  const lastActiveByUser = await db.execute(sql`
-    SELECT sm.user_id, MAX(sm.last_active_at) AS last_active
-    FROM session_members sm
-    JOIN sessions s ON s.id = sm.session_id
-    WHERE s.org_id = ${opts.orgId}
-    GROUP BY sm.user_id
-  `);
-  const lastMap = new Map<string, string | null>();
-  const lastRows = (Array.isArray(lastActiveByUser)
-    ? lastActiveByUser
-    : (lastActiveByUser as { rows: Array<{ user_id: string; last_active: string | null }> })
-        .rows) as Array<{ user_id: string; last_active: string | null }>;
-  for (const r of lastRows) {
-    lastMap.set(r.user_id, r.last_active);
-  }
+  const { getLastActive } = await import("@/lib/last-active");
+  const lastPairs = await Promise.all(
+    filtered.map(async (r) => [r.userId, await getLastActive(r.userId, opts.orgId)] as const)
+  );
+  const lastMap = new Map<string, Date | null>(lastPairs);
 
   let members: OrgMemberPublic[] = filtered.map((r) => ({
     userId: r.userId,
@@ -180,9 +170,7 @@ export async function listOrgMembers(opts: {
     email: r.email,
     orgRole: (r.orgRole as OrgRole) || "member",
     joinedAt: r.joinedAt?.toISOString() ?? null,
-    lastActiveAt: lastMap.get(r.userId)
-      ? new Date(lastMap.get(r.userId)!).toISOString()
-      : null,
+    lastActiveAt: lastMap.get(r.userId)?.toISOString() ?? null,
     isYou: r.userId === opts.actor.id,
   }));
 

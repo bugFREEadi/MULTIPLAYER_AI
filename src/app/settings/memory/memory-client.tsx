@@ -274,6 +274,12 @@ export default function MemoryCurationClient() {
   useEffect(() => {
     setLoading(true);
     void load();
+    const onWs = () => {
+      setLoading(true);
+      void load();
+    };
+    window.addEventListener("workspace-changed", onWs);
+    return () => window.removeEventListener("workspace-changed", onWs);
   }, [load]);
 
   async function curate(id: string, status: "curated" | "rejected") {

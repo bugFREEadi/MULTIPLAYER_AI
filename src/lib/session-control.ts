@@ -2,7 +2,7 @@
  * Session control v2 — role vs controller split.
  * Control actions NEVER rewrite session_members.role.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { controlRequests, sessionMembers, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
@@ -119,7 +119,10 @@ export async function touchLastSeen(
       and(
         eq(sessionMembers.sessionId, sessionId),
         eq(sessionMembers.userId, userId),
-        sql`(${sessionMembers.lastSeenAt} IS NULL OR ${sessionMembers.lastSeenAt} < ${throttleBefore})`
+        or(
+          isNull(sessionMembers.lastSeenAt),
+          lt(sessionMembers.lastSeenAt, throttleBefore)
+        )
       )
     );
 }

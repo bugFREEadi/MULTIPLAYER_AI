@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { useToast } from "@/components/app-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -75,6 +76,7 @@ function MetaPill({
 
 export default function SessionsPageClient() {
   const router = useRouter();
+  const { toast } = useToast();
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [customTemplates, setCustomTemplates] = useState<CustomTemplateInfo[]>(
@@ -124,18 +126,30 @@ export default function SessionsPageClient() {
 
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      const removed = params.get("removed");
+      if (removed) {
+        toast(`You were removed from ${removed}`);
+        params.delete("removed");
+        const qs = params.toString();
+        window.history.replaceState(
+          null,
+          "",
+          qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+        );
+        sessionStorage.removeItem("mp_toast");
+        return;
+      }
       const raw = sessionStorage.getItem("mp_toast");
       if (!raw) return;
-      sessionStorage.removeItem("mp_toast");
       const parsed = JSON.parse(raw) as { message?: string };
-      if (parsed.message) {
-        setError(parsed.message);
-        window.setTimeout(() => setError(null), 6000);
-      }
+      if (parsed.message) toast(parsed.message);
+      // Keep the entry briefly so a Strict Mode remount can still show it.
+      window.setTimeout(() => sessionStorage.removeItem("mp_toast"), 800);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const onWorkspace = () => {

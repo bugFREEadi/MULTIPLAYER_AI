@@ -187,6 +187,9 @@ export default function PatternsClient() {
 
   useEffect(() => {
     void load();
+    const onWs = () => void load();
+    window.addEventListener("workspace-changed", onWs);
+    return () => window.removeEventListener("workspace-changed", onWs);
   }, [load]);
 
   async function onCreate(e: FormEvent) {

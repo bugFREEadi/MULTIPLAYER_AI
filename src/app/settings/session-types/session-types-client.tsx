@@ -182,6 +182,9 @@ export default function SessionTypesClient() {
 
   useEffect(() => {
     void load();
+    const onWs = () => void load();
+    window.addEventListener("workspace-changed", onWs);
+    return () => window.removeEventListener("workspace-changed", onWs);
   }, [load]);
 
   function resetForm() {
