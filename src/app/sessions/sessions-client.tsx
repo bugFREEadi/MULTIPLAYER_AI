@@ -3,7 +3,7 @@
 import { ArrowUpRight, MessagesSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 import { useToast } from "@/components/app-toast";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +23,7 @@ import {
 import { myAccessLabel, SESSION_LIST_ACCESS_NOTE } from "@/lib/workspace-help";
 
 type SessionAccessMeta = {
-  source: "member" | "team_admin" | "team";
+  source: "member" | "team_admin" | "team" | "guest";
   role: string;
   generalAccess: string;
   explicitMember: boolean;
@@ -62,6 +62,27 @@ type CustomTemplateInfo = {
   description: string | null;
   slug: string;
 };
+
+function sessionInView(
+  session: SessionRow,
+  listTab: "shared" | "all",
+  listFilter: "all" | "private" | "team" | "mine",
+  team: boolean
+) {
+  if (!team) return true;
+  if (listTab === "shared" && session.access?.source !== "member") return false;
+  const general = session.access?.generalAccess;
+  if (listFilter === "private" && general !== "private") return false;
+  if (listFilter === "team" && general !== "team") return false;
+  if (listFilter === "mine" && session.access?.role !== "owner") return false;
+  return true;
+}
+
+function listControlClass(active: boolean) {
+  return active
+    ? "rounded-[6px] border border-transparent bg-[#EFEBE3] px-3 py-1.5 text-sm font-medium text-[#141414]"
+    : "rounded-[6px] border border-[#E6E2D9] px-3 py-1.5 text-sm text-[#5C5A55]";
+}
 
 function StatusBadge({ status }: { status: string }) {
   const isLive = status === "active";
@@ -132,6 +153,14 @@ export default function SessionsPageClient() {
     "all"
   );
   const [whoCanSee, setWhoCanSee] = useState<"private" | "team">("team");
+  const teamList = workspace?.kind === "team";
+  const visibleSessions = useMemo(
+    () =>
+      sessions.filter((session) =>
+        sessionInView(session, listTab, listFilter, teamList)
+      ),
+    [sessions, listTab, listFilter, teamList]
+  );
 
   const loadSessions = useCallback(async () => {
     setError(null);
@@ -680,8 +709,9 @@ export default function SessionsPageClient() {
               <button
                 type="button"
                 data-testid="tab-shared-with-me"
-                className="rounded-[6px] border border-[#E6E2D9] px-3 py-1.5 text-sm"
+                className={listControlClass(listTab === "shared")}
                 data-active={listTab === "shared"}
+                aria-pressed={listTab === "shared"}
                 onClick={() => setListTab("shared")}
               >
                 Shared with me
@@ -689,8 +719,9 @@ export default function SessionsPageClient() {
               <button
                 type="button"
                 data-testid="tab-all-team-sessions"
-                className="rounded-[6px] border border-[#E6E2D9] px-3 py-1.5 text-sm"
+                className={listControlClass(listTab === "all")}
                 data-active={listTab === "all"}
+                aria-pressed={listTab === "all"}
                 onClick={() => setListTab("all")}
               >
                 All team sessions
@@ -709,8 +740,9 @@ export default function SessionsPageClient() {
                   key={id}
                   type="button"
                   data-testid={`filter-${id}`}
-                  className="rounded-[6px] px-2 py-1 text-xs text-[#5C5A55]"
+                  className={listControlClass(listFilter === id)}
                   data-active={listFilter === id}
+                  aria-pressed={listFilter === id}
                   onClick={() => setListFilter(id)}
                 >
                   {label}
@@ -760,23 +792,20 @@ export default function SessionsPageClient() {
               {workspace?.kind === "personal" ? "Your sessions" : "Sessions"}
             </h2>
             <span className="text-xs text-[var(--text-tertiary)] tabular-nums">
-              {sessions.length} {sessions.length === 1 ? "session" : "sessions"}
+              {visibleSessions.length}{" "}
+              {visibleSessions.length === 1 ? "session" : "sessions"}
             </span>
           </div>
+          {visibleSessions.length === 0 ? (
+            <div
+              className="app-card border-dashed border-[var(--border)] px-6 py-16 text-center"
+              data-testid="sessions-filter-empty"
+            >
+              <p className="text-sm text-[#5C5A55]">No sessions in this view</p>
+            </div>
+          ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {sessions
-              .filter((session) => {
-                if (workspace?.kind !== "team") return true;
-                if (listTab === "shared" && session.access?.source !== "member") {
-                  return false;
-                }
-                const general = session.access?.generalAccess ?? session.generalAccess;
-                if (listFilter === "private" && general !== "private") return false;
-                if (listFilter === "team" && general !== "team") return false;
-                if (listFilter === "mine" && session.access?.role !== "owner") return false;
-                return true;
-              })
-              .map((session) => (
+            {visibleSessions.map((session) => (
               <li key={session.id} data-testid="session-row">
                 <Link
                   href={`/sessions/${session.id}`}
@@ -788,7 +817,7 @@ export default function SessionsPageClient() {
                     </p>
                     <div className="mt-3 mb-5 flex flex-wrap items-center gap-2">
                       <span data-testid="session-access-icon">
-                        {(session.access?.generalAccess ?? session.generalAccess) === "team"
+                        {session.access?.generalAccess === "team"
                           ? "👥"
                           : "🔒"}
                       </span>
@@ -822,6 +851,7 @@ export default function SessionsPageClient() {
               </li>
             ))}
           </ul>
+          )}
           </section>
         )}
       </div>
