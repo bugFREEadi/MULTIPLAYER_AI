@@ -3,14 +3,8 @@ import { db } from "@/db";
 import { sessionMembers, sessions, users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
-import {
-  assertGuestSessionScope,
-  isGuestClerkId,
-} from "@/lib/guest-auth";
-import {
-  maybeAutoSwitchWorkspaceForSession,
-  userIsOrgMember,
-} from "@/lib/workspace";
+import { getSessionAccess } from "@/lib/session-access";
+import { maybeAutoSwitchWorkspaceForSession } from "@/lib/workspace";
 
 export type SessionRow = typeof sessions.$inferSelect;
 export type MembershipRow = typeof sessionMembers.$inferSelect;
@@ -26,98 +20,58 @@ export type SessionMemberPublic = {
 };
 
 /**
- * Membership is the access grant. Guests are additionally constrained to:
- * - the single session on their magic-link cookie
- * - client_facing visibility only (internal_only never accessible)
- *
- * Org teammates must also be a member of the session's Team/Personal workspace
- * (org_memberships). External collaborators and guests keep session-only access.
- * Opening a session in another of the user's workspaces auto-switches active_org_id.
+ * One choke point for session access.
+ * Explicit session members keep their role. Team Owners/Admins can view every
+ * team session as Observer. Team-visible sessions grant team_access_role.
+ * Guests stay on the magic-link path. Personal sessions are invite-only.
  */
 export async function requireSessionAccess(
   user: AppUser,
   sessionId: string,
   guestSessionId?: string | null
 ) {
-  const [session] = await db
-    .select()
-    .from(sessions)
-    .where(eq(sessions.id, sessionId))
-    .limit(1);
+  const access = await getSessionAccess(user, sessionId, guestSessionId);
 
-  if (!session) {
+  if (!access.session || access.notFound) {
     throw new AuthError("Session not found", 404);
   }
 
-  const guest = isGuestClerkId(user.clerkId) || Boolean(guestSessionId);
-  if (guest) {
-    if (guestSessionId) {
-      assertGuestSessionScope(guestSessionId, sessionId);
+  if (!access.canView || !access.membership) {
+    if (access.requestAccess) {
+      throw new AuthError("This session is private.", 403, {
+        code: "request_access",
+        details: {
+          reason: "request_access",
+          orgName: access.orgName,
+        },
+      });
     }
-    if (session.visibility === "internal_only") {
+    const guest = Boolean(guestSessionId);
+    if (guest || access.explicit?.isGuest || access.explicit?.isExternal) {
       throw new AuthError(
         "Forbidden: internal_only sessions are not visible to guests",
         403
       );
     }
+    throw new AuthError("Session not found", 404);
   }
 
-  const [membership] = await db
-    .select()
-    .from(sessionMembers)
-    .where(
-      and(
-        eq(sessionMembers.sessionId, sessionId),
-        eq(sessionMembers.userId, user.id)
-      )
-    )
-    .limit(1);
-
-  if (!membership) {
-    const who = guest
-      ? "this guest identity"
-      : "your account";
-    throw new AuthError(
-      `Forbidden: ${who} is not a member of this session — ask an owner/pilot to invite you, or open a session you belong to`,
-      403
-    );
-  }
-
-  if (membership.isGuest && session.visibility === "internal_only") {
-    throw new AuthError(
-      "Forbidden: internal_only sessions are not visible to guests",
-      403
-    );
-  }
-
-  if (membership.isExternal && session.visibility === "internal_only") {
-    throw new AuthError(
-      "Forbidden: internal_only sessions are not visible to external collaborators",
-      403
-    );
-  }
-
-  // Org teammates auto-switch to the session's workspace when they belong to it.
-  // External / guest / legacy session-only members keep membership-only access
-  // (no org_membership required — mirrors prior collaborator behavior).
   if (
-    !guest &&
-    !membership.isGuest &&
-    !membership.isExternal &&
-    session.orgId
+    access.source !== "guest" &&
+    !access.membership.isGuest &&
+    !access.membership.isExternal &&
+    access.session.orgId &&
+    access.teamRole
   ) {
-    const inOrg = await userIsOrgMember(session.orgId, user.id);
-    if (inOrg) {
-      await maybeAutoSwitchWorkspaceForSession({
-        user,
-        sessionOrgId: session.orgId,
-        isGuest: false,
-        isExternal: false,
-      });
-    }
+    await maybeAutoSwitchWorkspaceForSession({
+      user,
+      sessionOrgId: access.session.orgId,
+      isGuest: false,
+      isExternal: false,
+    });
   }
 
-  return { session, membership };
+  return { session: access.session, membership: access.membership, access };
 }
 
 /**

@@ -27,6 +27,10 @@ export const orgs = pgTable("orgs", {
   name: text("name").notNull(),
   /** personal = solo/freelancer; team = shared Team organization */
   kind: text("kind").notNull().default("personal"),
+  /** Default General access for new team sessions: private | team. */
+  defaultSessionVisibility: text("default_session_visibility")
+    .notNull()
+    .default("team"),
   createdBy: uuid("created_by").references((): AnyPgColumn => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
@@ -88,6 +92,15 @@ export const sessions = pgTable("sessions", {
   status: text("status").notNull().default("active"),
   sessionTemplate: text("session_template"),
   visibility: text("visibility").notNull().default("internal_only"),
+  /**
+   * General access (Figma-style). private = invited people only;
+   * team = every team member, at team_access_role.
+   * Distinct from `visibility` (internal_only | client_facing), which still
+   * gates guests and external collaborators.
+   */
+  generalAccess: text("general_access").notNull().default("private"),
+  /** observer | reviewer — default role when general_access is team. */
+  teamAccessRole: text("team_access_role").notNull().default("observer"),
   parentSessionId: uuid("parent_session_id").references(
     (): AnyPgColumn => sessions.id
   ),
@@ -120,6 +133,31 @@ export const sessions = pgTable("sessions", {
   controlMode: text("control_mode").notNull().default("request"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+export const sessionAccessRequests = pgTable(
+  "session_access_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    requestedRole: text("requested_role").notNull(),
+    status: text("status").notNull().default("pending"),
+    resolvedBy: uuid("resolved_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("session_access_requests_session_status_idx").on(
+      table.sessionId,
+      table.status
+    ),
+    index("session_access_requests_user_idx").on(table.userId, table.sessionId),
+  ]
+);
 
 export const sessionMembers = pgTable(
   "session_members",

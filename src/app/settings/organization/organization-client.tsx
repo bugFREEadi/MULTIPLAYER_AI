@@ -30,6 +30,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import { useSwitchWorkspace } from "@/hooks/use-switch-workspace";
 import {
@@ -42,6 +43,7 @@ import {
   workspaceDisplayName,
 } from "@/lib/team-labels";
 import { cn } from "@/lib/utils";
+import { FIGMA_ANALOGY, WHO_CAN_SEE } from "@/lib/workspace-help";
 
 type OrgInfo = { id: string; name: string; kind: string };
 
@@ -610,6 +612,9 @@ export default function OrganizationSettingsClient({
               <HelpCircle className="size-3.5" />
               Team vs session — who sees what?
             </button>
+            {!personal && canManage ? (
+              <SessionDefaults orgId={org.id} />
+            ) : null}
           </div>
 
           <div className="relative">
@@ -1416,28 +1421,24 @@ export default function OrganizationSettingsClient({
                 </tr>
               </thead>
               <tbody className="text-[#141414]">
-                <tr className="border-b border-[#E6E2D9]/70">
-                  <td className="py-1.5">Drafts</td>
-                  <td className="py-1.5">Personal workspace</td>
-                </tr>
-                <tr className="border-b border-[#E6E2D9]/70">
-                  <td className="py-1.5">Team / Organization</td>
-                  <td className="py-1.5">Team workspace</td>
-                </tr>
-                <tr className="border-b border-[#E6E2D9]/70">
-                  <td className="py-1.5">File</td>
-                  <td className="py-1.5">Session</td>
-                </tr>
-                <tr className="border-b border-[#E6E2D9]/70">
-                  <td className="py-1.5">Anyone in the team can view</td>
-                  <td className="py-1.5">Everyone in Team (Part B)</td>
-                </tr>
-                <tr>
-                  <td className="py-1.5">Guest on one file</td>
-                  <td className="py-1.5">Guest by link, one session</td>
-                </tr>
+                {FIGMA_ANALOGY.map((row) => (
+                  <tr key={row.figma} className="border-b border-[#E6E2D9]/70">
+                    <td className="py-1.5">{row.figma}</td>
+                    <td className="py-1.5">{row.here}</td>
+                  </tr>
+                ))}
+                {WHO_CAN_SEE.slice(0, 1).map((row) => (
+                  <tr key={row.who}>
+                    <td className="py-1.5" colSpan={2}>
+                      {row.who}: private {row.private}; team {row.team}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
+            <Link href="/help/roles#who-can-see" className="mt-3 inline-block text-[13px] text-[#E85D33] hover:underline">
+              Learn more
+            </Link>
             <div className="mt-3 flex items-center gap-2 text-[12px] text-[#5C5A55]">
               <Shield className="size-3.5" />
               Driving always needs an explicit session role (Owner / Pilot /
@@ -1446,6 +1447,55 @@ export default function OrganizationSettingsClient({
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function SessionDefaults({ orgId }: { orgId: string }) {
+  const { toast } = useToast();
+  const [value, setValue] = useState<"private" | "team">("team");
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch(`/api/orgs/${orgId}`);
+      const data = (await res.json().catch(() => null)) as {
+        org?: { defaultSessionVisibility?: string };
+      } | null;
+      const next = data?.org?.defaultSessionVisibility;
+      if (next === "private" || next === "team") setValue(next);
+    })();
+  }, [orgId]);
+
+  return (
+    <div className="mt-4" data-testid="session-defaults">
+      <p className="text-[12px] font-medium text-[#141414]">Session defaults</p>
+      <p className="mt-1 text-[12px] text-[#5C5A55]">
+        Who can see new team sessions.
+      </p>
+      <Select
+        value={value}
+        onValueChange={(next) => {
+          const visibility = next === "private" ? "private" : "team";
+          setValue(visibility);
+          void fetch(`/api/orgs/${orgId}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ defaultSessionVisibility: visibility }),
+          }).then((res) => {
+            if (res.ok) toast("Session defaults saved");
+          });
+        }}
+      >
+        <SelectTrigger data-testid="session-default-visibility" className="mt-2 w-64">
+          <SelectValue>
+            {value === "team" ? "Everyone in the team" : "Only people invited"}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="team">Everyone in the team</SelectItem>
+          <SelectItem value="private">Only people invited</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   );
 }

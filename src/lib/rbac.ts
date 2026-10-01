@@ -51,9 +51,18 @@ export function assertSessionPermission(
     );
   }
   if (!roleAllows(membership.role, action)) {
+    const code =
+      action === "user_message.write"
+        ? "role_cannot_send"
+        : action === "suggestion.write"
+          ? "role_cannot_suggest"
+          : action === "session.take_control"
+            ? "role_cannot_take_control"
+            : undefined;
     throw new AuthError(
       `Forbidden: role '${membership.role}' cannot perform '${action}'`,
-      403
+      403,
+      code ? { code } : undefined
     );
   }
 }

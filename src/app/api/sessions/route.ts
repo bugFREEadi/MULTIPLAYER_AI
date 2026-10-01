@@ -14,6 +14,7 @@ import {
   getOrgSessionTemplate,
   seedCustomTemplateStateEvent,
 } from "@/lib/org-session-templates";
+import { listAccessibleSessions } from "@/lib/session-access";
 import {
   isSessionTemplateId,
   SESSION_TEMPLATES,
@@ -90,7 +91,17 @@ export async function GET() {
       }
     }
 
-    const conditions = [eq(sessions.orgId, orgId)];
+    const accessible = await listAccessibleSessions(actor.user.id, orgId);
+    const accessById = new Map(accessible.map((row) => [row.id, row]));
+
+    const conditions = [
+      accessible.length > 0
+        ? inArray(
+            sessions.id,
+            accessible.map((row) => row.id)
+          )
+        : eq(sessions.id, "00000000-0000-0000-0000-000000000000"),
+    ];
     if (collabIds.length > 0) {
       conditions.push(inArray(sessions.id, collabIds));
     }
@@ -115,7 +126,18 @@ export async function GET() {
       return true;
     });
 
-    return Response.json({ sessions: visible });
+    return Response.json({
+      sessions: visible.map((session) => ({
+        ...session,
+        access: accessById.get(session.id) ?? null,
+      })),
+      workspace: {
+        id: org.id,
+        name: org.name,
+        kind: org.kind,
+        defaultSessionVisibility: org.defaultSessionVisibility,
+      },
+    });
   } catch (error) {
     return jsonError(error);
   }
@@ -134,15 +156,18 @@ export async function POST(request: Request) {
     let orgSessionTemplateId: string | null = null;
     let agentId: string | null = null;
     let subject: string | null = null;
+    let body: {
+      title?: unknown;
+      session_template?: unknown;
+      org_session_template_id?: unknown;
+      agent_id?: unknown;
+      subject?: unknown;
+      general_access?: unknown;
+      team_access_role?: unknown;
+    } | null = null;
     const contentType = request.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
-      const body = (await request.json().catch(() => null)) as {
-        title?: unknown;
-        session_template?: unknown;
-        org_session_template_id?: unknown;
-        agent_id?: unknown;
-        subject?: unknown;
-      } | null;
+      body = (await request.json().catch(() => null)) as typeof body;
       if (body?.title != null) {
         if (typeof body.title !== "string") {
           return Response.json({ error: "title must be a string" }, { status: 400 });
@@ -224,6 +249,38 @@ export async function POST(request: Request) {
             ?.defaultTitle
         : null);
 
+    let generalAccess = org.kind === "personal" ? "private" : org.defaultSessionVisibility;
+    if (generalAccess !== "private" && generalAccess !== "team") {
+      generalAccess = org.kind === "personal" ? "private" : "team";
+    }
+    const requestedAccess =
+      typeof body?.general_access === "string" ? body.general_access : null;
+    if (requestedAccess) {
+      if (requestedAccess !== "private" && requestedAccess !== "team") {
+        return Response.json(
+          { error: "general_access must be private or team" },
+          { status: 400 }
+        );
+      }
+      if (org.kind === "personal" && requestedAccess === "team") {
+        return Response.json(
+          { error: "Personal sessions are always private" },
+          { status: 409 }
+        );
+      }
+      generalAccess = requestedAccess;
+    }
+    let teamAccessRole = "observer";
+    if (typeof body?.team_access_role === "string") {
+      if (body.team_access_role !== "observer" && body.team_access_role !== "reviewer") {
+        return Response.json(
+          { error: "team_access_role must be observer or reviewer" },
+          { status: 400 }
+        );
+      }
+      teamAccessRole = body.team_access_role;
+    }
+
     const created = await db.transaction(async (tx) => {
       const [session] = await tx
         .insert(sessions)
@@ -238,6 +295,8 @@ export async function POST(request: Request) {
           controlMode: "request",
           status: "active",
           visibility: "internal_only",
+          generalAccess,
+          teamAccessRole,
         })
         .returning();
 
