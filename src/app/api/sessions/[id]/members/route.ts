@@ -4,6 +4,7 @@ import { orgMemberships, sessionMembers, users } from "@/db/schema";
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
 import { isSessionRole, requireSessionPermission } from "@/lib/rbac";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { appendSessionEvent } from "@/lib/events";
 import { findOrgMemberByEmail, userIsOrgMember } from "@/lib/workspace";
 
 type RouteContext = {
@@ -153,6 +154,20 @@ export async function POST(request: Request, context: RouteContext) {
         targetUserId: target.id,
         newRole: body.role,
       });
+      if (existing.role !== body.role) {
+        await appendSessionEvent({
+          sessionId,
+          eventType: "role_change",
+          actorId: user.id,
+          actorType: "human",
+          payload: {
+            target_user_id: target.id,
+            target_email: target.email,
+            from_role: existing.role,
+            to_role: body.role,
+          },
+        });
+      }
     } else {
       await db.insert(sessionMembers).values({
         sessionId,

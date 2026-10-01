@@ -1,0 +1,46 @@
+◇ injected env (2) from .env.local // tip: ⌘ override existing { override: true }
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+
+Running 2 tests using 1 worker
+
+(node:13816) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+◇ injected env (0) from .env.local // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  suppress all logs with { quiet: true }
+  ✓  1 [global setup] › e2e/global.setup.ts:7:6 › Clerk setup (638ms)
+(node:13893) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+◇ injected env (0) from .env.local // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+  ✘  2 [chromium] › e2e/workspace-polish.spec.ts:266:5 › session owner changes session role and the other window updates (18.1s)
+
+
+  1) [chromium] › e2e/workspace-polish.spec.ts:266:5 › session owner changes session role and the other window updates 
+
+    Error: {"error":"add 404 That user exists but is not in this workspace — invite them to the Team organization first"}
+
+      295 |     return { id: created.session.id as string };
+      296 |   }, teammateEmail);
+    > 297 |   if (!sessionId || "error" in sessionId) throw new Error(JSON.stringify(sessionId));
+          |                                                 ^
+      298 |
+      299 |   await ownerPage.goto(`/sessions/${sessionId.id}`);
+      300 |   await matePage.goto(`/sessions/${sessionId.id}`);
+        at /Users/adityashukla/Desktop/MULTIPLAYER_AI/e2e/workspace-polish.spec.ts:297:49
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/workspace-polish-session-o-bbb3c-nd-the-other-window-updates-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/workspace-polish-session-o-bbb3c-nd-the-other-window-updates-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/workspace-polish-session-o-bbb3c-nd-the-other-window-updates-chromium/error-context.md
+
+    Error Context: test-results/workspace-polish-session-o-bbb3c-nd-the-other-window-updates-chromium/error-context.md
+
+  1 failed
+    [chromium] › e2e/workspace-polish.spec.ts:266:5 › session owner changes session role and the other window updates 
+  1 passed (22.1s)

@@ -1,0 +1,48 @@
+◇ injected env (2) from .env.local // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+
+Session 72548379-30e6-4c90-98e8-6d6e091ae7c5
+=== Request mode (default) ===
+  ✓ C request creates pending
+  ✓ A denies → C not driving, cooldown set
+  ✓ C duplicate request during cooldown → 429 — 429
+  ✓ A approves → C drives; A still Owner
+=== Owner reclaim / revoke ===
+  ✓ Owner take reclaim
+  ✓ Owner revoke → A drives
+=== Pilot revoke ===
+  ✓ Pilot revoke Co-Pilot → B drives
+  ✓ Pilot cannot revoke Owner → 403 — 403
+=== Locked mode ===
+  ✓ Locked: C request → 409 — 409
+  ✓ Locked: C take → 409 — 409
+  ✓ Locked: Owner can hand to C
+=== Open mode ===
+  ✓ Open: C takes instantly
+=== Release ===
+  ✓ Release → Owner drives
+=== Downgrade while controlling ===
+  ✓ Downgrade controller → Owner
+=== Reviewer forbidden ===
+  ✓ Reviewer take → 403 — 403
+=== Composer gate (assertIsController) ===
+  ✓ Controller can write
+  ✓ Non-controller write → 403 — 403
+=== Race: two simultaneous takes (CAS) ===
+  ✓ Race: 1 success + 1 409 + 1 control_granted — controller=c665010e-6e09-46be-93a7-0686d345e180
+=== Auto-grant (idle) ===
+  ✓ Auto-grant via auto_idle
+=== Events present ===
+  ✓ Control events in timeline
+=== Alias POST /take-control ===
+  ✓ Alias /take-control == control/take — controller=c665010e-6e09-46be-93a7-0686d345e180
+
+=== Migration (from earlier run) ===
+  ✓ Migration repairedOwners — 0 (expected)
+  ✓ Migration repairedRoles — 1
+  ✓ Migration controllersBackfilled — 154
+
+=== Cleanup control harness ===
+  cleaned prefix verify-control-1790821843095
+
+24/24 passed

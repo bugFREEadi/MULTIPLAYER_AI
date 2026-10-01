@@ -1,0 +1,62 @@
+◇ injected env (2) from .env.local // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+
+E2E org-remove against http://127.0.0.1:3000 — e2e-orgrem-1790821842178
+
+  ✓ Bootstrap users via HTTP
+  ✓ Owner creates team org — 22a09831-4f51-4d05-8377-effa4c83a8d1
+  ✓ Owner invites teammate
+  ✓ Teammate accepts invite
+  ✓ Owner creates session in team — 79d77fa8-c3c8-4317-a147-477dac7495e8
+  ✓ Add teammate as Co-Pilot
+  ✓ Control mode → open
+  ✓ Teammate takes control
+  ✓ Controller is teammate before remove
+  ✓ Two SSE clients ready
+  ✓ DELETE member → 200
+  ✓ Teammate SSE access_revoked ≤1.5s — 206ms
+  ✓ Owner SSE control_revoked ≤1.5s — 145ms
+  ✓ Controller = session Owner after remove
+  ✓ Teammate GET session → 403
+  ✓ Teammate active = Personal; team gone
+  ✓ Members list no longer has teammate
+  ✓ Rename Owner → 200
+  ✓ Rename Admin → 200
+  ✓ Rename Member → 403
+  ✓ Owner promote Member → Admin 200
+  ✓ Admin promote to Admin → 403
+  ✓ Owner leave → 409
+  ✓ Member leave → 200
+  ✓ Transfer 200; previous Owner → Admin
+
+=== Cleanup ===
+  cleaned e2e-orgrem-1790821842178
+
+=== Results ===
+PASS	Bootstrap users via HTTP
+PASS	Owner creates team org (22a09831-4f51-4d05-8377-effa4c83a8d1)
+PASS	Owner invites teammate
+PASS	Teammate accepts invite
+PASS	Owner creates session in team (79d77fa8-c3c8-4317-a147-477dac7495e8)
+PASS	Add teammate as Co-Pilot
+PASS	Control mode → open
+PASS	Teammate takes control
+PASS	Controller is teammate before remove
+PASS	Two SSE clients ready
+PASS	DELETE member → 200
+PASS	Teammate SSE access_revoked ≤1.5s (206ms)
+PASS	Owner SSE control_revoked ≤1.5s (145ms)
+PASS	Controller = session Owner after remove
+PASS	Teammate GET session → 403
+PASS	Teammate active = Personal; team gone
+PASS	Members list no longer has teammate
+PASS	Rename Owner → 200
+PASS	Rename Admin → 200
+PASS	Rename Member → 403
+PASS	Owner promote Member → Admin 200
+PASS	Admin promote to Admin → 403
+PASS	Owner leave → 409
+PASS	Member leave → 200
+PASS	Transfer 200; previous Owner → Admin
+
+25/25 passed

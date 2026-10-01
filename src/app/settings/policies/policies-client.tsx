@@ -134,6 +134,9 @@ export default function CheckpointPoliciesClient() {
 
   useEffect(() => {
     void load();
+    const onWs = () => void load();
+    window.addEventListener("workspace-changed", onWs);
+    return () => window.removeEventListener("workspace-changed", onWs);
   }, [load]);
 
   function addKeyword() {

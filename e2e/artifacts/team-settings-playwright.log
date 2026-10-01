@@ -1,0 +1,23 @@
+◇ injected env (2) from .env.local // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+
+Running 7 tests using 1 worker
+
+(node:51039) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+◇ injected env (0) from .env.local // tip: ⌘ enable debugging { debug: true }
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 🔐 prevent building .env in docker: https://dotenvx.com/prebuild
+  ✓  1 [global setup] › e2e/global.setup.ts:7:6 › Clerk setup (2.3s)
+(node:51157) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+◇ injected env (0) from .env.local // tip: ◈ encrypted .env [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+  ✓  2 [chromium] › e2e/team-settings.spec.ts:120:5 › switcher: Create team lands on Team settings (7.9s)
+  ✓  3 [chromium] › e2e/team-settings.spec.ts:146:5 › switcher: hover and keyboard highlight stay ink; switching updates trigger (9.7s)
+  ✓  4 [chromium] › e2e/team-settings.spec.ts:190:5 › rename updates header and sidebar (7.8s)
+  ✓  5 [chromium] › e2e/team-settings.spec.ts:218:5 › invite appears pending then revoke (7.9s)
+  ✓  6 [chromium] › e2e/team-settings.spec.ts:233:5 › role select Member → Admin → Member (15.1s)
+  ✓  7 [chromium] › e2e/team-settings.spec.ts:313:5 › two-browser removal: teammate redirected; owner list updates (18.5s)
+
+  7 passed (1.2m)

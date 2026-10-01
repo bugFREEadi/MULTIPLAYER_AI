@@ -8,6 +8,7 @@ import { users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { isGuestClerkId, resolveGuestUser } from "@/lib/guest-auth";
 import { acceptPendingOrgInviteByEmail } from "@/lib/org-invites";
+import { touchUserLastSeen } from "@/lib/last-active";
 import { ensurePersonalWorkspace } from "@/lib/workspace";
 
 export type AppUser = typeof users.$inferSelect;
@@ -152,7 +153,9 @@ export async function requireAppUser(): Promise<AppUser> {
   }
 
   // Every user must have exactly one Personal workspace
-  return ensurePersonalWorkspace(user);
+  user = await ensurePersonalWorkspace(user);
+  void touchUserLastSeen(user.id).catch(() => {});
+  return user;
 }
 
 /**

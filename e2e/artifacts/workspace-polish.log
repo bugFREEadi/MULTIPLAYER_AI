@@ -1,0 +1,24 @@
+◇ injected env (2) from .env.local // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+
+Running 8 tests using 1 worker
+
+(node:44494) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+◇ injected env (0) from .env.local // tip: ◈ secrets for agents [www.dotenvx.com]
+◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: ⚙️  suppress all logs with { quiet: true }
+  ✓  1 [global setup] › e2e/global.setup.ts:7:6 › Clerk setup (777ms)
+(node:44571) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+◇ injected env (0) from .env.local // tip: ⌁ auth for agents [www.vestauth.com]
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+  ✓  2 [chromium] › e2e/workspace-polish.spec.ts:118:5 › team session switch to Personal closes the session and its SSE (15.8s)
+  ✓  3 [chromium] › e2e/workspace-polish.spec.ts:171:5 › Viewing popover switches header, sections, sidebar, and ?org= (9.0s)
+  ✓  4 [chromium] › e2e/workspace-polish.spec.ts:210:5 › owner changes the teammate team role and the other window updates (22.0s)
+  ✓  5 [chromium] › e2e/workspace-polish.spec.ts:266:5 › session owner changes session role and the other window updates (20.5s)
+  ✓  6 [chromium] › e2e/workspace-polish.spec.ts:334:5 › danger zone is reachable by wheel and by the nav item (8.3s)
+  ✓  7 [chromium] › e2e/workspace-polish.spec.ts:373:5 › personal workspace page hides email, nudge, owner chip, and name field (10.4s)
+  ✓  8 [chromium] › e2e/workspace-polish.spec.ts:405:5 › timeline categories use distinct left-rule colors (16.5s)
+
+  8 passed (1.8m)

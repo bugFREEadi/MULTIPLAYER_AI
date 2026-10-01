@@ -192,7 +192,7 @@ export function UserAccountMenu() {
           onClick={() => router.push("/settings/organization")}
         >
           <Settings className="size-4 text-[var(--text-tertiary)]" aria-hidden />
-          Organization
+          Team settings
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="account-menu-account"

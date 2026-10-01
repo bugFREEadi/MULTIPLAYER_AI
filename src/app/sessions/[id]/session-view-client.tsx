@@ -4,6 +4,7 @@ import { useCompletion } from "@ai-sdk/react";
 import { useAuth } from "@clerk/nextjs";
 import {
   Bot,
+  Loader2,
   Brain,
   ChevronRight,
   CircleCheck,
@@ -27,7 +28,18 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { useToast } from "@/components/app-toast";
 import { RoleBadge } from "@/components/app-shell";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
+import {
+  TIMELINE_LEGEND,
+  categorizeTimelineEvent,
+} from "@/lib/timeline-categories";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -111,6 +123,7 @@ type SessionDetail = {
   id: string;
   title: string | null;
   status: string;
+  orgId?: string | null;
   visibility?: string | null;
   sessionTemplate?: string | null;
   orgSessionTemplateId?: string | null;
@@ -161,6 +174,56 @@ type SessionMember = {
   guestOrgName?: string | null;
   isGuest?: boolean | null;
 };
+
+const SESSION_ROLE_OPTIONS = [
+  { value: "pilot", label: "Pilot" },
+  { value: "co_pilot", label: "Co-Pilot" },
+  { value: "reviewer", label: "Reviewer" },
+  { value: "observer", label: "Observer" },
+  { value: "auditor", label: "Auditor" },
+] as const;
+
+function sessionRoleLabel(role: string): string {
+  return SESSION_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+}
+
+function TimelineItem({
+  event,
+  className,
+  children,
+}: {
+  event: SessionEvent;
+  className?: string;
+  children: ReactNode;
+}) {
+  const cat = categorizeTimelineEvent({
+    eventType: event.eventType,
+    actorType: event.actorType,
+    payload: event.payload,
+  });
+  return (
+    <li
+      data-timeline-category={cat.id}
+      data-timeline-color={cat.color}
+      style={{
+        borderLeftWidth: 3,
+        borderLeftStyle: cat.system ? "dashed" : "solid",
+        borderLeftColor: cat.color,
+        paddingLeft: 12,
+      }}
+      className={`${className ?? ""} ${cat.system ? "text-[12px]" : ""}`.trim()}
+    >
+      <span
+        data-testid="timeline-category-pill"
+        className="mb-1 inline-flex rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium leading-none"
+        style={{ backgroundColor: cat.tint, color: cat.color }}
+      >
+        {cat.label}
+      </span>
+      {children}
+    </li>
+  );
+}
 
 function memberRoleLabel(member: SessionMember): string {
   if (member.isExternal) {
@@ -511,6 +574,19 @@ export default function SessionViewClient({
   expectedTemplate?: SessionTemplateId;
 }) {
   const { getToken } = useAuth();
+  const leavingWorkspaceRef = useRef(false);
+  useEffect(() => {
+    const onWs = () => {
+      leavingWorkspaceRef.current = true;
+    };
+    window.addEventListener("workspace-changed", onWs);
+    return () => window.removeEventListener("workspace-changed", onWs);
+  }, []);
+  const { toast } = useToast();
+  const [sessionRoleSavingId, setSessionRoleSavingId] = useState<string | null>(
+    null
+  );
+  const [legendOpen, setLegendOpen] = useState(true);
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
   const [permissions, setPermissions] = useState<Permissions | null>(null);
@@ -640,7 +716,10 @@ export default function SessionViewClient({
     !isReplaying;
 
   const refreshMembership = useCallback(async () => {
-    const detailRes = await fetch(`/api/sessions/${sessionId}`);
+    if (leavingWorkspaceRef.current) return;
+    const detailRes = await fetch(`/api/sessions/${sessionId}`, {
+      cache: "no-store",
+    });
     const detailData = (await detailRes.json().catch(() => null)) as {
       session?: SessionDetail;
       membership?: Membership;
@@ -649,6 +728,22 @@ export default function SessionViewClient({
       showFirstSessionHint?: boolean;
       error?: string;
     } | null;
+    if (detailRes.status === 403) {
+      try {
+        sessionStorage.setItem(
+          "mp_toast",
+          JSON.stringify({
+            message: "You no longer have access to that session",
+            t: Date.now(),
+          })
+        );
+      } catch {
+        /* ignore */
+      }
+      window.dispatchEvent(new Event("workspace-changed"));
+      window.location.assign("/sessions");
+      return;
+    }
     if (!detailRes.ok || !detailData?.session) {
       throw new Error(
         detailData?.error ?? `Failed to load session (${detailRes.status})`
@@ -740,6 +835,16 @@ export default function SessionViewClient({
       }
 
       if (event.eventType === "role_change") {
+        const targetId = event.payload.target_user_id;
+        const toRole = event.payload.to_role;
+        if (typeof targetId === "string" && typeof toRole === "string") {
+          setMembers((prev) =>
+            prev.map((m) => (m.userId === targetId ? { ...m, role: toRole } : m))
+          );
+          if (targetId === membership?.userId) {
+            setMembership((prev) => (prev ? { ...prev, role: toRole } : prev));
+          }
+        }
         try {
           await refreshMembership();
         } catch (err) {
@@ -786,19 +891,20 @@ export default function SessionViewClient({
         const orgLabel =
           typeof payload?.org_name === "string" && payload.org_name.trim()
             ? payload.org_name.trim()
-            : "this organization";
+            : "the team";
+        const message = `You were removed from ${orgLabel}`;
         try {
           sessionStorage.setItem(
             "mp_toast",
-            JSON.stringify({
-              message: `You were removed from ${orgLabel}.`,
-              t: Date.now(),
-            })
+            JSON.stringify({ message, t: Date.now() })
           );
         } catch {
           /* ignore */
         }
-        window.location.href = "/sessions";
+        window.dispatchEvent(new Event("workspace-changed"));
+        window.location.assign(
+          `/sessions?removed=${encodeURIComponent(orgLabel)}`
+        );
       },
     }
   );
@@ -881,6 +987,41 @@ export default function SessionViewClient({
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "visible" || leavingWorkspaceRef.current) {
+        return;
+      }
+      void fetch(`/api/sessions/${sessionId}/members`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { members?: SessionMember[] } | null) => {
+          if (data?.members) setMembers(data.members);
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [sessionId]);
+
+  // If access dies mid-view (remove/leave), bounce to the sessions list
+  useEffect(() => {
+    if (leavingWorkspaceRef.current) return;
+    if (!error) return;
+    if (!/not a member|Forbidden/i.test(error)) return;
+    try {
+      sessionStorage.setItem(
+        "mp_toast",
+        JSON.stringify({
+          message: "You no longer have access to that session",
+          t: Date.now(),
+        })
+      );
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event("workspace-changed"));
+    window.location.assign("/sessions");
+  }, [error]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1630,6 +1771,30 @@ export default function SessionViewClient({
     }
   }
 
+  async function changeSessionRole(member: SessionMember, role: string) {
+    if (!member.email || sessionRoleSavingId) return;
+    setSessionRoleSavingId(member.userId);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: member.email, role }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        members?: SessionMember[];
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not change session role", { tone: "error" });
+        return;
+      }
+      if (data?.members) setMembers(data.members);
+      toast(`Session role updated to ${sessionRoleLabel(role)}`);
+    } finally {
+      setSessionRoleSavingId(null);
+    }
+  }
+
   async function onAddTeamMember() {
     if (!canManageMembers || addingMember) return;
     const email = memberEmail.trim();
@@ -1714,7 +1879,7 @@ export default function SessionViewClient({
 
   return (
     <main
-      className="flex h-full min-h-0 flex-col px-8 pt-7 max-lg:overflow-y-auto"
+      className="flex h-full min-h-0 flex-col overflow-hidden px-8 pt-7 max-lg:overflow-y-auto"
       data-section="sessions"
     >
       <header className="shrink-0 border-b border-[var(--border-subtle)] pb-5">
@@ -1741,6 +1906,15 @@ export default function SessionViewClient({
                       data-testid="extracted-playbook-link"
                     >
                       View playbook
+                    </Link>
+                  ) : null}
+                  {session?.orgId ? (
+                    <Link
+                      href={`/settings/organization?org=${session.orgId}`}
+                      className="text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+                      data-testid="session-org-settings-link"
+                    >
+                      Organization
                     </Link>
                   ) : null}
                 </>
@@ -1960,6 +2134,35 @@ export default function SessionViewClient({
           ) : null}
 
           <div className="min-h-0 flex-1 overflow-y-auto px-1 py-6">
+            <div
+              className="mx-auto mb-4 w-full max-w-3xl"
+              data-testid="timeline-legend"
+            >
+              <button
+                type="button"
+                onClick={() => setLegendOpen((v) => !v)}
+                className="text-[11px] text-[#5C5A55] hover:text-[#141414]"
+              >
+                {legendOpen ? "Hide legend" : "Show legend"}
+              </button>
+              {legendOpen ? (
+                <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                  {TIMELINE_LEGEND.map((item) => (
+                    <li
+                      key={item.id}
+                      className="inline-flex items-center gap-1.5 text-[11px] text-[#141414]"
+                    >
+                      <span
+                        aria-hidden
+                        className="inline-block h-3 w-[3px]"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.label}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
             {loading ? (
               <p className="mx-auto w-full max-w-3xl text-sm text-[var(--muted-foreground)]">
                 Loading messages…
@@ -1985,7 +2188,7 @@ export default function SessionViewClient({
                     event.eventType.startsWith("control_")
                   ) {
                     return (
-                      <li key={event.id} className="flex justify-center py-1">
+                      <TimelineItem key={event.id} event={event} className="flex flex-col items-center gap-1 py-1">
                         <p
                           data-testid={
                             event.eventType.startsWith("control_")
@@ -1996,7 +2199,7 @@ export default function SessionViewClient({
                         >
                           #{event.sequenceNumber} · {eventContent(event)}
                         </p>
-                      </li>
+                      </TimelineItem>
                     );
                   }
 
@@ -2016,7 +2219,7 @@ export default function SessionViewClient({
                     const brief = mockDisplay(eventContent(event));
 
                     return (
-                      <li key={event.id} className="flex justify-center">
+                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
                         <div
                           data-testid="handoff-brief-card"
                           className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2041,7 +2244,7 @@ export default function SessionViewClient({
                             {brief.text}
                           </p>
                         </div>
-                      </li>
+                      </TimelineItem>
                     );
                   }
 
@@ -2050,7 +2253,7 @@ export default function SessionViewClient({
                       ? event.payload.recalled_facts
                       : [];
                     return (
-                      <li key={event.id} className="flex justify-center">
+                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
                         <div
                           data-testid="manager-brief-card"
                           className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2083,14 +2286,14 @@ export default function SessionViewClient({
                             </ul>
                           )}
                         </div>
-                      </li>
+                      </TimelineItem>
                     );
                   }
 
                   if (event.eventType === "delegation_synthesis") {
                     const synth = mockDisplay(eventContent(event));
                     return (
-                      <li key={event.id} className="flex justify-center">
+                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
                         <div
                           data-testid="delegation-synthesis-card"
                           className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2105,7 +2308,7 @@ export default function SessionViewClient({
                           </p>
                           <p className="whitespace-pre-wrap">{synth.text}</p>
                         </div>
-                      </li>
+                      </TimelineItem>
                     );
                   }
 
@@ -2128,7 +2331,7 @@ export default function SessionViewClient({
                         : "Policy";
 
                     return (
-                      <li key={event.id} className="flex justify-center">
+                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
                         <div
                           data-testid="checkpoint-card"
                           className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-5 py-4 text-sm text-[var(--foreground)]"
@@ -2175,13 +2378,13 @@ export default function SessionViewClient({
                             </p>
                           ) : null}
                         </div>
-                      </li>
+                      </TimelineItem>
                     );
                   }
 
                   if (event.eventType === "suggestion") {
                     return (
-                      <li key={event.id} className="flex justify-center">
+                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
                         <div className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-dashed border-[var(--warn-border)] bg-[var(--warn-bg)] px-5 py-3.5 text-sm text-[var(--foreground)]">
                           <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
                             Suggestion · #{event.sequenceNumber}
@@ -2214,7 +2417,7 @@ export default function SessionViewClient({
                             </div>
                           ) : null}
                         </div>
-                      </li>
+                      </TimelineItem>
                     );
                   }
 
@@ -2237,7 +2440,7 @@ export default function SessionViewClient({
                       })()
                     : "AI";
                   return (
-                    <li key={event.id} className="group list-none">
+                    <TimelineItem key={event.id} event={event} className="group list-none">
                       <ChatBubble variant={bubbleVariant}>
                         <ChatBubbleAvatar
                           fallback={avatarFallback}
@@ -2290,7 +2493,7 @@ export default function SessionViewClient({
                           </div>
                         </div>
                       </ChatBubble>
-                    </li>
+                    </TimelineItem>
                   );
                 })}
 
@@ -2497,6 +2700,45 @@ export default function SessionViewClient({
                           </p>
                         ) : null}
                         <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          {canManageMembers &&
+                          member.email &&
+                          member.role !== "owner" &&
+                          member.userId !== membership?.userId &&
+                          !member.isGuest &&
+                          !member.isExternal ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Select
+                                value={member.role}
+                                disabled={sessionRoleSavingId === member.userId}
+                                onValueChange={(value) => {
+                                  if (
+                                    typeof value === "string" &&
+                                    value !== member.role
+                                  ) {
+                                    void changeSessionRole(member, value);
+                                  }
+                                }}
+                              >
+                                <SelectTrigger
+                                  data-testid="session-role-select"
+                                  size="sm"
+                                  className="h-6 min-w-[7.5rem] text-[11px]"
+                                >
+                                  {sessionRoleLabel(member.role)}
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {SESSION_ROLE_OPTIONS.map((opt) => (
+                                    <SelectItem key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              {sessionRoleSavingId === member.userId ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : null}
+                            </span>
+                          ) : (
                           <span
                             className="origin-left scale-90"
                             title={
@@ -2507,6 +2749,7 @@ export default function SessionViewClient({
                           >
                             <RoleBadge role={member.role} />
                           </span>
+                          )}
                           {member.isExternal ? (
                             <span className="text-[11px] text-[var(--muted-foreground)]">
                               External

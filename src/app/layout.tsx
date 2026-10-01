@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { EB_Garamond, Outfit } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ToastProvider } from "@/components/app-toast";
 import "./globals.css";
 import { clerkBaseAppearance } from "@/lib/clerk-appearance";
 import { cn } from "@/lib/utils";
@@ -107,6 +108,7 @@ export default function RootLayout({
         }
       >
         <TooltipProvider delay={200}>
+          <ToastProvider>
           {hasRealClerkKeys() ? (
             <ClerkProvider
               afterSignOutUrl="/sign-in"
@@ -117,6 +119,7 @@ export default function RootLayout({
           ) : (
             children
           )}
+          </ToastProvider>
         </TooltipProvider>
       </body>
     </html>

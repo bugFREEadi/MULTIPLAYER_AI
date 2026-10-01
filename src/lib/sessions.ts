@@ -120,6 +120,28 @@ export async function requireSessionAccess(
   return { session, membership };
 }
 
+/**
+ * SSE heartbeat probe. One primary-key lookup on session_members
+ * (session_id, user_id). Removal deletes that row, so a miss means access is gone.
+ * Immediate kicks still go through access_revoked; this is only the fallback.
+ */
+export async function sessionMemberStillPresent(
+  sessionId: string,
+  userId: string
+): Promise<boolean> {
+  const [row] = await db
+    .select({ userId: sessionMembers.userId })
+    .from(sessionMembers)
+    .where(
+      and(
+        eq(sessionMembers.sessionId, sessionId),
+        eq(sessionMembers.userId, userId)
+      )
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 export async function requireActorSessionAccess(
   actor: ActorContext,
   sessionId: string
