@@ -1,6 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/workspace";
 import { getOrgAnalytics } from "@/lib/analytics";
+import { listAccessibleSessions } from "@/lib/session-access";
 
 /**
  * GET /api/org/analytics?days=30 — Session Intelligence aggregations (Step 24).
@@ -25,7 +26,11 @@ export async function GET(request: Request) {
       days = n;
     }
 
-    const analytics = await getOrgAnalytics(orgId, { days });
+    const accessible = await listAccessibleSessions(user.id, orgId);
+    const analytics = await getOrgAnalytics(orgId, {
+      days,
+      accessibleSessionIds: accessible.map((row) => row.id),
+    });
     return Response.json({ analytics });
   } catch (error) {
     return jsonError(error);

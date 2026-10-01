@@ -446,12 +446,14 @@ async function main() {
       "GET",
       `/api/sessions/${sessionId}`
     );
-    if (teammateSession.status === 403) pass("Teammate GET session → 403");
-    else
+    if (teammateSession.status === 403 || teammateSession.status === 404) {
+      pass("Teammate GET session → no access", `${teammateSession.status}`);
+    } else {
       fail(
-        "Teammate GET session → 403",
+        "Teammate GET session → no access",
         `${teammateSession.status}`
       );
+    }
 
     const tw = await api(teammateClerk, "GET", "/api/me/workspaces");
     const active = tw.json.activeOrgId as string | undefined;

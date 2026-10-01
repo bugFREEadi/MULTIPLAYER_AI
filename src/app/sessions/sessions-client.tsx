@@ -13,6 +13,23 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { myAccessLabel, SESSION_LIST_ACCESS_NOTE } from "@/lib/workspace-help";
+
+type SessionAccessMeta = {
+  source: "member" | "team_admin" | "team";
+  role: string;
+  generalAccess: string;
+  explicitMember: boolean;
+  ownerName: string | null;
+  lastActivity: string | null;
+} | null;
 
 type SessionRow = {
   id: string;
@@ -21,8 +38,17 @@ type SessionRow = {
   sessionTemplate?: string | null;
   orgSessionTemplateId?: string | null;
   visibility?: string | null;
+  generalAccess?: string | null;
   createdAt: string | null;
+  access?: SessionAccessMeta;
 };
+
+type WorkspaceMeta = {
+  id: string;
+  name: string;
+  kind: string;
+  defaultSessionVisibility: string;
+} | null;
 
 type TemplateInfo = {
   id: string;
@@ -100,12 +126,19 @@ export default function SessionsPageClient() {
   const [createMode, setCreateMode] = useState<"template" | "pattern">(
     "template"
   );
+  const [workspace, setWorkspace] = useState<WorkspaceMeta>(null);
+  const [listTab, setListTab] = useState<"shared" | "all">("all");
+  const [listFilter, setListFilter] = useState<"all" | "private" | "team" | "mine">(
+    "all"
+  );
+  const [whoCanSee, setWhoCanSee] = useState<"private" | "team">("team");
 
   const loadSessions = useCallback(async () => {
     setError(null);
     const res = await fetch("/api/sessions");
     const data = (await res.json().catch(() => null)) as {
       sessions?: SessionRow[];
+      workspace?: WorkspaceMeta;
       error?: string;
     } | null;
 
@@ -117,11 +150,24 @@ export default function SessionsPageClient() {
     }
 
     setSessions(data?.sessions ?? []);
+    setWorkspace((prev) => {
+      const next = data?.workspace ?? null;
+      if (next?.kind === "team" && prev?.id !== next.id) {
+        setWhoCanSee(
+          next.defaultSessionVisibility === "private" ? "private" : "team"
+        );
+      }
+      return next;
+    });
     setLoading(false);
   }, []);
 
   useEffect(() => {
     void loadSessions();
+    const timer = window.setInterval(() => {
+      void loadSessions();
+    }, 4000);
+    return () => window.clearInterval(timer);
   }, [loadSessions]);
 
   useEffect(() => {
@@ -214,6 +260,9 @@ export default function SessionsPageClient() {
       }
       if (selectedAgentId) {
         body = { ...body, agent_id: selectedAgentId };
+      }
+      if (workspace?.kind === "team") {
+        body = { ...body, general_access: whoCanSee };
       }
       const res = await fetch("/api/sessions", {
         method: "POST",
@@ -467,6 +516,34 @@ export default function SessionsPageClient() {
               </div>
             )}
             <div className="mx-6 mt-6 border-t border-[var(--border-subtle)]" />
+            <label className="mt-6 block space-y-2 px-6" data-testid="creating-in">
+              <span className="form-label">
+                Creating in: {workspace?.name ?? "this workspace"}
+              </span>
+            </label>
+            {workspace?.kind === "team" ? (
+              <div className="mt-4 space-y-2 px-6" data-testid="who-can-see">
+                <span className="form-label">Who can see it</span>
+                <Select
+                  value={whoCanSee}
+                  onValueChange={(value) =>
+                    setWhoCanSee(value === "private" ? "private" : "team")
+                  }
+                >
+                  <SelectTrigger data-testid="who-can-see-select">
+                    <SelectValue>
+                      {whoCanSee === "team"
+                        ? `Everyone in ${workspace.name}`
+                        : "Only people invited"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="team">Everyone in {workspace.name}</SelectItem>
+                    <SelectItem value="private">Only people invited</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <label className="mt-6 block space-y-2 px-6">
               <span className="form-label">Subject / description</span>
               <input
@@ -594,6 +671,55 @@ export default function SessionsPageClient() {
           </div>
         ) : null}
 
+        {!loading && workspace?.kind === "team" ? (
+          <div className="space-y-3">
+            <p className="text-sm text-[#5C5A55]" data-testid="session-access-note">
+              {SESSION_LIST_ACCESS_NOTE}
+            </p>
+            <div className="flex flex-wrap gap-2" data-testid="session-list-tabs">
+              <button
+                type="button"
+                data-testid="tab-shared-with-me"
+                className="rounded-[6px] border border-[#E6E2D9] px-3 py-1.5 text-sm"
+                data-active={listTab === "shared"}
+                onClick={() => setListTab("shared")}
+              >
+                Shared with me
+              </button>
+              <button
+                type="button"
+                data-testid="tab-all-team-sessions"
+                className="rounded-[6px] border border-[#E6E2D9] px-3 py-1.5 text-sm"
+                data-active={listTab === "all"}
+                onClick={() => setListTab("all")}
+              >
+                All team sessions
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2" data-testid="session-list-filters">
+              {(
+                [
+                  ["all", "All"],
+                  ["private", "Private"],
+                  ["team", "Team"],
+                  ["mine", "Mine"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`filter-${id}`}
+                  className="rounded-[6px] px-2 py-1 text-xs text-[#5C5A55]"
+                  data-active={listFilter === id}
+                  onClick={() => setListFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {loading ? (
           <div
             className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
@@ -630,14 +756,28 @@ export default function SessionsPageClient() {
         ) : (
           <section className="space-y-4">
           <div className="app-section-head">
-            <h2 className="text-section-label">All sessions</h2>
+            <h2 className="text-section-label">
+              {workspace?.kind === "personal" ? "Your sessions" : "Sessions"}
+            </h2>
             <span className="text-xs text-[var(--text-tertiary)] tabular-nums">
               {sessions.length} {sessions.length === 1 ? "session" : "sessions"}
             </span>
           </div>
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {sessions.map((session) => (
-              <li key={session.id}>
+            {sessions
+              .filter((session) => {
+                if (workspace?.kind !== "team") return true;
+                if (listTab === "shared" && session.access?.source !== "member") {
+                  return false;
+                }
+                const general = session.access?.generalAccess ?? session.generalAccess;
+                if (listFilter === "private" && general !== "private") return false;
+                if (listFilter === "team" && general !== "team") return false;
+                if (listFilter === "mine" && session.access?.role !== "owner") return false;
+                return true;
+              })
+              .map((session) => (
+              <li key={session.id} data-testid="session-row">
                 <Link
                   href={`/sessions/${session.id}`}
                   className="group block h-full rounded-[var(--radius-card)]"
@@ -647,31 +787,30 @@ export default function SessionsPageClient() {
                       {session.title?.trim() || "Untitled session"}
                     </p>
                     <div className="mt-3 mb-5 flex flex-wrap items-center gap-2">
+                      <span data-testid="session-access-icon">
+                        {(session.access?.generalAccess ?? session.generalAccess) === "team"
+                          ? "👥"
+                          : "🔒"}
+                      </span>
                       <StatusBadge status={session.status} />
-                      <MetaPill
-                        tone={
-                          session.visibility === "client_facing"
-                            ? "cream"
-                            : "muted"
-                        }
-                      >
-                        {session.visibility === "client_facing"
-                          ? "Client-facing"
-                          : "Internal"}
+                      <MetaPill tone="muted">
+                        <span data-testid="my-access">
+                          {myAccessLabel(session.access?.source, session.access?.role)}
+                        </span>
                       </MetaPill>
-                      <MetaPill tone="info">
-                        {session.orgSessionTemplateId
-                          ? "Custom type"
-                          : session.sessionTemplate
-                            ? session.sessionTemplate.replaceAll("_", " ")
-                            : "Generic"}
-                      </MetaPill>
+                      {session.access?.ownerName ? (
+                        <span className="text-xs text-[#5C5A55]" data-testid="session-owner">
+                          {session.access.ownerName}
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
-                      <p className="text-xs text-[var(--text-tertiary)] tabular-nums">
-                        {session.createdAt
-                          ? new Date(session.createdAt).toLocaleString()
-                          : "—"}
+                      <p className="text-xs text-[var(--text-tertiary)] tabular-nums" data-testid="last-activity">
+                        {session.access?.lastActivity
+                          ? new Date(session.access.lastActivity).toLocaleString()
+                          : session.createdAt
+                            ? new Date(session.createdAt).toLocaleString()
+                            : "—"}
                       </p>
                       <span className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--muted-foreground)] transition-colors group-hover:text-[var(--accent)]">
                         Open

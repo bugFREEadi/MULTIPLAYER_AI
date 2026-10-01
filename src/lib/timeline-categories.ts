@@ -56,6 +56,9 @@ const TYPE_CATEGORY: Record<string, TimelineCategoryId> = {
 
   role_change: "access",
   access_revoked: "access",
+  session_access_changed: "access",
+  access_requested: "access",
+  access_request_resolved: "access",
   member_added: "access",
   member_removed: "access",
 

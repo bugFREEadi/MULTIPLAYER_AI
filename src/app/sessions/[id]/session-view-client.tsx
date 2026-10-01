@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { ShareDialog } from "@/components/share-dialog";
 import {
   useCallback,
   useEffect,
@@ -35,6 +36,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import {
   TIMELINE_LEGEND,
@@ -129,6 +131,19 @@ type SessionDetail = {
   orgSessionTemplateId?: string | null;
   parentSessionId?: string | null;
   forkedFromEventSeq?: number | null;
+  generalAccess?: string | null;
+  teamAccessRole?: string | null;
+};
+
+type SessionAccessInfo = {
+  source: string | null;
+  role: string | null;
+  teamRole: string | null;
+  generalAccess: string;
+  teamAccessRole: string;
+  orgName: string | null;
+  orgKind: string | null;
+  canManageShare: boolean;
 };
 
 type Membership = {
@@ -589,6 +604,10 @@ export default function SessionViewClient({
   const [legendOpen, setLegendOpen] = useState(true);
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
+  const [accessInfo, setAccessInfo] = useState<SessionAccessInfo | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [requestCount, setRequestCount] = useState(0);
+  const [joinRole, setJoinRole] = useState("co_pilot");
   const [permissions, setPermissions] = useState<Permissions | null>(null);
   const [members, setMembers] = useState<SessionMember[]>([]);
   const [events, setEvents] = useState<SessionEvent[]>([]);
@@ -726,6 +745,7 @@ export default function SessionViewClient({
       permissions?: Permissions;
       members?: SessionMember[];
       showFirstSessionHint?: boolean;
+      access?: SessionAccessInfo;
       error?: string;
     } | null;
     if (detailRes.status === 403) {
@@ -753,6 +773,7 @@ export default function SessionViewClient({
     setMembership(detailData.membership ?? null);
     setPermissions(detailData.permissions ?? null);
     setMembers(detailData.members ?? []);
+    setAccessInfo(detailData.access ?? null);
     setShowFirstSessionHint(Boolean(detailData.showFirstSessionHint));
 
     const branchesRes = await fetch(`/api/sessions/${sessionId}/branches`);
@@ -852,6 +873,30 @@ export default function SessionViewClient({
         }
       }
 
+      if (
+        event.eventType === "session_access_changed" ||
+        event.eventType === "access_request_resolved" ||
+        event.eventType === "member_added"
+      ) {
+        try {
+          await refreshMembership();
+        } catch (err) {
+          console.error("[live] access refresh failed", err);
+        }
+      }
+
+      if (event.eventType === "access_requested") {
+        const who =
+          typeof event.payload.user_id === "string" ? "Someone" : "Someone";
+        const requested =
+          typeof event.payload.requested_role === "string"
+            ? event.payload.requested_role.replaceAll("_", "-")
+            : "access";
+        toast(`${who} requests ${requested}`);
+        setRequestCount((n) => n + 1);
+        setShareOpen(true);
+      }
+
       if (event.eventType.startsWith("control_")) {
         await onControlLiveEvent(payload);
       }
@@ -874,6 +919,7 @@ export default function SessionViewClient({
       onControlLiveEvent,
       refreshMembership,
       sessionId,
+      toast,
     ]
   );
 
@@ -1859,7 +1905,7 @@ export default function SessionViewClient({
             ? `${currentController.label} is driving`
             : "Waiting for a controller…"
           : inputMode === "none"
-            ? "View only — your role cannot post"
+            ? "View only"
             : inputMode === "suggest"
               ? "Suggest a next message…"
               : "Message the session…";
@@ -1884,11 +1930,118 @@ export default function SessionViewClient({
     >
       <header className="shrink-0 border-b border-[var(--border-subtle)] pb-5">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <button
+            type="button"
+            data-testid="share-session"
+            className="order-last inline-flex h-9 items-center gap-2 rounded-[6px] border border-[#E6E2D9] bg-[#FBFAF7] px-3 text-sm font-medium text-[#141414]"
+            onClick={() => setShareOpen(true)}
+          >
+            Share
+            {requestCount > 0 ? (
+              <span
+                data-testid="share-request-badge"
+                className="rounded-full bg-[#E85D33] px-1.5 text-xs text-white"
+              >
+                {requestCount}
+              </span>
+            ) : null}
+          </button>
+          <ShareDialog
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            sessionId={sessionId}
+            personal={accessInfo?.orgKind === "personal"}
+            teamName={accessInfo?.orgName || "Team"}
+            generalAccess={accessInfo?.generalAccess || session?.generalAccess || "private"}
+            teamAccessRole={accessInfo?.teamAccessRole || session?.teamAccessRole || "observer"}
+            members={members}
+            canManage={Boolean(accessInfo?.canManageShare)}
+            onChanged={() => {
+              void refreshMembership();
+            }}
+          />
           <div className="min-w-0 flex-1">
             <p className="page-eyebrow">Session</p>
             <h1 className="page-title mt-2 truncate">
               {session?.title?.trim() || "Untitled session"}
             </h1>
+            {accessInfo?.source === "team" ? (
+              <div
+                className="mt-3 rounded-[6px] border border-[#E6E2D9] bg-[#FBFAF7] px-3 py-2 text-sm text-[#141414]"
+                data-testid="implicit-access-banner"
+              >
+                You&apos;re viewing via team access ({accessInfo.role === "reviewer" ? "Reviewer" : "Observer"}).{" "}
+                <span className="font-medium">Request to join</span>
+                <div className="mt-2 flex items-center gap-2">
+                  <Select value={joinRole} onValueChange={(value) => setJoinRole(value ?? "co_pilot")}>
+                    <SelectTrigger data-testid="request-role" className="w-36">
+                      <SelectValue>{joinRole.replaceAll("_", " ")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pilot">Pilot</SelectItem>
+                      <SelectItem value="co_pilot">Co-Pilot</SelectItem>
+                      <SelectItem value="reviewer">Reviewer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <button
+                    type="button"
+                    data-testid="request-to-join"
+                    className="text-sm font-medium text-[#E85D33]"
+                    onClick={() => {
+                      void fetch(`/api/sessions/${sessionId}/access-requests`, {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ requested_role: joinRole }),
+                      }).then(() => toast("Request sent"));
+                    }}
+                  >
+                    Request to join
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {accessInfo?.source === "team_admin" ? (
+              <div
+                className="mt-3 rounded-[6px] border border-[#E6E2D9] bg-[#FBFAF7] px-3 py-2 text-sm text-[#141414]"
+                data-testid="implicit-access-banner"
+              >
+                You can see every team session as Team Admin/Owner.{" "}
+                <span className="font-medium">Join session</span>
+                <div className="mt-2 flex items-center gap-2">
+                  <Select value={joinRole} onValueChange={(value) => setJoinRole(value ?? "co_pilot")}>
+                    <SelectTrigger data-testid="join-role" className="w-36">
+                      <SelectValue>{joinRole.replaceAll("_", " ")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pilot">Pilot</SelectItem>
+                      <SelectItem value="co_pilot">Co-Pilot</SelectItem>
+                      <SelectItem value="reviewer">Reviewer</SelectItem>
+                      <SelectItem value="observer">Observer</SelectItem>
+                      <SelectItem value="auditor">Auditor</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <button
+                    type="button"
+                    data-testid="join-session"
+                    className="text-sm font-medium text-[#E85D33]"
+                    onClick={() => {
+                      void fetch(`/api/sessions/${sessionId}/join`, {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ role: joinRole }),
+                      }).then(async (res) => {
+                        if (res.ok) await refreshMembership();
+                      });
+                    }}
+                  >
+                    Join session
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-[#8A8780]" data-testid="viewing-presence">
+                  viewing
+                </p>
+              </div>
+            ) : null}
             <div className="session-meta-line mt-4">
               {sessionCompleted ? (
                 <>

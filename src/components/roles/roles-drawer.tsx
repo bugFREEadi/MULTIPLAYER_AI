@@ -19,6 +19,7 @@ import {
   type Role,
 } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { WHO_CAN_SEE, ACCESS_FAQ } from "@/lib/workspace-help";
 
 type Props = {
   open: boolean;
@@ -37,6 +38,7 @@ export function RolesDrawer({
   const meta = role ? ROLE_META[role] : null;
   const mode: ControlMode = controlMode ?? "request";
   const [selectedRole, setSelectedRole] = useState<Role>(role ?? "owner");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -63,6 +65,33 @@ export function RolesDrawer({
         </SheetHeader>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+          <div>
+            <button
+              type="button"
+              data-testid="roles-who-can-see"
+              className="text-sm font-medium text-[#E85D33]"
+              onClick={() => setHelpOpen((open) => !open)}
+            >
+              Who can see a session?
+            </button>
+            {helpOpen ? (
+              <div className="mt-2 space-y-2 text-xs text-[#5C5A55]">
+                {WHO_CAN_SEE.map((row) => (
+                  <p key={row.who}>
+                    {row.who}: {row.private} / {row.team}
+                  </p>
+                ))}
+                {ACCESS_FAQ.map((item) => (
+                  <p key={item.q}>
+                    <span className="text-[#141414]">{item.q}</span> {item.a}
+                  </p>
+                ))}
+                <Link href="/help/roles#who-can-see" className="text-[#E85D33]">
+                  Learn more
+                </Link>
+              </div>
+            ) : null}
+          </div>
           <div
             data-testid="roles-drawer-you"
             className="rounded-[var(--radius)] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 py-3"
