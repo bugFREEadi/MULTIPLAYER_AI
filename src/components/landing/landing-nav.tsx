@@ -22,10 +22,30 @@ const LINKS = [
   { href: "/#pricing", label: "Pricing" },
 ];
 
+function paintedBackgroundIsDark(start: HTMLElement | null) {
+  let node = start;
+  while (node) {
+    const bg = getComputedStyle(node).backgroundColor;
+    const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (match) {
+      const alpha = match[4] === undefined ? 1 : Number(match[4]);
+      if (alpha >= 0.5) {
+        const r = Number(match[1]);
+        const g = Number(match[2]);
+        const b = Number(match[3]);
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.35;
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 export function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
-  // True while the bar floats over the dark hero (and we're still at the top).
-  // Default false so cream marketing pages don't flash invisible type.
+  // True only while the transparent bar sits on the homepage's dark hero.
+  // Cream pages also mark a header with data-hero-dark, but that band does
+  // not paint under the bar, so light type would disappear on #F7F5F0.
   const [overDark, setOverDark] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -34,42 +54,28 @@ export function LandingNav() {
       const y = window.scrollY;
       setScrolled(y > 8);
       const hero = document.querySelector<HTMLElement>("[data-hero-dark]");
-      // Once scrolled, force cream + ink so page text never shows through.
-      setOverDark(
-        y <= 8 && hero
-          ? y < hero.offsetTop + hero.offsetHeight - 72
-          : false
-      );
+      const rect = hero?.getBoundingClientRect();
+      const coversBar = Boolean(rect && rect.top <= 8 && rect.bottom > 72);
+      setOverDark(y <= 8 && coversBar && paintedBackgroundIsDark(hero));
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Scrolled: always cream + ink. Top-of-page over dark hero: light type on transparent.
-  const useLightType = overDark && !scrolled;
-  const brand = useLightType
-    ? "text-[var(--text-on-dark)]"
-    : "text-[var(--text)]";
-  const link = useLightType
-    ? "text-[var(--text-muted-on-dark)] hover:text-[var(--text-on-dark)]"
-    : "text-[var(--text-muted)] hover:text-[var(--text)]";
-  const ghost = useLightType
-    ? "text-[var(--text-muted-on-dark)] hover:bg-white/5 hover:text-[var(--text-on-dark)]"
-    : "text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text)]";
+  const tone = overDark && !scrolled ? "light" : "ink";
 
   return (
     <header
       className={cn("landing-nav", scrolled && "landing-nav--scrolled")}
+      data-tone={tone}
     >
       <Container className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
           <span className="flex size-7 items-center justify-center rounded-md bg-[var(--accent)] text-xs font-bold text-white">
             M
           </span>
-          <span
-            className={`text-sm font-semibold tracking-tight md:text-[15px] ${brand}`}
-          >
+          <span className="landing-nav-brand text-sm font-semibold tracking-tight md:text-[15px]">
             Multiplayer AI
           </span>
         </Link>
@@ -79,7 +85,7 @@ export function LandingNav() {
             <a
               key={l.href}
               href={l.href}
-              className={`landing-nav-link text-sm font-medium ${link}`}
+              className="landing-nav-link text-sm font-medium"
             >
               {l.label}
             </a>
@@ -91,8 +97,7 @@ export function LandingNav() {
             href="/sign-in"
             className={cn(
               buttonVariants({ variant: "ghost" }),
-              "font-medium",
-              ghost
+              "landing-nav-ghost font-medium"
             )}
           >
             Sign in
@@ -101,7 +106,7 @@ export function LandingNav() {
             href="/sign-up"
             className={cn(
               buttonVariants(),
-              "bg-[var(--accent)] font-semibold text-white hover:bg-[var(--accent-hover)]"
+              "landing-nav-cta font-semibold"
             )}
           >
             Get started
@@ -112,8 +117,7 @@ export function LandingNav() {
           <SheetTrigger
             className={cn(
               buttonVariants({ variant: "ghost", size: "icon" }),
-              "md:hidden",
-              brand
+              "landing-nav-brand md:hidden"
             )}
             aria-label="Open menu"
           >
@@ -121,10 +125,10 @@ export function LandingNav() {
           </SheetTrigger>
           <SheetContent
             side="right"
-            className="border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
+            className="landing-nav-sheet border-[var(--border)] bg-[#F7F5F0] text-[#141414]"
           >
             <SheetHeader>
-              <SheetTitle className="text-[var(--text)]">Multiplayer AI</SheetTitle>
+              <SheetTitle className="text-[#141414]">Multiplayer AI</SheetTitle>
             </SheetHeader>
             <div className="mt-8 flex flex-col gap-4 px-4">
               {LINKS.map((l) => (
@@ -132,14 +136,14 @@ export function LandingNav() {
                   key={l.href}
                   href={l.href}
                   onClick={() => setOpen(false)}
-                  className="text-lg font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+                  className="landing-nav-link text-lg font-medium"
                 >
                   {l.label}
                 </a>
               ))}
               <Link
                 href="/sign-in"
-                className="mt-4 text-sm font-medium text-[var(--text-muted)]"
+                className="landing-nav-link mt-4 text-sm font-medium"
                 onClick={() => setOpen(false)}
               >
                 Sign in
@@ -149,7 +153,7 @@ export function LandingNav() {
                 onClick={() => setOpen(false)}
                 className={cn(
                   buttonVariants(),
-                  "justify-center bg-[var(--accent)] text-white"
+                  "landing-nav-cta justify-center"
                 )}
               >
                 Get started
