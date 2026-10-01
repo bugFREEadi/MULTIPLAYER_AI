@@ -86,7 +86,7 @@ import {
 } from "./session-control-bar";
 import { RolesDrawer } from "@/components/roles/roles-drawer";
 import { resolveComposerState } from "@/lib/composer-state";
-import { ROLE_META, isRole } from "@/lib/permissions";
+import { ROLE_META, isRole, type Role } from "@/lib/permissions";
 import { formatTeamRole } from "@/lib/team-labels";
 import {
   ADD_MEMBER_EMPTY,
@@ -214,6 +214,26 @@ const SESSION_ROLE_OPTIONS = [
 
 function sessionRoleLabel(role: string): string {
   return SESSION_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+}
+
+function roleNoticeStorageKey(sessionId: string) {
+  return `mp-role-notice:${sessionId}`;
+}
+
+function latestRoleChangeForUser(
+  events: SessionEvent[],
+  userId: string
+): { eventId: string; role: Role } | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (!event || event.eventType !== "role_change") continue;
+    if (event.payload.target_user_id !== userId) continue;
+    if (event.actorId && event.actorId === userId) continue;
+    const toRole = event.payload.to_role;
+    if (typeof toRole !== "string" || !isRole(toRole)) continue;
+    return { eventId: event.id, role: toRole };
+  }
+  return null;
 }
 
 function TimelineItem({
@@ -618,6 +638,10 @@ export default function SessionViewClient({
   const [legendOpen, setLegendOpen] = useState(true);
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
+  const [roleNotice, setRoleNotice] = useState<{
+    eventId: string;
+    role: Role;
+  } | null>(null);
   const [accessInfo, setAccessInfo] = useState<SessionAccessInfo | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [requestCount, setRequestCount] = useState(0);
@@ -723,6 +747,33 @@ export default function SessionViewClient({
   useEffect(() => {
     eventsRef.current = events;
   }, [events]);
+
+  useEffect(() => {
+    const userId = membership?.userId;
+    if (!userId) return;
+    const latest = latestRoleChangeForUser(events, userId);
+    if (!latest) {
+      setRoleNotice(null);
+      return;
+    }
+    let dismissed = "";
+    try {
+      dismissed = sessionStorage.getItem(roleNoticeStorageKey(sessionId)) ?? "";
+    } catch {
+      dismissed = "";
+    }
+    setRoleNotice(dismissed === latest.eventId ? null : latest);
+  }, [events, membership?.userId, sessionId]);
+
+  function dismissRoleNotice() {
+    if (!roleNotice) return;
+    try {
+      sessionStorage.setItem(roleNoticeStorageKey(sessionId), roleNotice.eventId);
+    } catch {
+      /* ignore */
+    }
+    setRoleNotice(null);
+  }
 
   const canWrite = Boolean(permissions?.canWriteUserMessage);
   const canSuggest = Boolean(permissions?.canPostSuggestion);
@@ -2244,6 +2295,35 @@ export default function SessionViewClient({
                   Compare
                 </Link>
               </p>
+            ) : null}
+            {roleNotice ? (
+              <div
+                className="mt-4 rounded-[6px] border border-[#E6E2D9] bg-[#F7F5F0] px-4 py-3 text-sm text-[#141414]"
+                data-testid="role-change-banner"
+                role="status"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-medium">
+                    You&apos;re now a {ROLE_META[roleNotice.role].label}.
+                  </p>
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium text-[#5C5A55]"
+                    data-testid="dismiss-role-notice"
+                    onClick={dismissRoleNotice}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+                <p className="mt-1 text-[#5C5A55]">
+                  {ROLE_META[roleNotice.role].whoFor}
+                </p>
+                <ul className="mt-2 list-disc space-y-0.5 pl-4">
+                  {ROLE_META[roleNotice.role].can.slice(0, 3).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
             {childBranches.length > 0 ? (
               <p className="text-meta mt-1.5 opacity-80">
