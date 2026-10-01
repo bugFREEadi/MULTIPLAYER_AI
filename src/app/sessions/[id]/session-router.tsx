@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import ArchitectureSessionView from "./architecture-session-view";
 import IncidentSessionView from "./incident-session-view";
 import SessionViewClient from "./session-view-client";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 /**
  * Picks IncidentSessionView / ArchitectureSessionView / generic SessionViewClient
@@ -15,6 +22,11 @@ export default function SessionRouter({ sessionId }: { sessionId: string }) {
     undefined
   );
   const [error, setError] = useState<string | null>(null);
+  const [requestAccess, setRequestAccess] = useState<{ orgName: string } | null>(
+    null
+  );
+  const [requestRole, setRequestRole] = useState("co_pilot");
+  const [requested, setRequested] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,7 +39,17 @@ export default function SessionRouter({ sessionId }: { sessionId: string }) {
             orgSessionTemplateId?: string | null;
           };
           error?: string;
+          reason?: string;
+          orgName?: string;
         } | null;
+        if (res.status === 403 && data?.reason === "request_access") {
+          if (!cancelled) {
+            setError(null);
+            setRequestAccess({ orgName: data.orgName ?? "this team" });
+            setTemplate(null);
+          }
+          return;
+        }
         if (!res.ok || !data?.session) {
           throw new Error(data?.error ?? `Failed to load (${res.status})`);
         }
@@ -46,6 +68,51 @@ export default function SessionRouter({ sessionId }: { sessionId: string }) {
       cancelled = true;
     };
   }, [sessionId]);
+
+  if (requestAccess) {
+    return (
+      <main className="mx-auto max-w-lg px-4 py-16" data-testid="request-access-page">
+        <p className="text-sm text-[#141414]">
+          This session is private in {requestAccess.orgName}.{" "}
+          <span className="font-medium">Request access</span>
+        </p>
+        <div className="mt-4 flex items-center gap-2">
+          <Select
+            value={requestRole}
+            onValueChange={(value) => setRequestRole(value ?? "co_pilot")}
+          >
+            <SelectTrigger data-testid="request-access-role" className="w-40">
+              <SelectValue>{requestRole.replaceAll("_", " ")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="reviewer">Reviewer</SelectItem>
+              <SelectItem value="co_pilot">Co-Pilot</SelectItem>
+              <SelectItem value="pilot">Pilot</SelectItem>
+            </SelectContent>
+          </Select>
+          <button
+            type="button"
+            data-testid="request-access-submit"
+            className="text-sm font-medium text-[#E85D33]"
+            onClick={() => {
+              void fetch(`/api/sessions/${sessionId}/access-requests`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ requested_role: requestRole }),
+              }).then((res) => {
+                if (res.ok) setRequested(true);
+              });
+            }}
+          >
+            Request access
+          </button>
+        </div>
+        {requested ? (
+          <p className="mt-3 text-sm text-[#5C5A55]">Request sent.</p>
+        ) : null}
+      </main>
+    );
+  }
 
   if (error) {
     return (

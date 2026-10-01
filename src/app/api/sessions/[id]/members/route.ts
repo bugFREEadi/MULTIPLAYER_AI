@@ -2,10 +2,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orgMemberships, sessionMembers, users } from "@/db/schema";
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
-import { isSessionRole, requireSessionPermission } from "@/lib/rbac";
+import { isSessionRole } from "@/lib/rbac";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
 import { appendSessionEvent } from "@/lib/events";
 import { findOrgMemberByEmail, userIsOrgMember } from "@/lib/workspace";
+import { assertCanChangeMemberRole } from "@/lib/session-access";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -34,11 +35,7 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    const { session } = await requireSessionPermission(
-      user,
-      sessionId,
-      "members.manage"
-    );
+    const { session, access } = await requireSessionAccess(user, sessionId);
 
     if (!session.orgId) {
       throw new AuthError("Session has no workspace", 400);
@@ -139,6 +136,7 @@ export async function POST(request: Request, context: RouteContext) {
       .limit(1);
 
     if (existing) {
+      assertCanChangeMemberRole(access, body.role, existing.role);
       await db
         .update(sessionMembers)
         .set({ role: body.role })
@@ -169,6 +167,7 @@ export async function POST(request: Request, context: RouteContext) {
         });
       }
     } else {
+      assertCanChangeMemberRole(access, body.role, null);
       await db.insert(sessionMembers).values({
         sessionId,
         userId: target.id,

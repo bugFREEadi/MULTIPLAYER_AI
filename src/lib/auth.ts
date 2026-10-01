@@ -206,6 +206,12 @@ export function jsonError(error: unknown) {
         error: error.message,
         ...(error.code ? { code: error.code } : {}),
         ...(error.details ? { details: error.details } : {}),
+        ...(typeof error.details?.reason === "string"
+          ? { reason: error.details.reason }
+          : {}),
+        ...(typeof error.details?.orgName === "string"
+          ? { orgName: error.details.orgName }
+          : {}),
       },
       { status: error.status }
     );

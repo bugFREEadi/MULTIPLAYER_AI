@@ -106,7 +106,7 @@ export function resolveAnalyticsWindow(opts?: {
  */
 export async function getOrgAnalytics(
   orgId: string,
-  opts?: { days?: number; now?: Date }
+  opts?: { days?: number; now?: Date; accessibleSessionIds?: string[] }
 ): Promise<OrgAnalytics> {
   const { since, until, days } = resolveAnalyticsWindow(opts);
 
@@ -125,7 +125,15 @@ export async function getOrgAnalytics(
     )
     .orderBy(asc(sessions.createdAt));
 
-  const sessionIds = orgSessions.map((s) => s.id);
+  const allow =
+    opts?.accessibleSessionIds != null
+      ? new Set(opts.accessibleSessionIds)
+      : null;
+  const scopedSessions = allow
+    ? orgSessions.filter((s) => allow.has(s.id))
+    : orgSessions;
+
+  const sessionIds = scopedSessions.map((s) => s.id);
 
   // Session volume by day
   const byDayMap = new Map<string, number>();
@@ -134,7 +142,7 @@ export async function getOrgAnalytics(
     if (d > until) break;
     byDayMap.set(dayKey(d), 0);
   }
-  for (const s of orgSessions) {
+  for (const s of scopedSessions) {
     if (!s.createdAt) continue;
     const key = dayKey(s.createdAt);
     byDayMap.set(key, (byDayMap.get(key) ?? 0) + 1);
@@ -146,7 +154,7 @@ export async function getOrgAnalytics(
   // Events in window for org sessions (also include events on older sessions
   // that happened in-window — join via sessions.orgId)
   const eventRows =
-    sessionIds.length === 0
+    allow && allow.size === 0
       ? []
       : await db
           .select({
@@ -162,7 +170,8 @@ export async function getOrgAnalytics(
           .where(
             and(
               eq(sessions.orgId, orgId),
-              gte(sessionEvents.createdAt, since)
+              gte(sessionEvents.createdAt, since),
+              allow ? inArray(sessions.id, [...allow]) : undefined
             )
           );
 
@@ -270,7 +279,7 @@ export async function getOrgAnalytics(
   }
 
   const sessionMeta = new Map(
-    orgSessions.map((s) => [
+    scopedSessions.map((s) => [
       s.id,
       {
         title: s.title,
@@ -334,7 +343,7 @@ export async function getOrgAnalytics(
       days,
     },
     sessionVolume: {
-      total: orgSessions.length,
+      total: scopedSessions.length,
       byDay,
     },
     checkpoints: {

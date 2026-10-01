@@ -1,4 +1,8 @@
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { orgs } from "@/db/schema";
 import { jsonError, requireAppUser } from "@/lib/auth";
+import { AuthError } from "@/lib/auth-error";
 import { renameOrganization, requireOrgAccess } from "@/lib/org-admin";
 import { isPersonalOrg } from "@/lib/workspace";
 
@@ -16,6 +20,7 @@ export async function GET(_req: Request, ctx: Ctx) {
         name: org.name,
         kind: org.kind,
         createdAt: org.createdAt?.toISOString() ?? null,
+        defaultSessionVisibility: org.defaultSessionVisibility,
       },
       membership: { orgRole: membership.orgRole },
       personal: isPersonalOrg(org),
@@ -32,17 +37,66 @@ export async function PATCH(request: Request, ctx: Ctx) {
     const { orgId } = await ctx.params;
     const body = (await request.json().catch(() => null)) as {
       name?: unknown;
+      defaultSessionVisibility?: unknown;
     } | null;
-    if (!body || typeof body.name !== "string") {
-      return Response.json({ error: "name is required" }, { status: 400 });
+    if (!body) {
+      return Response.json({ error: "JSON body required" }, { status: 400 });
     }
-    const org = await renameOrganization({
-      actor: user,
-      orgId,
-      name: body.name,
-    });
+
+    let orgName: string | null = null;
+    let orgKind: string | null = null;
+    let orgIdOut = orgId;
+    let defaultSessionVisibility: string | null = null;
+
+    if (typeof body.name === "string") {
+      const org = await renameOrganization({
+        actor: user,
+        orgId,
+        name: body.name,
+      });
+      orgName = org.name;
+      orgKind = org.kind;
+      orgIdOut = org.id;
+    }
+
+    if (body.defaultSessionVisibility != null) {
+      const next = body.defaultSessionVisibility;
+      if (next !== "private" && next !== "team") {
+        return Response.json(
+          { error: "defaultSessionVisibility must be private or team" },
+          { status: 400 }
+        );
+      }
+      const { org, membership } = await requireOrgAccess(user, orgId);
+      if (isPersonalOrg(org)) {
+        throw new AuthError("Personal workspaces have no session default", 409);
+      }
+      if (membership.orgRole !== "owner" && membership.orgRole !== "admin") {
+        throw new AuthError("Only a Team Owner or Admin can change this", 403);
+      }
+      await db
+        .update(orgs)
+        .set({ defaultSessionVisibility: next })
+        .where(eq(orgs.id, orgId));
+      defaultSessionVisibility = next;
+      orgName = org.name;
+      orgKind = org.kind;
+    }
+
+    if (!orgName) {
+      return Response.json(
+        { error: "name or defaultSessionVisibility is required" },
+        { status: 400 }
+      );
+    }
+
     return Response.json({
-      org: { id: org.id, name: org.name, kind: org.kind },
+      org: {
+        id: orgIdOut,
+        name: orgName,
+        kind: orgKind,
+        defaultSessionVisibility,
+      },
     });
   } catch (error) {
     return jsonError(error);

@@ -4,10 +4,8 @@ import {
   sessionChannel,
 } from "@/lib/realtime";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
-import {
-  requireSessionAccess,
-  sessionMemberStillPresent,
-} from "@/lib/sessions";
+import { getSessionAccess } from "@/lib/session-access";
+import { requireSessionAccess } from "@/lib/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -106,13 +104,15 @@ export async function GET(request: Request, context: RouteContext) {
           void (async () => {
             try {
               // Fallback only. access_revoked is the fast path.
-              // One PK read on session_members; do not run the full access stack.
-              const still = await sessionMemberStillPresent(
+              // Re-read effective access so implicit viewers and team
+              // removals are caught without a members row.
+              const access = await getSessionAccess(
+                actor.user,
                 sessionId,
-                actor.user.id
+                actor.guestSessionId
               );
-              if (!still) {
-                throw new Error("membership gone");
+              if (!access.canView) {
+                throw new Error("access gone");
               }
               await touchLastSeen(sessionId, actor.user.id);
             } catch {

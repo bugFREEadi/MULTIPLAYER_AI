@@ -9,6 +9,12 @@ import {
   RoleCardsGrid,
 } from "@/components/roles/capability-matrix";
 import {
+  ACCESS_FAQ,
+  FIGMA_ANALOGY,
+  TWO_LAYERS,
+  WHO_CAN_SEE,
+} from "@/lib/workspace-help";
+import {
   MarketingAccent,
   MarketingPageShell,
   PageCtaRow,
@@ -86,6 +92,81 @@ export default function HelpRolesPage() {
         />
       }
     >
+      <section
+        id="who-can-see"
+        data-testid="who-can-see-help"
+        className="bg-[var(--bg-soft)] pb-16 pt-4 sm:pb-20 sm:pt-8"
+      >
+        <Container>
+          <header className="mb-8 max-w-[40rem]">
+            <h2 className="page-h2">Who can see a session?</h2>
+            <p className="page-body mt-3">
+              A session lives in one workspace. General access works like a Figma share dialog.
+            </p>
+          </header>
+          <table className="mb-8 w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className="py-2 pr-4">Figma</th>
+                <th className="py-2">Here</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FIGMA_ANALOGY.map((row) => (
+                <tr key={row.figma}>
+                  <td className="py-1 pr-4">{row.figma}</td>
+                  <td className="py-1">{row.here}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <table className="mb-8 w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className="py-2 pr-4">Layer</th>
+                <th className="py-2 pr-4">Decides</th>
+                <th className="py-2">Values</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TWO_LAYERS.map((row) => (
+                <tr key={row.layer}>
+                  <td className="py-1 pr-4">{row.layer}</td>
+                  <td className="py-1 pr-4">{row.decides}</td>
+                  <td className="py-1">{row.values}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <table className="mb-8 w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className="py-2 pr-4" />
+                <th className="py-2 pr-4">Private session</th>
+                <th className="py-2">Team session</th>
+              </tr>
+            </thead>
+            <tbody>
+              {WHO_CAN_SEE.map((row) => (
+                <tr key={row.who}>
+                  <td className="py-1 pr-4">{row.who}</td>
+                  <td className="py-1 pr-4">{row.private}</td>
+                  <td className="py-1">{row.team}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <dl className="space-y-4">
+            {ACCESS_FAQ.map((item) => (
+              <div key={item.q}>
+                <dt className="font-medium">{item.q}</dt>
+                <dd className="text-[#5C5A55]">{item.a}</dd>
+              </div>
+            ))}
+          </dl>
+        </Container>
+      </section>
+
       <section className="bg-[var(--bg-soft)] pb-16 pt-4 sm:pb-20 sm:pt-8">
         <Container>
           <header className="mb-10 max-w-[40rem]">
