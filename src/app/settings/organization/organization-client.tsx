@@ -167,7 +167,11 @@ export default function OrganizationSettingsClient({
 
   const [members, setMembers] = useState<Member[]>([]);
   const [search, setSearch] = useState("");
+  const [memberQuery, setMemberQuery] = useState("");
   const [membersLoading, setMembersLoading] = useState(!personal);
+  const membersRef = useRef<Member[]>([]);
+  const membersLoadedRef = useRef(false);
+  const loadedOrgIdRef = useRef<string | null>(null);
   const [roleSavingId, setRoleSavingId] = useState<string | null>(null);
 
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -216,33 +220,55 @@ export default function OrganizationSettingsClient({
     if (res.ok && data.workspaces) setWorkspaces(data.workspaces);
   }, []);
 
+  useEffect(() => {
+    const id = window.setTimeout(() => setMemberQuery(search), 300);
+    return () => window.clearTimeout(id);
+  }, [search]);
+
   const loadMembers = useCallback(async () => {
     if (personal) {
+      membersRef.current = [];
+      membersLoadedRef.current = true;
       setMembers([]);
+      setMembersLoading(false);
       return;
     }
-    setMembersLoading(true);
+    if (
+      loadedOrgIdRef.current !== null &&
+      loadedOrgIdRef.current !== org.id
+    ) {
+      membersRef.current = [];
+      membersLoadedRef.current = false;
+      setMembers([]);
+    }
+    const initial = !membersLoadedRef.current && membersRef.current.length === 0;
+    if (initial) setMembersLoading(true);
     try {
-      const q = search.trim()
-        ? `?q=${encodeURIComponent(search.trim())}`
+      const q = memberQuery.trim()
+        ? `?q=${encodeURIComponent(memberQuery.trim())}`
         : "";
       const res = await fetch(`/api/orgs/${org.id}/members${q}`, {
         cache: "no-store",
       });
       const data = (await res.json()) as { members?: Member[]; error?: string };
       if (!res.ok) {
-        setActionError(data.error ?? `Members failed (${res.status})`);
-        toast(data.error ?? "Could not load members", { tone: "error" });
+        if (membersRef.current.length === 0) {
+          setActionError(data.error ?? `Members failed (${res.status})`);
+          toast(data.error ?? "Could not load members", { tone: "error" });
+        }
         return;
       }
       const next = data.members ?? [];
+      membersRef.current = next;
+      membersLoadedRef.current = true;
+      loadedOrgIdRef.current = org.id;
       setMembers(next);
       const me = next.find((m) => m.isYou);
       if (me) setRole(normalizeTeamRole(me.orgRole));
     } finally {
-      setMembersLoading(false);
+      if (initial) setMembersLoading(false);
     }
-  }, [org.id, personal, search, toast]);
+  }, [org.id, personal, memberQuery, toast]);
 
   const loadInvites = useCallback(async () => {
     if (personal || !canManage) return;
