@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { AuthError } from "@/lib/auth-error";
 import { setFlash } from "@/lib/flash";
 import { resolvePostAuthDestination } from "@/lib/post-auth";
 
@@ -12,7 +13,15 @@ import { resolvePostAuthDestination } from "@/lib/post-auth";
 export default async function PostAuthPage() {
   await auth.protect();
 
-  const destination = await resolvePostAuthDestination();
+  let destination;
+  try {
+    destination = await resolvePostAuthDestination();
+  } catch (error) {
+    if (error instanceof AuthError && error.status === 401) {
+      redirect("/sign-in");
+    }
+    throw error;
+  }
   if (destination.expiredInviteFlash) {
     await setFlash({
       kind: "invite_expired",
