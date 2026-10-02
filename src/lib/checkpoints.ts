@@ -149,6 +149,12 @@ export async function setSessionCheckpointPaused(
   sessionId: string,
   paused: boolean
 ) {
+  const [session] = await db
+    .select({ status: sessions.status })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+  if (!session || session.status === "completed") return;
   await db
     .update(sessions)
     .set({

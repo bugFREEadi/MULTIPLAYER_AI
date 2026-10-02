@@ -63,6 +63,8 @@ const TYPE_CATEGORY: Record<string, TimelineCategoryId> = {
   member_removed: "access",
 
   handoff_brief: "system",
+  session_completed: "system",
+  session_reopened: "system",
   playbook_extracted: "system",
   pattern_scaffold: "system",
   template_state: "system",

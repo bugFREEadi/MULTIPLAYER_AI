@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { agentRuns, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
+import { listPendingCheckpoints } from "@/lib/checkpoints";
 import { appendSessionEvent, listSessionEvents } from "@/lib/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
 import {
@@ -14,9 +15,17 @@ import {
 
 export const SESSION_STATUS_COMPLETED = "completed";
 
+export const COMPLETE_BLOCKED_MESSAGE =
+  "Resolve the open checkpoint before completing this session.";
+
+/**
+ * Status flip plus a session_completed event. Does not read or write
+ * session_members — roles stay exactly as they were.
+ */
 export async function markSessionCompleted(opts: {
   orgId: string;
   sessionId: string;
+  actorId: string;
 }) {
   const [session] = await db
     .select()
@@ -28,17 +37,84 @@ export async function markSessionCompleted(opts: {
   if (!session) {
     throw new AuthError("Session not found", 404);
   }
-  if (session.status === "paused_checkpoint") {
-    throw new AuthError(
-      "Resolve the pending checkpoint before completing the session",
-      409
-    );
+  if (session.status === SESSION_STATUS_COMPLETED) {
+    throw new AuthError("Session is already completed", 409);
+  }
+  const pending = await listPendingCheckpoints(opts.sessionId);
+  if (session.status === "paused_checkpoint" || pending.length > 0) {
+    throw new AuthError(COMPLETE_BLOCKED_MESSAGE, 409);
   }
   const [updated] = await db
     .update(sessions)
     .set({ status: SESSION_STATUS_COMPLETED })
     .where(eq(sessions.id, opts.sessionId))
     .returning();
+  if (!updated) {
+    throw new AuthError("Session not found", 404);
+  }
+  try {
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "session_completed",
+      actorId: opts.actorId,
+      actorType: "human",
+      payload: { status: SESSION_STATUS_COMPLETED },
+    });
+  } catch (error) {
+    await db
+      .update(sessions)
+      .set({ status: session.status })
+      .where(eq(sessions.id, opts.sessionId));
+    throw error;
+  }
+  return updated;
+}
+
+/**
+ * Returns a completed session to active and appends session_reopened.
+ * Does not read or write session_members.
+ */
+export async function reopenSession(opts: {
+  orgId: string;
+  sessionId: string;
+  actorId: string;
+}) {
+  const [session] = await db
+    .select()
+    .from(sessions)
+    .where(
+      and(eq(sessions.id, opts.sessionId), eq(sessions.orgId, opts.orgId))
+    )
+    .limit(1);
+  if (!session) {
+    throw new AuthError("Session not found", 404);
+  }
+  if (session.status !== SESSION_STATUS_COMPLETED) {
+    throw new AuthError("Session is not completed", 409);
+  }
+  const [updated] = await db
+    .update(sessions)
+    .set({ status: "active" })
+    .where(eq(sessions.id, opts.sessionId))
+    .returning();
+  if (!updated) {
+    throw new AuthError("Session not found", 404);
+  }
+  try {
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "session_reopened",
+      actorId: opts.actorId,
+      actorType: "human",
+      payload: { status: "active" },
+    });
+  } catch (error) {
+    await db
+      .update(sessions)
+      .set({ status: SESSION_STATUS_COMPLETED })
+      .where(eq(sessions.id, opts.sessionId));
+    throw error;
+  }
   return updated;
 }
 

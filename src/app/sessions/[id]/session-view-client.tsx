@@ -20,6 +20,14 @@ import {
 import Link from "next/link";
 import { ShareDialog } from "@/components/share-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -345,6 +353,8 @@ function eventContent(event: SessionEvent): string {
   if (payload && typeof payload.content === "string") {
     return payload.content;
   }
+  if (event.eventType === "session_completed") return "Session marked completed";
+  if (event.eventType === "session_reopened") return "Session reopened";
   if (event.eventType === "handoff_brief") {
     if (typeof payload.summary === "string") return payload.summary;
   }
@@ -424,6 +434,8 @@ function eventContent(event: SessionEvent): string {
 function isUserSide(event: SessionEvent) {
   if (
     event.eventType === "role_change" ||
+    event.eventType === "session_completed" ||
+    event.eventType === "session_reopened" ||
     event.eventType.startsWith("control_") ||
     event.eventType === "suggestion" ||
     event.eventType === "handoff_brief" ||
@@ -455,6 +467,24 @@ function livePayloadToEvent(payload: LiveSessionEventPayload): SessionEvent {
     costUsd: e.costUsd ?? null,
     tokenUsage: e.tokenUsage ?? null,
   };
+}
+
+function eventsForCostMeter(
+  events: SessionEvent[],
+  completed: boolean
+): SessionEvent[] {
+  if (!completed) return events;
+  let marker = 0;
+  for (const event of events) {
+    if (
+      event.eventType === "session_completed" &&
+      event.sequenceNumber >= marker
+    ) {
+      marker = event.sequenceNumber;
+    }
+  }
+  if (marker === 0) return events;
+  return events.filter((event) => event.sequenceNumber <= marker);
 }
 
 function sumEventCosts(events: SessionEvent[]): number {
@@ -714,6 +744,8 @@ export default function SessionViewClient({
   const [addingMember, setAddingMember] = useState(false);
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
   const [completingSession, setCompletingSession] = useState(false);
+  const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
+  const [reopeningSession, setReopeningSession] = useState(false);
   const [extractingPlaybook, setExtractingPlaybook] = useState(false);
   const [extractedPatternId, setExtractedPatternId] = useState<string | null>(
     null
@@ -1227,10 +1259,14 @@ export default function SessionViewClient({
     [events, replayThroughSeq]
   );
 
-  const sessionCostUsd = useMemo(
-    () => sumEventCosts(displayEvents),
-    [displayEvents]
-  );
+  const sessionCostUsd = useMemo(() => {
+    const capped = eventsForCostMeter(events, sessionCompleted);
+    const shown =
+      replayThroughSeq == null
+        ? capped
+        : capped.filter((event) => event.sequenceNumber <= replayThroughSeq);
+    return sumEventCosts(shown);
+  }, [events, replayThroughSeq, sessionCompleted]);
 
   const visibleEvents = useMemo(
     () => filterVisibleTimelineEvents(displayEvents),
@@ -1810,6 +1846,10 @@ export default function SessionViewClient({
 
   async function onCompleteSession() {
     if (!canManageMembers || completingSession) return;
+    if (session?.status === "paused_checkpoint" || pendingDecisions.length > 0) {
+      setError("Resolve the open checkpoint before completing this session.");
+      return;
+    }
     setCompletingSession(true);
     setError(null);
     try {
@@ -1825,12 +1865,42 @@ export default function SessionViewClient({
         throw new Error(data?.error ?? `Complete failed (${res.status})`);
       }
       setSession(data.session);
+      setCompleteConfirmOpen(false);
+      await loadEvents(0);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to complete session"
       );
     } finally {
       setCompletingSession(false);
+    }
+  }
+
+  async function onReopenSession() {
+    if (!canManageMembers || reopeningSession) return;
+    setReopeningSession(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/reopen`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        session?: SessionDetail;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.session) {
+        throw new Error(data?.error ?? `Reopen failed (${res.status})`);
+      }
+      setSession(data.session);
+      await loadEvents(0);
+      await refreshMembership();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to reopen session"
+      );
+    } finally {
+      setReopeningSession(false);
     }
   }
 
@@ -2093,6 +2163,45 @@ export default function SessionViewClient({
               void refreshMembership();
             }}
           />
+          <Dialog open={completeConfirmOpen} onOpenChange={setCompleteConfirmOpen}>
+            <DialogContent className="bg-[#FBFAF7]" data-testid="complete-confirm">
+              <DialogHeader>
+                <DialogTitle>Complete this session?</DialogTitle>
+                <DialogDescription>
+                  No new messages or control changes. The timeline, memory, handoff, and branches stay available.
+                </DialogDescription>
+              </DialogHeader>
+              {sessionPaused || pendingDecisions.length > 0 ? (
+                <p
+                  className="text-sm text-[#B42318]"
+                  data-testid="complete-blocked"
+                >
+                  Resolve the open checkpoint before completing this session.
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCompleteConfirmOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="complete-confirm-submit"
+                  disabled={
+                    completingSession ||
+                    sessionPaused ||
+                    pendingDecisions.length > 0
+                  }
+                  onClick={() => void onCompleteSession()}
+                >
+                  {completingSession ? "Completing…" : "Complete"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
           <div className="min-w-0 flex-1">
             <p className="page-eyebrow">Session</p>
             <h1 className="page-title mt-2 truncate">
@@ -2389,11 +2498,24 @@ export default function SessionViewClient({
                 variant="outline"
                 size="sm"
                 data-testid="complete-session"
-                disabled={completingSession || sessionPaused || isReplaying}
-                onClick={() => void onCompleteSession()}
+                disabled={completingSession}
+                onClick={() => setCompleteConfirmOpen(true)}
               >
                 <CircleCheck aria-hidden strokeWidth={1.75} />
-                {completingSession ? "Completing…" : "Complete"}
+                Complete
+              </Button>
+            ) : null}
+            {canManageMembers && sessionCompleted ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="reopen-session"
+                disabled={reopeningSession}
+                onClick={() => void onReopenSession()}
+              >
+                <CircleCheck aria-hidden strokeWidth={1.75} />
+                {reopeningSession ? "Reopening…" : "Reopen"}
               </Button>
             ) : null}
             {canManageMembers && sessionCompleted ? (
@@ -2501,6 +2623,8 @@ export default function SessionViewClient({
                 {visibleEvents.map((event) => {
                   if (
                     event.eventType === "role_change" ||
+                    event.eventType === "session_completed" ||
+                    event.eventType === "session_reopened" ||
                     event.eventType.startsWith("control_")
                   ) {
                     return (

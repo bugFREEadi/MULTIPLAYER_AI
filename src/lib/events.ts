@@ -29,6 +29,7 @@ export async function appendSessionEvent(
     const locked = await tx
       .select({
         id: sessions.id,
+        status: sessions.status,
         forkedFromEventSeq: sessions.forkedFromEventSeq,
       })
       .from(sessions)
@@ -37,6 +38,18 @@ export async function appendSessionEvent(
 
     if (locked.length === 0) {
       throw new AuthError("Session not found", 404);
+    }
+
+    if (
+      locked[0].status === "completed" &&
+      (input.eventType === "user_message" ||
+        input.eventType === "agent_message" ||
+        input.eventType === "suggestion")
+    ) {
+      throw new AuthError("This session is completed.", 409, {
+        code: "completed",
+        details: { cannotSend: true, meta: {} },
+      });
     }
 
     const [agg] = await tx

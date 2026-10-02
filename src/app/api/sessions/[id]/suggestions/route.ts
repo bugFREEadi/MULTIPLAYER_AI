@@ -1,6 +1,7 @@
 import { jsonError, requireActor } from "@/lib/auth";
 import { appendSessionEvent } from "@/lib/events";
 import { requireSessionPermission } from "@/lib/rbac";
+import { assertSessionAcceptsActivity } from "@/lib/send-block";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -17,12 +18,13 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const { id: sessionId } = await context.params;
     const actor = await requireActor({ sessionId });
-    await requireSessionPermission(
+    const { session } = await requireSessionPermission(
       actor.user,
       sessionId,
       "suggestion.write",
       actor.guestSessionId
     );
+    assertSessionAcceptsActivity(session);
 
     const body = (await request.json().catch(() => null)) as {
       content?: unknown;
