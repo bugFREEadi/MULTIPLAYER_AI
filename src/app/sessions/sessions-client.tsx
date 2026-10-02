@@ -164,7 +164,7 @@ export default function SessionsPageClient() {
 
   const loadSessions = useCallback(async () => {
     setError(null);
-    const res = await fetch("/api/sessions");
+    const res = await fetch("/api/sessions", { cache: "no-store" });
     const data = (await res.json().catch(() => null)) as {
       sessions?: SessionRow[];
       workspace?: WorkspaceMeta;

@@ -318,6 +318,17 @@ export async function resolveCheckpoint(opts: {
   shouldRunAgent: boolean;
   approvedToolEvent: SessionEventRow | null;
 }> {
+  const [session] = await db
+    .select({ status: sessions.status })
+    .from(sessions)
+    .where(eq(sessions.id, opts.sessionId))
+    .limit(1);
+  if (session?.status === "completed") {
+    throw new AuthError("This session is completed.", 409, {
+      code: "completed",
+    });
+  }
+
   const pending = await findPendingCheckpoint(
     opts.sessionId,
     opts.checkpointEventId

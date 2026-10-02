@@ -8,7 +8,8 @@ import { listPendingCheckpoints } from "@/lib/checkpoints";
 import { appendSessionEvent, listSessionEvents } from "@/lib/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
 import {
-  createPattern,
+  findPlaybookForSession,
+  reuseOrCreateSessionPlaybook,
   type PatternStep,
   type WorkflowPatternRow,
 } from "@/lib/patterns";
@@ -271,6 +272,7 @@ export async function extractPlaybookFromSession(opts: {
 }): Promise<{
   pattern: WorkflowPatternRow;
   extraction: "mechanical" | "llm";
+  alreadyExisted: boolean;
 }> {
   const [session] = await db
     .select()
@@ -288,6 +290,11 @@ export async function extractPlaybookFromSession(opts: {
       "Session must be completed before extracting a playbook",
       400
     );
+  }
+
+  const existing = await findPlaybookForSession(opts.orgId, opts.sessionId);
+  if (existing) {
+    return { pattern: existing, extraction: "mechanical", alreadyExisted: true };
   }
 
   const events = await listSessionEvents(opts.sessionId, 0);
@@ -331,13 +338,20 @@ export async function extractPlaybookFromSession(opts: {
     opts.name?.trim() ||
     `Playbook: ${session.title?.trim() || "Untitled session"}`;
 
-  const pattern = await createPattern({
+  const created = await reuseOrCreateSessionPlaybook({
     orgId: opts.orgId,
+    sessionId: opts.sessionId,
     name,
     steps,
-    isPublic: false,
-    createdFromSessionId: opts.sessionId,
   });
+  if (created.alreadyExisted) {
+    return {
+      pattern: created.pattern,
+      extraction,
+      alreadyExisted: true,
+    };
+  }
+  const pattern = created.pattern;
 
   await appendSessionEvent({
     sessionId: opts.sessionId,
@@ -353,5 +367,5 @@ export async function extractPlaybookFromSession(opts: {
     },
   });
 
-  return { pattern, extraction };
+  return { pattern, extraction, alreadyExisted: false };
 }

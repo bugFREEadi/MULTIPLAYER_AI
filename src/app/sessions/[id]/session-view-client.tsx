@@ -747,6 +747,9 @@ export default function SessionViewClient({
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [reopeningSession, setReopeningSession] = useState(false);
   const [extractingPlaybook, setExtractingPlaybook] = useState(false);
+  const [reuseNotice, setReuseNotice] = useState<string | null>(null);
+  const memoryExtractLock = useRef(false);
+  const playbookExtractLock = useRef(false);
   const [extractedPatternId, setExtractedPatternId] = useState<string | null>(
     null
   );
@@ -1005,7 +1008,9 @@ export default function SessionViewClient({
 
       if (
         event.eventType === "checkpoint_raised" ||
-        event.eventType === "checkpoint_resolved"
+        event.eventType === "checkpoint_resolved" ||
+        event.eventType === "session_completed" ||
+        event.eventType === "session_reopened"
       ) {
         try {
           await refreshMembership();
@@ -1739,9 +1744,13 @@ export default function SessionViewClient({
   }, [loadMemory, events.length]);
 
   async function onExtractMemory() {
-    if (!canGenerateHandoff || extractingMemory) return;
+    if (!canGenerateHandoff || extractingMemory || memoryExtractLock.current) {
+      return;
+    }
+    memoryExtractLock.current = true;
     setExtractingMemory(true);
     setError(null);
+    setReuseNotice(null);
     try {
       const res = await fetch(
         `/api/sessions/${sessionId}/memory`,
@@ -1750,9 +1759,13 @@ export default function SessionViewClient({
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         inserted?: unknown[];
+        alreadyExisted?: boolean;
       } | null;
       if (!res.ok) {
         throw new Error(data?.error ?? `Extract failed (${res.status})`);
+      }
+      if (data?.alreadyExisted) {
+        setReuseNotice("Memory from this session already exists.");
       }
       await loadMemory();
     } catch (err) {
@@ -1760,6 +1773,7 @@ export default function SessionViewClient({
         err instanceof Error ? err.message : "Failed to extract memory facts"
       );
     } finally {
+      memoryExtractLock.current = false;
       setExtractingMemory(false);
     }
   }
@@ -1905,9 +1919,18 @@ export default function SessionViewClient({
   }
 
   async function onExtractPlaybook() {
-    if (!canManageMembers || extractingPlaybook || !sessionCompleted) return;
+    if (
+      !canManageMembers ||
+      extractingPlaybook ||
+      !sessionCompleted ||
+      playbookExtractLock.current
+    ) {
+      return;
+    }
+    playbookExtractLock.current = true;
     setExtractingPlaybook(true);
     setError(null);
+    setReuseNotice(null);
     try {
       const res = await fetch(
         `/api/sessions/${sessionId}/extract-playbook`,
@@ -1920,17 +1943,22 @@ export default function SessionViewClient({
       const data = (await res.json().catch(() => null)) as {
         pattern?: { id: string; name: string };
         error?: string;
+        alreadyExisted?: boolean;
       } | null;
       if (!res.ok || !data?.pattern) {
         throw new Error(data?.error ?? `Extract failed (${res.status})`);
       }
       setExtractedPatternId(data.pattern.id);
+      if (data.alreadyExisted) {
+        setReuseNotice("A playbook for this session already exists.");
+      }
       await loadEvents(0);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to extract playbook"
       );
     } finally {
+      playbookExtractLock.current = false;
       setExtractingPlaybook(false);
     }
   }
@@ -2547,6 +2575,15 @@ export default function SessionViewClient({
           {error}
         </p>
       ) : null}
+      {reuseNotice ? (
+        <p
+          role="status"
+          data-testid="already-exists"
+          className="mt-4 rounded-[6px] border border-[#E6E2D9] bg-[#F7F5F0] px-3.5 py-2.5 text-sm text-[#141414]"
+        >
+          {reuseNotice}
+        </p>
+      ) : null}
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* PRIMARY — chat column */}
@@ -2789,7 +2826,8 @@ export default function SessionViewClient({
                               type="button"
                               disabled={
                                 !canResolveCheckpoint ||
-                                resolvingCheckpointId === event.id
+                                resolvingCheckpointId === event.id ||
+                                sessionCompleted
                               }
                               onClick={() =>
                                 void onResolveCheckpoint(event, "approve")
@@ -2802,7 +2840,8 @@ export default function SessionViewClient({
                               type="button"
                               disabled={
                                 !canResolveCheckpoint ||
-                                resolvingCheckpointId === event.id
+                                resolvingCheckpointId === event.id ||
+                                sessionCompleted
                               }
                               onClick={() =>
                                 void onResolveCheckpoint(event, "reject")
@@ -2812,7 +2851,11 @@ export default function SessionViewClient({
                               Reject
                             </button>
                           </div>
-                          {!canResolveCheckpoint ? (
+                          {sessionCompleted ? (
+                            <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
+                              This session is completed.
+                            </p>
+                          ) : !canResolveCheckpoint ? (
                             <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
                               Waiting for a {requiredRole} to resolve.
                             </p>
