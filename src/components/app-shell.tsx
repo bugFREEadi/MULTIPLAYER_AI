@@ -15,7 +15,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { UserAccountMenu } from "@/components/user-account-menu";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import {
@@ -97,6 +104,15 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
+const SIDEBAR_DEFAULT = 244;
+const SIDEBAR_MIN = 200;
+const SIDEBAR_MAX = 420;
+const SIDEBAR_KEY = "mp-sidebar-width";
+
+function clampSidebar(width: number) {
+  return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)));
+}
+
 function navActive(
   pathname: string,
   href: string,
@@ -115,6 +131,60 @@ export function AppShell({
   headerRight?: ReactNode;
 }) {
   const pathname = usePathname() || "";
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
+  const sidebarReady = useRef(false);
+
+  useEffect(() => {
+    const stored = Number(window.localStorage.getItem(SIDEBAR_KEY));
+    if (Number.isFinite(stored) && stored > 0) {
+      setSidebarWidth(clampSidebar(stored));
+    }
+    sidebarReady.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!sidebarReady.current) return;
+    window.localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth));
+  }, [sidebarWidth]);
+
+  function onResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    function onMove(moveEvent: PointerEvent) {
+      setSidebarWidth(clampSidebar(startWidth + moveEvent.clientX - startX));
+    }
+    function onUp() {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  function onResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setSidebarWidth((width) => clampSidebar(width - 16));
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setSidebarWidth((width) => clampSidebar(width + 16));
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      setSidebarWidth(SIDEBAR_MIN);
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      setSidebarWidth(SIDEBAR_MAX);
+    }
+  }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -153,12 +223,27 @@ export function AppShell({
     <div className="flex h-screen min-h-0 overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
       <aside
         data-testid="app-sidebar"
-        className="flex w-[244px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
+        style={{ width: sidebarWidth }}
+        className="relative flex shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
       >
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={SIDEBAR_MIN}
+          aria-valuemax={SIDEBAR_MAX}
+          aria-valuenow={sidebarWidth}
+          tabIndex={0}
+          data-testid="sidebar-resize"
+          onPointerDown={onResizePointerDown}
+          onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT)}
+          onKeyDown={onResizeKeyDown}
+          className="absolute inset-y-0 -right-1.5 z-20 w-3 cursor-col-resize touch-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[#141414]/25 focus-visible:outline-none focus-visible:after:bg-[#E85D33]"
+        />
         <div className="flex h-16 shrink-0 items-center px-5">
           <Link
             href="/sessions"
-            className="flex items-center gap-2.5 rounded-[var(--radius)] text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]"
+            className="flex items-center gap-2.5 rounded-[var(--radius)] text-[16px] font-semibold tracking-[-0.015em] text-[var(--foreground)]"
           >
             <span className="flex size-7 items-center justify-center rounded-[5px] bg-[var(--accent)] text-[12px] font-bold text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]">
               M
