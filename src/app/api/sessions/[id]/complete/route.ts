@@ -22,6 +22,7 @@ export async function POST(_request: Request, { params }: Params) {
     const updated = await markSessionCompleted({
       orgId: session.orgId,
       sessionId: id,
+      actorId: user.id,
     });
     return Response.json({ session: updated });
   } catch (error) {

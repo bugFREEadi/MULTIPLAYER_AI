@@ -187,6 +187,80 @@ export async function createPattern(input: {
   return row;
 }
 
+export async function findPlaybookForSession(
+  orgId: string,
+  sessionId: string
+): Promise<WorkflowPatternRow | null> {
+  const [row] = await db
+    .select()
+    .from(workflowPatterns)
+    .where(
+      and(
+        eq(workflowPatterns.orgId, orgId),
+        eq(workflowPatterns.createdFromSessionId, sessionId)
+      )
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * One playbook row per source session. A second caller waits on the session
+ * row lock, sees the first row, and does not insert another.
+ */
+export async function reuseOrCreateSessionPlaybook(input: {
+  orgId: string;
+  sessionId: string;
+  name: string;
+  steps: unknown;
+}): Promise<{ pattern: WorkflowPatternRow; alreadyExisted: boolean }> {
+  const steps = normalizeSteps(input.steps);
+  await assertStepRefsBelongToOrg(input.orgId, steps, {
+    allowInactiveAgents: true,
+  });
+  const name = input.name.trim();
+  if (!name) {
+    throw new AuthError("name is required", 400);
+  }
+
+  return db.transaction(async (tx) => {
+    const locked = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.id, input.sessionId))
+      .for("update");
+    if (locked.length === 0) {
+      throw new AuthError("Session not found", 404);
+    }
+
+    const [existing] = await tx
+      .select()
+      .from(workflowPatterns)
+      .where(
+        and(
+          eq(workflowPatterns.orgId, input.orgId),
+          eq(workflowPatterns.createdFromSessionId, input.sessionId)
+        )
+      )
+      .limit(1);
+    if (existing) {
+      return { pattern: existing, alreadyExisted: true };
+    }
+
+    const [row] = await tx
+      .insert(workflowPatterns)
+      .values({
+        orgId: input.orgId,
+        name,
+        steps,
+        isPublic: false,
+        createdFromSessionId: input.sessionId,
+      })
+      .returning();
+    return { pattern: row, alreadyExisted: false };
+  });
+}
+
 export async function updatePattern(
   orgId: string,
   patternId: string,

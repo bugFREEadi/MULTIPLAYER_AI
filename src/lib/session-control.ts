@@ -627,6 +627,9 @@ export async function takeControl(opts: {
 
   await db.transaction(async (tx) => {
     const locked = await lockSession(tx, opts.sessionId);
+    if (locked.status === "completed") {
+      throw new AuthError("completed", 409, { code: "completed" });
+    }
     const mode = isControlMode(locked.controlMode)
       ? locked.controlMode
       : "request";
@@ -746,6 +749,9 @@ export async function requestControl(opts: {
 
   await db.transaction(async (tx) => {
     const locked = await lockSession(tx, opts.sessionId);
+    if (locked.status === "completed") {
+      throw new AuthError("completed", 409, { code: "completed" });
+    }
     const mode = isControlMode(locked.controlMode)
       ? locked.controlMode
       : "request";

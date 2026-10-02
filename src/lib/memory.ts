@@ -179,6 +179,7 @@ export async function runMemoryExtraction(sessionId: string): Promise<{
   inserted: MemoryFactRow[];
   skippedExisting: number;
   candidateCount: number;
+  alreadyExisted: boolean;
 }> {
   const [session] = await db
     .select()
@@ -188,66 +189,80 @@ export async function runMemoryExtraction(sessionId: string): Promise<{
   if (!session?.orgId) {
     throw new AuthError("Session not found or has no org", 404);
   }
+  const orgId = session.orgId;
 
   const events = await listSessionEvents(sessionId, 0);
-  const existing = await db
-    .select({
-      seq: memoryFacts.sourceEventSeq,
-      fact: memoryFacts.fact,
-    })
-    .from(memoryFacts)
-    .where(eq(memoryFacts.sourceSessionId, sessionId));
 
-  const existingSeqs = new Set(
-    existing.map((e) => e.seq).filter((s): s is number => s != null)
-  );
-  const existingFacts = new Set(existing.map((e) => e.fact.toLowerCase()));
+  return db.transaction(async (tx) => {
+    const locked = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .for("update");
+    if (locked.length === 0) {
+      throw new AuthError("Session not found", 404);
+    }
 
-  const freshEvents = events.filter(
-    (e) =>
-      (e.eventType === "user_message" || e.eventType === "agent_message") &&
-      !existingSeqs.has(e.sequenceNumber)
-  );
-
-  const candidates = await extractCandidates({
-    orgId: session.orgId,
-    userId: session.createdBy,
-    sessionId,
-    events: freshEvents.map((e) => ({
-      sequenceNumber: e.sequenceNumber,
-      eventType: e.eventType,
-      payload: e.payload,
-    })),
-  });
-
-  const novel = candidates.filter(
-    (c) => !existingFacts.has(c.fact.toLowerCase())
-  );
-
-  const inserted: MemoryFactRow[] = [];
-  for (const c of novel) {
-    const embedding = await embedText(c.fact);
-    const [row] = await db
-      .insert(memoryFacts)
-      .values({
-        orgId: session.orgId,
-        scope: c.scope,
-        scopeId: c.scopeId,
-        fact: c.fact,
-        embedding,
-        sourceSessionId: sessionId,
-        sourceEventSeq: c.sourceEventSeq,
-        status: "pending",
+    const existing = await tx
+      .select({
+        seq: memoryFacts.sourceEventSeq,
+        fact: memoryFacts.fact,
       })
-      .returning();
-    inserted.push(row);
-  }
+      .from(memoryFacts)
+      .where(eq(memoryFacts.sourceSessionId, sessionId));
 
-  return {
-    inserted,
-    skippedExisting: existing.length,
-    candidateCount: candidates.length,
-  };
+    const existingSeqs = new Set(
+      existing.map((e) => e.seq).filter((s): s is number => s != null)
+    );
+    const existingFacts = new Set(existing.map((e) => e.fact.toLowerCase()));
+
+    const freshEvents = events.filter(
+      (e) =>
+        (e.eventType === "user_message" || e.eventType === "agent_message") &&
+        !existingSeqs.has(e.sequenceNumber)
+    );
+
+    const candidates = await extractCandidates({
+      orgId,
+      userId: session.createdBy,
+      sessionId,
+      events: freshEvents.map((e) => ({
+        sequenceNumber: e.sequenceNumber,
+        eventType: e.eventType,
+        payload: e.payload,
+      })),
+    });
+
+    const novel = candidates.filter(
+      (c) => !existingFacts.has(c.fact.toLowerCase())
+    );
+
+    const inserted: MemoryFactRow[] = [];
+    for (const c of novel) {
+      const embedding = await embedText(c.fact);
+      const [row] = await tx
+        .insert(memoryFacts)
+        .values({
+          orgId,
+          scope: c.scope,
+          scopeId: c.scopeId,
+          fact: c.fact,
+          embedding,
+          sourceSessionId: sessionId,
+          sourceEventSeq: c.sourceEventSeq,
+          status: "pending",
+        })
+        .returning();
+      inserted.push(row);
+    }
+
+    return {
+      inserted,
+      skippedExisting: existing.length,
+      candidateCount: candidates.length,
+      alreadyExisted: inserted.length === 0 && existing.length > 0,
+    };
+  });
 }
 
 export type RecalledFact = {
