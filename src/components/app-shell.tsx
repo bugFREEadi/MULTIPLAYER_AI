@@ -132,6 +132,7 @@ export function AppShell({
 }) {
   const pathname = usePathname() || "";
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
+  const [sidebarDragging, setSidebarDragging] = useState(false);
   const sidebarReady = useRef(false);
 
   useEffect(() => {
@@ -149,17 +150,25 @@ export function AppShell({
 
   function onResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
     const startX = event.clientX;
     const startWidth = sidebarWidth;
+    setSidebarDragging(true);
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
     function onMove(moveEvent: PointerEvent) {
       setSidebarWidth(clampSidebar(startWidth + moveEvent.clientX - startX));
     }
-    function onUp() {
+    function onUp(upEvent: PointerEvent) {
+      setSidebarDragging(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      if (handle.hasPointerCapture(upEvent.pointerId)) {
+        handle.releasePointerCapture(upEvent.pointerId);
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     }
@@ -224,22 +233,8 @@ export function AppShell({
       <aside
         data-testid="app-sidebar"
         style={{ width: sidebarWidth }}
-        className="relative flex shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
+        className="flex shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar)]"
       >
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize sidebar"
-          aria-valuemin={SIDEBAR_MIN}
-          aria-valuemax={SIDEBAR_MAX}
-          aria-valuenow={sidebarWidth}
-          tabIndex={0}
-          data-testid="sidebar-resize"
-          onPointerDown={onResizePointerDown}
-          onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT)}
-          onKeyDown={onResizeKeyDown}
-          className="absolute inset-y-0 -right-1.5 z-20 w-3 cursor-col-resize touch-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[#141414]/25 focus-visible:outline-none focus-visible:after:bg-[#E85D33]"
-        />
         <div className="flex h-16 shrink-0 items-center px-5">
           <Link
             href="/sessions"
@@ -292,7 +287,34 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative z-40 w-0 shrink-0 self-stretch">
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={SIDEBAR_MIN}
+          aria-valuemax={SIDEBAR_MAX}
+          aria-valuenow={sidebarWidth}
+          tabIndex={0}
+          data-testid="sidebar-resize"
+          data-dragging={sidebarDragging ? "true" : undefined}
+          onPointerDown={onResizePointerDown}
+          onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT)}
+          onKeyDown={onResizeKeyDown}
+          className="group absolute inset-y-0 left-0 flex w-6 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center focus-visible:outline-none"
+        >
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent group-hover:bg-[#141414]/30 group-data-[dragging=true]:bg-[#E85D33]"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none h-11 w-1.5 rounded-full border border-[#d4cfc4] bg-[#FBFAF7] shadow-[0_1px_2px_rgba(20,20,20,0.08)] group-hover:border-[#141414]/35 group-data-[dragging=true]:border-[#E85D33] group-data-[dragging=true]:bg-[#E85D33]"
+          />
+        </div>
+      </div>
+
+      <div className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col">
         {headerRight ? (
           <div className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-[var(--border-subtle)] bg-[var(--background)] px-6">
             {headerRight}
