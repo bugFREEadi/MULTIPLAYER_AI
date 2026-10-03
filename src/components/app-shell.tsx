@@ -95,7 +95,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         icon: LayoutTemplate,
       },
       {
-        href: "/settings/organization",
+        href: "/settings/team",
         label: "Team settings",
         section: "team",
         icon: Users,

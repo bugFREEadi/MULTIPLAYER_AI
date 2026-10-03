@@ -2,6 +2,7 @@
  * Run after drizzle migrate 0014 — backfill controller + repair roles.
  * Usage: npx tsx scripts/migrate-control-v2.ts
  */
+import "./guard-backfill.mjs";
 import "dotenv/config";
 import { config } from "dotenv";
 config({ path: ".env.local" });

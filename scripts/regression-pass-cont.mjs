@@ -2,6 +2,7 @@
  * Continuation of regression pass — remaining features + multi-tab recheck.
  * Observe only.
  */
+import "./guard-local-db.mjs";
 import { config as loadEnv } from "dotenv";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "fs";
 import { join } from "path";

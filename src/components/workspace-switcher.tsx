@@ -169,7 +169,7 @@ export function WorkspaceSwitcher() {
       setCreateName("");
       toast(`Created ${data.org.name}`);
       window.dispatchEvent(new Event("workspace-changed"));
-      await router.push(`/settings/organization?org=${data.org.id}#invites`);
+      await router.push(`/settings/team?org=${data.org.id}#invites`);
       await load();
       router.refresh();
     } finally {
@@ -178,8 +178,8 @@ export function WorkspaceSwitcher() {
   }
 
   const settingsHref = active
-    ? `/settings/organization?org=${active.orgId}`
-    : "/settings/organization";
+    ? `/settings/team?org=${active.orgId}`
+    : "/settings/team";
   const settingsLabel =
     active?.kind === "personal" ? "Workspace settings" : "Team settings";
 

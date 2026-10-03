@@ -6,6 +6,7 @@
  * - Opens guest invite in a clean browser context (no Clerk)
  * Observes only; does not fix product code.
  */
+import "./guard-local-db.mjs";
 import { config as loadEnv } from "dotenv";
 import { chromium } from "playwright";
 import { writeFileSync, mkdirSync } from "fs";

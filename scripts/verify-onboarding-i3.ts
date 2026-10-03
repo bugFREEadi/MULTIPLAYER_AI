@@ -2,6 +2,7 @@
  * Increment 3 first-session hint verification.
  * Run: npx tsx -r ./scripts/shim-server-only.cjs scripts/verify-onboarding-i3.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config({ path: ".env" });

@@ -343,6 +343,12 @@ export async function resolveCheckpoint(opts: {
   if (!requiredRole || !isSessionRole(requiredRole)) {
     throw new AuthError("Checkpoint is missing a valid required_role", 500);
   }
+  if (opts.actorRole === "observer" || opts.actorRole === "auditor") {
+    throw new AuthError(
+      "Forbidden: Observer and Auditor cannot resolve checkpoints",
+      403
+    );
+  }
   if (opts.actorRole !== requiredRole) {
     throw new AuthError(
       `Forbidden: role '${opts.actorRole}' cannot resolve this checkpoint (requires '${requiredRole}')`,
@@ -423,6 +429,12 @@ export type PolicyCreateInput = {
 export async function createCheckpointPolicy(input: PolicyCreateInput) {
   if (!isSessionRole(input.requiredRole)) {
     throw new AuthError("required_role must be a valid session role", 400);
+  }
+  if (input.requiredRole === "observer" || input.requiredRole === "auditor") {
+    throw new AuthError(
+      "Observer and Auditor cannot be the role that resolves a checkpoint",
+      400
+    );
   }
   if (input.triggerType === "keyword") {
     const keywords = keywordList(input.triggerConfig);

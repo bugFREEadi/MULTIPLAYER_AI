@@ -12,7 +12,7 @@ export async function POST(_request: Request, { params }: Params) {
     const { session } = await requireSessionPermission(
       user,
       id,
-      "members.manage",
+      "session.complete",
       null
     );
     if (!session.orgId) {

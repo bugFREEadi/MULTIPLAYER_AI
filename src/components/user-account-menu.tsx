@@ -189,7 +189,7 @@ export function UserAccountMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="account-menu-organization"
-          onClick={() => router.push("/settings/organization")}
+          onClick={() => router.push("/settings/team")}
         >
           <Settings className="size-4 text-[var(--text-tertiary)]" aria-hidden />
           Team settings

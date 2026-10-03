@@ -2,6 +2,7 @@
  * HTTP e2e for Figma-style session access.
  *   node -r ./scripts/shim-server-only.cjs --import tsx scripts/e2e-session-access.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

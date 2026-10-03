@@ -52,11 +52,15 @@ export const clerkBaseAppearance = {
 
 /**
  * /sign-in + /sign-up theme — base + square card + Clerk header hidden
- * (AuthShell renders its own eyebrow / title / lead).
+ * (AuthShell renders its own eyebrow / title / lead and the landing "M" mark).
+ * The Development mode badge is injected by a development instance and is
+ * not controlled by this theme.
  */
 export const clerkAppearance = {
   variables: {
     ...clerkBaseAppearance.variables,
+    colorBackground: "#F7F5F0",
+    colorInput: "#FFFCFA",
     borderRadius: "0px",
   },
   elements: {
@@ -64,10 +68,10 @@ export const clerkAppearance = {
     rootBox: "mx-auto w-full",
     cardBox: "w-full shadow-none",
     card: [
-      "bg-[#FFFCFA]",
+      "bg-[#F7F5F0]",
       "border border-[rgba(20,20,20,0.08)]",
       "rounded-none",
-      "shadow-[0_1px_2px_rgba(20,20,20,0.04),0_8px_24px_rgba(20,20,20,0.06)]",
+      "shadow-none",
     ].join(" "),
     headerTitle: "hidden",
     headerSubtitle: "hidden",
@@ -80,7 +84,7 @@ export const clerkAppearance = {
       "text-[#141414]",
       "font-medium",
       "shadow-none",
-      "hover:bg-[#F7F5F0]",
+      "hover:bg-[#EFEBE3]",
     ].join(" "),
     socialButtonsBlockButtonText: "text-[#141414] font-medium",
     dividerLine: "bg-[rgba(20,20,20,0.1)]",
@@ -106,6 +110,8 @@ export const clerkAppearance = {
       "tracking-normal",
     ].join(" "),
     footer: "bg-transparent",
+    logoBox: "hidden",
+    logoImage: "hidden",
     footerAction: "text-[#5C5A55]",
     footerActionText: "text-[#5C5A55]",
     identityPreview:
