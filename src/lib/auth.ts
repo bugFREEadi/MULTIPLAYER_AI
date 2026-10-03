@@ -35,21 +35,62 @@ function hasRealClerkKeys() {
   );
 }
 
+function claimString(claims: unknown, key: string): string | null {
+  if (!claims || typeof claims !== "object") return null;
+  const value = (claims as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function clerkHttpStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object" || !("status" in error)) return null;
+  const status = (error as { status?: unknown }).status;
+  return typeof status === "number" ? status : null;
+}
+
+function identityFromSessionClaims(
+  clerkId: string,
+  claims: unknown
+): AuthIdentity {
+  const email =
+    claimString(claims, "email") ??
+    claimString(claims, "primary_email_address");
+  const joined = [claimString(claims, "first_name"), claimString(claims, "last_name")]
+    .filter(Boolean)
+    .join(" ");
+  const name =
+    claimString(claims, "name") ??
+    (joined || claimString(claims, "username"));
+  return { clerkId, name, email };
+}
+
 async function resolveIdentity(): Promise<AuthIdentity | null> {
   if (hasRealClerkKeys()) {
     // Reads Clerk session cookie and/or Authorization: Bearer <session JWT>.
     const session = await auth();
     if (session.userId) {
-      const clerkUser = await currentUser();
-      const email =
-        clerkUser?.primaryEmailAddress?.emailAddress ??
-        clerkUser?.emailAddresses[0]?.emailAddress ??
-        null;
-      const name =
-        [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ") ||
-        clerkUser?.username ||
-        null;
-      return { clerkId: session.userId, name, email };
+      try {
+        const clerkUser = await currentUser();
+        const email =
+          clerkUser?.primaryEmailAddress?.emailAddress ??
+          clerkUser?.emailAddresses[0]?.emailAddress ??
+          null;
+        const name =
+          [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ") ||
+          clerkUser?.username ||
+          null;
+        return { clerkId: session.userId, name, email };
+      } catch (error) {
+        const status = clerkHttpStatus(error);
+        console.error(
+          "[auth] currentUser failed",
+          status ?? "no-status",
+          error instanceof Error ? error.message : error
+        );
+        // Stale or deleted Clerk user. Do not invent an app row.
+        if (status === 401 || status === 404) return null;
+        // Clerk Backend API blip. The session cookie already identified the user.
+        return identityFromSessionClaims(session.userId, session.sessionClaims);
+      }
     }
   }
 

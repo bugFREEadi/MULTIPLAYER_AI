@@ -1,4 +1,4 @@
-import { and, eq, gte, sum } from "drizzle-orm";
+import { and, eq, gte, lte, max, sum } from "drizzle-orm";
 import { db } from "@/db";
 import { budgetLimits, sessionEvents, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
@@ -15,18 +15,48 @@ function parseUsd(value: string | number | null | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Sum cost_usd for a single session (all time). */
+/**
+ * Sum cost_usd for a single session.
+ * While status is completed, the sum stops at the session_completed event
+ * so later reads (memory, handoff) do not move the meter. Reopen clears
+ * that cap by returning status to active.
+ */
 export async function getSessionCostTotal(sessionId: string): Promise<{
   sessionId: string;
   costUsd: number;
   costUsdFormatted: string;
 }> {
+  const [session] = await db
+    .select({ status: sessions.status })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .limit(1);
+
+  let ceiling: number | null = null;
+  if (session?.status === "completed") {
+    const [marker] = await db
+      .select({ maxSeq: max(sessionEvents.sequenceNumber) })
+      .from(sessionEvents)
+      .where(
+        and(
+          eq(sessionEvents.sessionId, sessionId),
+          eq(sessionEvents.eventType, "session_completed")
+        )
+      );
+    if (marker?.maxSeq != null) ceiling = Number(marker.maxSeq);
+  }
+
+  const filters = [eq(sessionEvents.sessionId, sessionId)];
+  if (ceiling != null) {
+    filters.push(lte(sessionEvents.sequenceNumber, ceiling));
+  }
+
   const [row] = await db
     .select({
       total: sum(sessionEvents.costUsd),
     })
     .from(sessionEvents)
-    .where(eq(sessionEvents.sessionId, sessionId));
+    .where(and(...filters));
 
   const costUsd = parseUsd(row?.total);
   return {

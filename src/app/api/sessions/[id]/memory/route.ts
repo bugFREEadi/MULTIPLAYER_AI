@@ -60,6 +60,7 @@ export async function POST(_request: Request, context: RouteContext) {
       inserted: await Promise.all(result.inserted.map(serializeFact)),
       skippedExisting: result.skippedExisting,
       candidateCount: result.candidateCount,
+      alreadyExisted: result.alreadyExisted,
     });
   } catch (error) {
     return jsonError(error);

@@ -4,19 +4,29 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { agentRuns, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
+import { listPendingCheckpoints } from "@/lib/checkpoints";
 import { appendSessionEvent, listSessionEvents } from "@/lib/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
 import {
-  createPattern,
+  findPlaybookForSession,
+  reuseOrCreateSessionPlaybook,
   type PatternStep,
   type WorkflowPatternRow,
 } from "@/lib/patterns";
 
 export const SESSION_STATUS_COMPLETED = "completed";
 
+export const COMPLETE_BLOCKED_MESSAGE =
+  "Resolve the open checkpoint before completing this session.";
+
+/**
+ * Status flip plus a session_completed event. Does not read or write
+ * session_members — roles stay exactly as they were.
+ */
 export async function markSessionCompleted(opts: {
   orgId: string;
   sessionId: string;
+  actorId: string;
 }) {
   const [session] = await db
     .select()
@@ -28,21 +38,43 @@ export async function markSessionCompleted(opts: {
   if (!session) {
     throw new AuthError("Session not found", 404);
   }
-  if (session.status === "paused_checkpoint") {
-    throw new AuthError(
-      "Resolve the pending checkpoint before completing the session",
-      409
-    );
+  if (session.status === SESSION_STATUS_COMPLETED) {
+    throw new AuthError("Session is already completed", 409);
+  }
+  const pending = await listPendingCheckpoints(opts.sessionId);
+  if (session.status === "paused_checkpoint" || pending.length > 0) {
+    throw new AuthError(COMPLETE_BLOCKED_MESSAGE, 409);
   }
   const [updated] = await db
     .update(sessions)
     .set({ status: SESSION_STATUS_COMPLETED })
     .where(eq(sessions.id, opts.sessionId))
     .returning();
+  if (!updated) {
+    throw new AuthError("Session not found", 404);
+  }
+  try {
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "session_completed",
+      actorId: opts.actorId,
+      actorType: "human",
+      payload: { status: SESSION_STATUS_COMPLETED },
+    });
+  } catch (error) {
+    await db
+      .update(sessions)
+      .set({ status: session.status })
+      .where(eq(sessions.id, opts.sessionId));
+    throw error;
+  }
   return updated;
 }
 
-/** Owner/Pilot reopen. Membership is unchanged. Status returns to active. */
+/**
+ * Returns a completed session to active and appends session_reopened.
+ * Does not read or write session_members.
+ */
 export async function reopenSession(opts: {
   orgId: string;
   sessionId: string;
@@ -59,22 +91,31 @@ export async function reopenSession(opts: {
     throw new AuthError("Session not found", 404);
   }
   if (session.status !== SESSION_STATUS_COMPLETED) {
-    throw new AuthError("Only a completed session can be reopened", 409);
+    throw new AuthError("Session is not completed", 409);
   }
   const [updated] = await db
     .update(sessions)
     .set({ status: "active" })
     .where(eq(sessions.id, opts.sessionId))
     .returning();
-
-  await appendSessionEvent({
-    sessionId: opts.sessionId,
-    eventType: "session_reopened",
-    actorId: opts.actorId,
-    actorType: "human",
-    payload: {},
-  });
-
+  if (!updated) {
+    throw new AuthError("Session not found", 404);
+  }
+  try {
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "session_reopened",
+      actorId: opts.actorId,
+      actorType: "human",
+      payload: { status: "active" },
+    });
+  } catch (error) {
+    await db
+      .update(sessions)
+      .set({ status: SESSION_STATUS_COMPLETED })
+      .where(eq(sessions.id, opts.sessionId));
+    throw error;
+  }
   return updated;
 }
 
@@ -231,6 +272,7 @@ export async function extractPlaybookFromSession(opts: {
 }): Promise<{
   pattern: WorkflowPatternRow;
   extraction: "mechanical" | "llm";
+  alreadyExisted: boolean;
 }> {
   const [session] = await db
     .select()
@@ -248,6 +290,11 @@ export async function extractPlaybookFromSession(opts: {
       "Session must be completed before extracting a playbook",
       400
     );
+  }
+
+  const existing = await findPlaybookForSession(opts.orgId, opts.sessionId);
+  if (existing) {
+    return { pattern: existing, extraction: "mechanical", alreadyExisted: true };
   }
 
   const events = await listSessionEvents(opts.sessionId, 0);
@@ -291,13 +338,20 @@ export async function extractPlaybookFromSession(opts: {
     opts.name?.trim() ||
     `Playbook: ${session.title?.trim() || "Untitled session"}`;
 
-  const pattern = await createPattern({
+  const created = await reuseOrCreateSessionPlaybook({
     orgId: opts.orgId,
+    sessionId: opts.sessionId,
     name,
     steps,
-    isPublic: false,
-    createdFromSessionId: opts.sessionId,
   });
+  if (created.alreadyExisted) {
+    return {
+      pattern: created.pattern,
+      extraction,
+      alreadyExisted: true,
+    };
+  }
+  const pattern = created.pattern;
 
   await appendSessionEvent({
     sessionId: opts.sessionId,
@@ -313,5 +367,5 @@ export async function extractPlaybookFromSession(opts: {
     },
   });
 
-  return { pattern, extraction };
+  return { pattern, extraction, alreadyExisted: false };
 }

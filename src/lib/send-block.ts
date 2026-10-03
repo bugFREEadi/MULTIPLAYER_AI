@@ -62,6 +62,20 @@ export function classifySendBlock(error: AuthError): SendBlock | null {
   return null;
 }
 
+/** Writes that must not land on a completed session. */
+export function completedSessionError(): AuthError {
+  return new AuthError("This session is completed.", 409, {
+    code: "completed",
+    details: { cannotSend: true, meta: {} },
+  });
+}
+
+export function assertSessionAcceptsActivity(session: { status: string }) {
+  if (session.status === "completed") {
+    throw completedSessionError();
+  }
+}
+
 export function rethrowSendBlock(error: unknown): never {
   if (error instanceof AuthError) {
     const mapped = classifySendBlock(error);
@@ -91,6 +105,7 @@ export async function assertCanSendUserMessage(
       "user_message.write",
       guestSessionId
     );
+    assertSessionAcceptsActivity(access.session);
     const { assertIsController } = await import("@/lib/session-control");
     await assertIsController(sessionId, user.id);
     await assertOrgBudgetAllowsNewWork(access.session.orgId);

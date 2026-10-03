@@ -45,6 +45,7 @@ export async function POST(request: Request, context: RouteContext) {
     const body = (await request.json().catch(() => null)) as {
       email?: unknown;
       clerk_id?: unknown;
+      user_id?: unknown;
       role?: unknown;
     } | null;
 
@@ -52,10 +53,15 @@ export async function POST(request: Request, context: RouteContext) {
       typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const clerkId =
       typeof body?.clerk_id === "string" ? body.clerk_id.trim() : "";
+    const userId =
+      typeof body?.user_id === "string" ? body.user_id.trim() : "";
 
-    if (!email && !clerkId) {
+    if (!email && !clerkId && !userId) {
       return Response.json(
-        { error: "Provide email (preferred) or clerk_id to identify the teammate" },
+        {
+          error:
+            "Provide email (preferred), user_id, or clerk_id to identify the teammate",
+        },
         { status: 400 }
       );
     }
@@ -99,6 +105,22 @@ export async function POST(request: Request, context: RouteContext) {
         .where(eq(users.clerkId, clerkId))
         .limit(1);
       target = byClerk;
+    }
+
+    if (!target && userId) {
+      const inOrg = await userIsOrgMember(sessionOrgId, userId);
+      if (inOrg) {
+        const [byId] = await db
+          .select({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+          })
+          .from(users)
+          .where(eq(users.id, userId))
+          .limit(1);
+        target = byId;
+      }
     }
 
     if (!target) {

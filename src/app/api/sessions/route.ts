@@ -1,4 +1,4 @@
-import { desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import { orgMemberships, sessionMembers, sessions } from "@/db/schema";
 import { getOrgAgent } from "@/lib/agents";
@@ -56,7 +56,31 @@ export async function GET() {
       if (!session || session.visibility === "internal_only") {
         return Response.json({ sessions: [] });
       }
-      return Response.json({ sessions: [session] });
+      const [guestMember] = await db
+        .select({ role: sessionMembers.role })
+        .from(sessionMembers)
+        .where(
+          and(
+            eq(sessionMembers.sessionId, session.id),
+            eq(sessionMembers.userId, actor.user.id)
+          )
+        )
+        .limit(1);
+      return Response.json({
+        sessions: [
+          {
+            ...session,
+            generalAccess: session.generalAccess,
+            access: {
+              source: "guest",
+              role: guestMember?.role ?? "observer",
+              generalAccess: session.generalAccess,
+              ownerName: null,
+              lastActivity: null,
+            },
+          },
+        ],
+      });
     }
 
     const { org } = await getActiveWorkspace(actor.user);
@@ -71,6 +95,7 @@ export async function GET() {
     const memberRows = await db
       .select({
         sessionId: sessionMembers.sessionId,
+        role: sessionMembers.role,
         isExternal: sessionMembers.isExternal,
         isGuest: sessionMembers.isGuest,
       })
@@ -137,10 +162,27 @@ export async function GET() {
     });
 
     return Response.json({
-      sessions: visible.map((session) => ({
-        ...session,
-        access: accessById.get(session.id) ?? null,
-      })),
+      sessions: visible.map((session) => {
+        const known = accessById.get(session.id);
+        const member = metaBySession.get(session.id);
+        const source =
+          known?.source ??
+          (member?.isGuest ? "guest" : member ? "member" : "team");
+        const role = known?.role ?? member?.role ?? "observer";
+        const generalAccess = known?.generalAccess || session.generalAccess;
+        return {
+          ...session,
+          generalAccess,
+          access: {
+            source,
+            role,
+            generalAccess,
+            explicitMember: known?.explicitMember ?? Boolean(member && !member.isGuest),
+            ownerName: known?.ownerName ?? null,
+            lastActivity: known?.lastActivity ?? null,
+          },
+        };
+      }),
       workspace: {
         id: org.id,
         name: org.name,

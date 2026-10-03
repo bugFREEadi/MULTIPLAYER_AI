@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useToast } from "@/components/app-toast";
 import { PERSONAL_SHARE_NOTE } from "@/lib/workspace-help";
 
 const ADD_ROLES = [
@@ -74,6 +75,7 @@ export function ShareDialog({
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     setAccess(generalAccess);
@@ -137,15 +139,33 @@ export function ShareDialog({
   }
 
   async function changeMemberRole(member: Member, next: string) {
-    if (!member.email) return;
+    const email = member.email?.trim() ?? "";
+    if (!email && !member.userId) {
+      const message = "Could not change role — this person has no email on the session";
+      setError(message);
+      toast(message, { tone: "error" });
+      return;
+    }
     setBusy(true);
+    setError(null);
     const res = await fetch(`/api/sessions/${sessionId}/members`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: member.email, role: next }),
+      body: JSON.stringify({
+        email: email || undefined,
+        user_id: member.userId,
+        role: next,
+      }),
     });
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
     setBusy(false);
-    if (res.ok) onChanged();
+    if (!res.ok) {
+      const message = data?.error ?? "Could not change role";
+      setError(message);
+      toast(message, { tone: "error" });
+      return;
+    }
+    onChanged();
   }
 
   async function resolve(requestId: string, action: "approve" | "deny", asRole?: string) {

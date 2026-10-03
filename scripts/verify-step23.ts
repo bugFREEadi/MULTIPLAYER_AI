@@ -104,7 +104,7 @@ async function main() {
     decision: "reject",
   });
 
-  await markSessionCompleted({ orgId, sessionId: session.id });
+  await markSessionCompleted({ orgId, sessionId: session.id, actorId: user.id });
   console.log("session completed with agent + checkpoint");
 
   const { pattern, extraction } = await extractPlaybookFromSession({

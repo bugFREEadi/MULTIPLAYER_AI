@@ -39,13 +39,17 @@ export async function POST(request: Request, { params }: Params) {
       }
     }
 
-    const { pattern, extraction } = await extractPlaybookFromSession({
-      orgId: session.orgId,
-      sessionId: id,
-      actorId: user.id,
-      name,
-    });
-    return Response.json({ pattern, extraction }, { status: 201 });
+    const { pattern, extraction, alreadyExisted } =
+      await extractPlaybookFromSession({
+        orgId: session.orgId,
+        sessionId: id,
+        actorId: user.id,
+        name,
+      });
+    return Response.json(
+      { pattern, extraction, alreadyExisted },
+      { status: alreadyExisted ? 200 : 201 }
+    );
   } catch (error) {
     return jsonError(error);
   }

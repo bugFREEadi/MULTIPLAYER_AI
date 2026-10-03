@@ -28,6 +28,8 @@ function markerKind(
     case "template_update":
     case "pattern_scaffold":
     case "playbook_extracted":
+    case "session_completed":
+    case "session_reopened":
       return "branch";
     default:
       return "regular";
@@ -63,6 +65,10 @@ function shortLabel(eventType: string): string {
       return "tmpl↑";
     case "role_change":
       return "role";
+    case "session_completed":
+      return "done";
+    case "session_reopened":
+      return "reopen";
     case "control_granted":
       return "ctrl✓";
     case "control_requested":
