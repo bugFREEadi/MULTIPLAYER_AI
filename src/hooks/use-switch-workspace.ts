@@ -71,7 +71,7 @@ export function useSwitchWorkspace() {
           pathname.startsWith("/settings/organization") ||
           pathname.startsWith("/settings/team")
         ) {
-          router.replace(`/settings/organization?org=${target.orgId}`);
+          router.replace(`/settings/team?org=${target.orgId}`);
         } else {
           router.refresh();
         }

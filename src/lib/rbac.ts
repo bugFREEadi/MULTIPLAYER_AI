@@ -108,6 +108,8 @@ export function permissionsForRole(
     canPostSuggestion: roleAllows(role, "suggestion.write"),
     canResolveSuggestion: roleAllows(role, "suggestion.resolve"),
     canManageMembers: roleAllows(role, "members.manage"),
+    canCompleteSession: roleAllows(role, "session.complete"),
+    canReopenSession: roleAllows(role, "session.reopen"),
     // Guests must never take control, regardless of invite role.
     canTakeControl: !isGuest && roleAllows(role, "session.take_control"),
     canRaiseManualCheckpoint: roleAllows(role, "checkpoint.raise_manual"),

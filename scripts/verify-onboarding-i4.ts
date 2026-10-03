@@ -2,6 +2,7 @@
  * Increment 4 org-invite edge-case verification.
  * Run: npx tsx -r ./scripts/shim-server-only.cjs scripts/verify-onboarding-i4.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config({ path: ".env" });

@@ -20,6 +20,14 @@ import {
 import Link from "next/link";
 import { ShareDialog } from "@/components/share-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -86,7 +94,7 @@ import {
 } from "./session-control-bar";
 import { RolesDrawer } from "@/components/roles/roles-drawer";
 import { resolveComposerState } from "@/lib/composer-state";
-import { ROLE_META, isRole } from "@/lib/permissions";
+import { ROLE_META, isRole, type Role } from "@/lib/permissions";
 import { formatTeamRole } from "@/lib/team-labels";
 import {
   ADD_MEMBER_EMPTY,
@@ -170,6 +178,8 @@ type Permissions = {
   canPostSuggestion: boolean;
   canResolveSuggestion: boolean;
   canManageMembers: boolean;
+  canCompleteSession?: boolean;
+  canReopenSession?: boolean;
   canTakeControl: boolean;
   canRaiseManualCheckpoint?: boolean;
   canBranch?: boolean;
@@ -214,6 +224,26 @@ const SESSION_ROLE_OPTIONS = [
 
 function sessionRoleLabel(role: string): string {
   return SESSION_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+}
+
+function roleNoticeStorageKey(sessionId: string) {
+  return `mp-role-notice:${sessionId}`;
+}
+
+function latestRoleChangeForUser(
+  events: SessionEvent[],
+  userId: string
+): { eventId: string; role: Role } | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (!event || event.eventType !== "role_change") continue;
+    if (event.payload.target_user_id !== userId) continue;
+    if (event.actorId && event.actorId === userId) continue;
+    const toRole = event.payload.to_role;
+    if (typeof toRole !== "string" || !isRole(toRole)) continue;
+    return { eventId: event.id, role: toRole };
+  }
+  return null;
 }
 
 function TimelineItem({
@@ -325,6 +355,8 @@ function eventContent(event: SessionEvent): string {
   if (payload && typeof payload.content === "string") {
     return payload.content;
   }
+  if (event.eventType === "session_completed") return "Session marked completed";
+  if (event.eventType === "session_reopened") return "Session reopened";
   if (event.eventType === "handoff_brief") {
     if (typeof payload.summary === "string") return payload.summary;
   }
@@ -404,6 +436,8 @@ function eventContent(event: SessionEvent): string {
 function isUserSide(event: SessionEvent) {
   if (
     event.eventType === "role_change" ||
+    event.eventType === "session_completed" ||
+    event.eventType === "session_reopened" ||
     event.eventType.startsWith("control_") ||
     event.eventType === "suggestion" ||
     event.eventType === "handoff_brief" ||
@@ -435,6 +469,24 @@ function livePayloadToEvent(payload: LiveSessionEventPayload): SessionEvent {
     costUsd: e.costUsd ?? null,
     tokenUsage: e.tokenUsage ?? null,
   };
+}
+
+function eventsForCostMeter(
+  events: SessionEvent[],
+  completed: boolean
+): SessionEvent[] {
+  if (!completed) return events;
+  let marker = 0;
+  for (const event of events) {
+    if (
+      event.eventType === "session_completed" &&
+      event.sequenceNumber >= marker
+    ) {
+      marker = event.sequenceNumber;
+    }
+  }
+  if (marker === 0) return events;
+  return events.filter((event) => event.sequenceNumber <= marker);
 }
 
 function sumEventCosts(events: SessionEvent[]): number {
@@ -618,6 +670,10 @@ export default function SessionViewClient({
   const [legendOpen, setLegendOpen] = useState(true);
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
+  const [roleNotice, setRoleNotice] = useState<{
+    eventId: string;
+    role: Role;
+  } | null>(null);
   const [accessInfo, setAccessInfo] = useState<SessionAccessInfo | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [requestCount, setRequestCount] = useState(0);
@@ -690,7 +746,12 @@ export default function SessionViewClient({
   const [addingMember, setAddingMember] = useState(false);
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
   const [completingSession, setCompletingSession] = useState(false);
+  const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
+  const [reopeningSession, setReopeningSession] = useState(false);
   const [extractingPlaybook, setExtractingPlaybook] = useState(false);
+  const [reuseNotice, setReuseNotice] = useState<string | null>(null);
+  const memoryExtractLock = useRef(false);
+  const playbookExtractLock = useRef(false);
   const [extractedPatternId, setExtractedPatternId] = useState<string | null>(
     null
   );
@@ -713,6 +774,8 @@ export default function SessionViewClient({
     { userId: string; name: string | null; email: string | null }[]
   >([]);
   const canManageMembers = Boolean(permissions?.canManageMembers);
+  const canCompleteSession = Boolean(permissions?.canCompleteSession);
+  const canReopenSession = Boolean(permissions?.canReopenSession);
   /** null = live view; otherwise reconstruct state for events with seq ≤ N */
   const [replayThroughSeq, setReplayThroughSeq] = useState<number | null>(null);
   const streamTextRef = useRef("");
@@ -723,6 +786,33 @@ export default function SessionViewClient({
   useEffect(() => {
     eventsRef.current = events;
   }, [events]);
+
+  useEffect(() => {
+    const userId = membership?.userId;
+    if (!userId) return;
+    const latest = latestRoleChangeForUser(events, userId);
+    if (!latest) {
+      setRoleNotice(null);
+      return;
+    }
+    let dismissed = "";
+    try {
+      dismissed = sessionStorage.getItem(roleNoticeStorageKey(sessionId)) ?? "";
+    } catch {
+      dismissed = "";
+    }
+    setRoleNotice(dismissed === latest.eventId ? null : latest);
+  }, [events, membership?.userId, sessionId]);
+
+  function dismissRoleNotice() {
+    if (!roleNotice) return;
+    try {
+      sessionStorage.setItem(roleNoticeStorageKey(sessionId), roleNotice.eventId);
+    } catch {
+      /* ignore */
+    }
+    setRoleNotice(null);
+  }
 
   const canWrite = Boolean(permissions?.canWriteUserMessage);
   const canSuggest = Boolean(permissions?.canPostSuggestion);
@@ -922,7 +1012,9 @@ export default function SessionViewClient({
 
       if (
         event.eventType === "checkpoint_raised" ||
-        event.eventType === "checkpoint_resolved"
+        event.eventType === "checkpoint_resolved" ||
+        event.eventType === "session_completed" ||
+        event.eventType === "session_reopened"
       ) {
         try {
           await refreshMembership();
@@ -1176,10 +1268,14 @@ export default function SessionViewClient({
     [events, replayThroughSeq]
   );
 
-  const sessionCostUsd = useMemo(
-    () => sumEventCosts(displayEvents),
-    [displayEvents]
-  );
+  const sessionCostUsd = useMemo(() => {
+    const capped = eventsForCostMeter(events, sessionCompleted);
+    const shown =
+      replayThroughSeq == null
+        ? capped
+        : capped.filter((event) => event.sequenceNumber <= replayThroughSeq);
+    return sumEventCosts(shown);
+  }, [events, replayThroughSeq, sessionCompleted]);
 
   const visibleEvents = useMemo(
     () => filterVisibleTimelineEvents(displayEvents),
@@ -1652,9 +1748,13 @@ export default function SessionViewClient({
   }, [loadMemory, events.length]);
 
   async function onExtractMemory() {
-    if (!canGenerateHandoff || extractingMemory) return;
+    if (!canGenerateHandoff || extractingMemory || memoryExtractLock.current) {
+      return;
+    }
+    memoryExtractLock.current = true;
     setExtractingMemory(true);
     setError(null);
+    setReuseNotice(null);
     try {
       const res = await fetch(
         `/api/sessions/${sessionId}/memory`,
@@ -1663,9 +1763,13 @@ export default function SessionViewClient({
       const data = (await res.json().catch(() => null)) as {
         error?: string;
         inserted?: unknown[];
+        alreadyExisted?: boolean;
       } | null;
       if (!res.ok) {
         throw new Error(data?.error ?? `Extract failed (${res.status})`);
+      }
+      if (data?.alreadyExisted) {
+        setReuseNotice("Memory from this session already exists.");
       }
       await loadMemory();
     } catch (err) {
@@ -1673,6 +1777,7 @@ export default function SessionViewClient({
         err instanceof Error ? err.message : "Failed to extract memory facts"
       );
     } finally {
+      memoryExtractLock.current = false;
       setExtractingMemory(false);
     }
   }
@@ -1758,7 +1863,11 @@ export default function SessionViewClient({
   }
 
   async function onCompleteSession() {
-    if (!canManageMembers || completingSession) return;
+    if (!canCompleteSession || completingSession) return;
+    if (session?.status === "paused_checkpoint" || pendingDecisions.length > 0) {
+      setError("Resolve the open checkpoint before completing this session.");
+      return;
+    }
     setCompletingSession(true);
     setError(null);
     try {
@@ -1774,6 +1883,8 @@ export default function SessionViewClient({
         throw new Error(data?.error ?? `Complete failed (${res.status})`);
       }
       setSession(data.session);
+      setCompleteConfirmOpen(false);
+      await loadEvents(0);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to complete session"
@@ -1783,10 +1894,47 @@ export default function SessionViewClient({
     }
   }
 
+  async function onReopenSession() {
+    if (!canReopenSession || reopeningSession) return;
+    setReopeningSession(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/reopen`,
+        await withClerkRequestInit(getToken, { method: "POST" })
+      );
+      const data = (await res.json().catch(() => null)) as {
+        session?: SessionDetail;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.session) {
+        throw new Error(data?.error ?? `Reopen failed (${res.status})`);
+      }
+      setSession(data.session);
+      await loadEvents(0);
+      await refreshMembership();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to reopen session"
+      );
+    } finally {
+      setReopeningSession(false);
+    }
+  }
+
   async function onExtractPlaybook() {
-    if (!canManageMembers || extractingPlaybook || !sessionCompleted) return;
+    if (
+      !canManageMembers ||
+      extractingPlaybook ||
+      !sessionCompleted ||
+      playbookExtractLock.current
+    ) {
+      return;
+    }
+    playbookExtractLock.current = true;
     setExtractingPlaybook(true);
     setError(null);
+    setReuseNotice(null);
     try {
       const res = await fetch(
         `/api/sessions/${sessionId}/extract-playbook`,
@@ -1799,17 +1947,22 @@ export default function SessionViewClient({
       const data = (await res.json().catch(() => null)) as {
         pattern?: { id: string; name: string };
         error?: string;
+        alreadyExisted?: boolean;
       } | null;
       if (!res.ok || !data?.pattern) {
         throw new Error(data?.error ?? `Extract failed (${res.status})`);
       }
       setExtractedPatternId(data.pattern.id);
+      if (data.alreadyExisted) {
+        setReuseNotice("A playbook for this session already exists.");
+      }
       await loadEvents(0);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to extract playbook"
       );
     } finally {
+      playbookExtractLock.current = false;
       setExtractingPlaybook(false);
     }
   }
@@ -2042,6 +2195,45 @@ export default function SessionViewClient({
               void refreshMembership();
             }}
           />
+          <Dialog open={completeConfirmOpen} onOpenChange={setCompleteConfirmOpen}>
+            <DialogContent className="bg-[#FBFAF7]" data-testid="complete-confirm">
+              <DialogHeader>
+                <DialogTitle>Complete this session?</DialogTitle>
+                <DialogDescription>
+                  No new messages or control changes. The timeline, memory, handoff, and branches stay available.
+                </DialogDescription>
+              </DialogHeader>
+              {sessionPaused || pendingDecisions.length > 0 ? (
+                <p
+                  className="text-sm text-[#B42318]"
+                  data-testid="complete-blocked"
+                >
+                  Resolve the open checkpoint before completing this session.
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCompleteConfirmOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="complete-confirm-submit"
+                  disabled={
+                    completingSession ||
+                    sessionPaused ||
+                    pendingDecisions.length > 0
+                  }
+                  onClick={() => void onCompleteSession()}
+                >
+                  {completingSession ? "Completing…" : "Complete"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
           <div className="min-w-0 flex-1">
             <p className="page-eyebrow">Session</p>
             <h1 className="page-title mt-2 truncate">
@@ -2145,7 +2337,7 @@ export default function SessionViewClient({
                   ) : null}
                   {session?.orgId ? (
                     <Link
-                      href={`/settings/organization?org=${session.orgId}`}
+                      href={`/settings/team?org=${session.orgId}`}
                       className="text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
                       data-testid="session-org-settings-link"
                     >
@@ -2170,6 +2362,18 @@ export default function SessionViewClient({
                   {statusLabel}
                 </span>
               )}
+              {taskGraph && taskGraph.status !== "completed" ? (
+                <span
+                  className="meta-pill meta-pill-attention"
+                  data-testid="delegation-status"
+                  title={taskGraph.goal}
+                >
+                  Delegating
+                  {taskNodes.length > 0
+                    ? ` · ${taskNodes.filter((node) => node.status === "completed").length}/${taskNodes.length}`
+                    : ` · ${taskGraph.status.replaceAll("_", " ")}`}
+                </span>
+              ) : null}
               {membership?.role ? (
                 <span className="meta-pill">
                   <span className="text-[var(--text-tertiary)]">You</span>
@@ -2245,6 +2449,35 @@ export default function SessionViewClient({
                 </Link>
               </p>
             ) : null}
+            {roleNotice ? (
+              <div
+                className="mt-4 rounded-[6px] border border-[#E6E2D9] bg-[#F7F5F0] px-4 py-3 text-sm text-[#141414]"
+                data-testid="role-change-banner"
+                role="status"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-medium">
+                    You&apos;re now a {ROLE_META[roleNotice.role].label}.
+                  </p>
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium text-[#5C5A55]"
+                    data-testid="dismiss-role-notice"
+                    onClick={dismissRoleNotice}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+                <p className="mt-1 text-[#5C5A55]">
+                  {ROLE_META[roleNotice.role].whoFor}
+                </p>
+                <ul className="mt-2 list-disc space-y-0.5 pl-4">
+                  {ROLE_META[roleNotice.role].can.slice(0, 3).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {childBranches.length > 0 ? (
               <p className="text-meta mt-1.5 opacity-80">
                 Branches:{" "}
@@ -2277,6 +2510,13 @@ export default function SessionViewClient({
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 lg:mt-[1.375rem]">
             <div role="toolbar" aria-label="Session actions" className="session-toolbar">
+            <a
+              href={`/api/sessions/${sessionId}/audit-export`}
+              data-testid="export-audit-log"
+              className="inline-flex h-8 items-center rounded-[var(--radius)] border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-hover)]"
+            >
+              Export audit log
+            </a>
             {canGenerateHandoff ? (
               <Button
                 type="button"
@@ -2303,17 +2543,30 @@ export default function SessionViewClient({
                 {extractingMemory ? "Extracting…" : "Memory"}
               </Button>
             ) : null}
-            {canManageMembers && !sessionCompleted ? (
+            {canCompleteSession && !sessionCompleted ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 data-testid="complete-session"
-                disabled={completingSession || sessionPaused || isReplaying}
-                onClick={() => void onCompleteSession()}
+                disabled={completingSession}
+                onClick={() => setCompleteConfirmOpen(true)}
               >
                 <CircleCheck aria-hidden strokeWidth={1.75} />
-                {completingSession ? "Completing…" : "Complete"}
+                Complete
+              </Button>
+            ) : null}
+            {canReopenSession && sessionCompleted ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="reopen-session"
+                disabled={reopeningSession}
+                onClick={() => void onReopenSession()}
+              >
+                <CircleCheck aria-hidden strokeWidth={1.75} />
+                {reopeningSession ? "Reopening…" : "Reopen"}
               </Button>
             ) : null}
             {canManageMembers && sessionCompleted ? (
@@ -2343,6 +2596,15 @@ export default function SessionViewClient({
       {error ? (
         <p className="mt-4 rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]">
           {error}
+        </p>
+      ) : null}
+      {reuseNotice ? (
+        <p
+          role="status"
+          data-testid="already-exists"
+          className="mt-4 rounded-[6px] border border-[#E6E2D9] bg-[#F7F5F0] px-3.5 py-2.5 text-sm text-[#141414]"
+        >
+          {reuseNotice}
         </p>
       ) : null}
 
@@ -2421,6 +2683,8 @@ export default function SessionViewClient({
                 {visibleEvents.map((event) => {
                   if (
                     event.eventType === "role_change" ||
+                    event.eventType === "session_completed" ||
+                    event.eventType === "session_reopened" ||
                     event.eventType.startsWith("control_")
                   ) {
                     return (
@@ -2585,7 +2849,8 @@ export default function SessionViewClient({
                               type="button"
                               disabled={
                                 !canResolveCheckpoint ||
-                                resolvingCheckpointId === event.id
+                                resolvingCheckpointId === event.id ||
+                                sessionCompleted
                               }
                               onClick={() =>
                                 void onResolveCheckpoint(event, "approve")
@@ -2598,7 +2863,8 @@ export default function SessionViewClient({
                               type="button"
                               disabled={
                                 !canResolveCheckpoint ||
-                                resolvingCheckpointId === event.id
+                                resolvingCheckpointId === event.id ||
+                                sessionCompleted
                               }
                               onClick={() =>
                                 void onResolveCheckpoint(event, "reject")
@@ -2608,7 +2874,11 @@ export default function SessionViewClient({
                               Reject
                             </button>
                           </div>
-                          {!canResolveCheckpoint ? (
+                          {sessionCompleted ? (
+                            <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
+                              This session is completed.
+                            </p>
+                          ) : !canResolveCheckpoint ? (
                             <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">
                               Waiting for a {requiredRole} to resolve.
                             </p>
@@ -2786,7 +3056,7 @@ export default function SessionViewClient({
               {composerBlock.action && composerBlock.actionLabel ? (
                 composerBlock.action === "budget_settings" ? (
                   <Link
-                    href="/settings/organization"
+                    href="/settings/team"
                     data-testid="composer-action"
                     className="shrink-0 text-[13px] font-medium text-[#E85D33]"
                   >
@@ -3171,6 +3441,13 @@ export default function SessionViewClient({
               open={Boolean(openPanels["delegation"])}
               onToggle={() => togglePanel("delegation")}
             >
+              <p
+                className="mb-2 text-xs text-[var(--muted-foreground)]"
+                data-testid="delegation-hint"
+              >
+                Split a goal into tasks this session can run. While a graph is
+                running, its progress stays in the session header.
+              </p>
               {canGenerateHandoff &&
               (!taskGraph || taskGraph.status === "completed") ? (
                 <div className="flex flex-wrap gap-2">

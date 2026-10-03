@@ -2,9 +2,28 @@ ALTER TABLE "orgs" ADD COLUMN IF NOT EXISTS "default_session_visibility" text DE
 ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "general_access" text DEFAULT 'private' NOT NULL;
 ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "team_access_role" text DEFAULT 'observer' NOT NULL;
 
--- Existing sessions stay private so explicit members neither gain nor lose access.
--- Team Owners/Admins gain view of every team session (application rule, not a row change).
-UPDATE "sessions" SET "general_access" = 'private' WHERE "general_access" IS DISTINCT FROM 'private';
+-- First apply: the column default already stores private for existing rows.
+-- A later run must not force team (or any other chosen value) back to private.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'sessions'
+      AND column_name = 'general_access'
+  ) AND EXISTS (
+    SELECT 1 FROM "sessions" WHERE "general_access" IS DISTINCT FROM 'private'
+  ) THEN
+    NULL;
+  ELSE
+    UPDATE "sessions"
+    SET "general_access" = 'private'
+    WHERE "general_access" IS DISTINCT FROM 'private';
+  END IF;
+END $$;
+
+-- Fill only missing or unrecognized roles. observer and reviewer stay as stored.
 UPDATE "sessions" SET "team_access_role" = 'observer' WHERE "team_access_role" IS NULL OR "team_access_role" NOT IN ('observer', 'reviewer');
 
 CREATE TABLE IF NOT EXISTS "session_access_requests" (

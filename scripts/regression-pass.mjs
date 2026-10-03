@@ -9,6 +9,7 @@
  * Phase 2: 2.1 memory, 2.2 guest, 2.3 delegation, 2.4 agents, 2.5 context spine,
  *   2.6 patterns, 2.7 analytics, 2.8 playbook
  */
+import "./guard-local-db.mjs";
 import { config as loadEnv } from "dotenv";
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";

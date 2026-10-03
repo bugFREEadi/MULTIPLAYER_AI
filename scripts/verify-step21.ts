@@ -2,6 +2,7 @@
  * Step 21 verification harness — run with:
  *   npx tsx -r ./scripts/shim-server-only.cjs scripts/verify-step21.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

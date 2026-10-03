@@ -2,6 +2,7 @@
  * Part 1 workspace acceptance smoke tests (API-level where possible).
  * Run: node -r ./scripts/shim-server-only.cjs --import tsx scripts/verify-workspaces-accept.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

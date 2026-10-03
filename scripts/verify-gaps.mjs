@@ -4,6 +4,7 @@
  * 2) Two-account org invite → session Reviewer → Suggest/Accept
  * 3) Classify pattern-create (fixture vs UI) — notes only
  */
+import "./guard-local-db.mjs";
 import { config as loadEnv } from "dotenv";
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";

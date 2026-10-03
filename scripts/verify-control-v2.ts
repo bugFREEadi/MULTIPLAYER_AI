@@ -2,6 +2,7 @@
  * Part 1 take-control v2 acceptance harness.
  * Run: node -r ./scripts/shim-server-only.cjs --import tsx scripts/verify-control-v2.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

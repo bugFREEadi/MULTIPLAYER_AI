@@ -2,6 +2,7 @@
  * Part 3 — send-block bodies keep today's status codes.
  * Run: node -r ./scripts/shim-server-only.cjs --import tsx scripts/e2e-cannot-send.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

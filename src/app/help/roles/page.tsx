@@ -38,7 +38,7 @@ const FAQ = [
   },
   {
     q: "Does driving let me approve checkpoints?",
-    a: "No. Holding the pen does not grant checkpoint approval. Only the role named in the policy's required_role can resolve a checkpoint.",
+    a: "No. Holding the pen does not grant checkpoint approval. Only the role named in the policy can resolve it, and Observer and Auditor never can.",
   },
   {
     q: "What happens if the driver goes idle?",
@@ -46,7 +46,7 @@ const FAQ = [
   },
   {
     q: "How do I change someone's role?",
-    a: "Owners (and Pilots, under current server rules) use the session members panel to invite people and change roles.",
+    a: "The session Owner invites people and changes roles. Pilot can drive, but cannot invite, change roles, or mark the session complete.",
   },
 ] as const;
 
