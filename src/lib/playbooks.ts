@@ -42,6 +42,42 @@ export async function markSessionCompleted(opts: {
   return updated;
 }
 
+/** Owner/Pilot reopen. Membership is unchanged. Status returns to active. */
+export async function reopenSession(opts: {
+  orgId: string;
+  sessionId: string;
+  actorId: string;
+}) {
+  const [session] = await db
+    .select()
+    .from(sessions)
+    .where(
+      and(eq(sessions.id, opts.sessionId), eq(sessions.orgId, opts.orgId))
+    )
+    .limit(1);
+  if (!session) {
+    throw new AuthError("Session not found", 404);
+  }
+  if (session.status !== SESSION_STATUS_COMPLETED) {
+    throw new AuthError("Only a completed session can be reopened", 409);
+  }
+  const [updated] = await db
+    .update(sessions)
+    .set({ status: "active" })
+    .where(eq(sessions.id, opts.sessionId))
+    .returning();
+
+  await appendSessionEvent({
+    sessionId: opts.sessionId,
+    eventType: "session_reopened",
+    actorId: opts.actorId,
+    actorType: "human",
+    payload: {},
+  });
+
+  return updated;
+}
+
 /**
  * Mechanical playbook extraction — records agents used + checkpoints fired
  * in occurrence order. Proves the pipeline; does not generalize a reusable
