@@ -6,7 +6,7 @@ type Params = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/sessions/:id/reopen
- * Owner and Pilot via session.reopen. Does not include invite, role change, or complete.
+ * Owner only. Same gate as complete: Pilot cannot undo a completed session.
  * Does not change session_members.
  */
 export async function POST(_request: Request, { params }: Params) {

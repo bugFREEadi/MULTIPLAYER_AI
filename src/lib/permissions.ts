@@ -128,6 +128,7 @@ export const CAPABILITY_ROWS: Array<{
     group: "Admin",
   },
   { id: "session.archive", label: "Archive / complete session", group: "Admin" },
+  { id: "session.reopen", label: "Reopen a completed session", group: "Admin" },
   { id: "session.delete", label: "Delete session", group: "Admin" },
 ];
 
@@ -215,7 +216,6 @@ export const ROLE_CAPABILITIES: Record<
     "session.branch": true,
     "session.merge": true,
     "session.handoff": true,
-    "session.reopen": true,
     "audit.export": true,
   },
   co_pilot: {
@@ -280,7 +280,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     can: [
       "Take or reclaim control in any mode",
       "Revoke anyone's control; set Open / Request / Locked",
-      "Invite members, change roles, and complete the session",
+      "Invite members, change roles, complete the session, and reopen it",
       "Branch, merge, handoff; drive while controller",
     ],
     cannot: [
@@ -295,10 +295,9 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     can: [
       "Drive while controller; take in Open; request in Request mode",
       "Revoke a Co-Pilot's control; branch, merge, and handoff",
-      "Reopen a completed session",
     ],
     cannot: [
-      "Invite members, change roles, or complete the session",
+      "Invite members, change roles, complete the session, or reopen it",
       "Revoke the Owner or another Pilot",
       "Change control mode",
       "Take control in Locked mode without Owner hand-off",

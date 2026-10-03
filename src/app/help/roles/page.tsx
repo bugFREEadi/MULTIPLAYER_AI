@@ -46,7 +46,7 @@ const FAQ = [
   },
   {
     q: "How do I change someone's role?",
-    a: "The session Owner invites people and changes roles. Pilot can drive, but cannot invite, change roles, or mark the session complete.",
+    a: "The session Owner invites people, changes roles, completes the session, and reopens it. Pilot can drive, but cannot do those.",
   },
 ] as const;
 
