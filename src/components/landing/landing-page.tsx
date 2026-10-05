@@ -187,9 +187,9 @@ const PLATFORM = [
   {
     title: "Context Spine",
     slug: "context-spine",
-    status: "Memory recalled",
+    status: "GitHub",
     description:
-      "Related PRs, issues, and past decisions surface automatically so nobody digs Slack for an hour.",
+      "Related GitHub issues and pull requests surface automatically in Incident Response and Architecture Decision sessions.",
     visual: <ContextSpineList />,
   },
   {

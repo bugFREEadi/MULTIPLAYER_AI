@@ -22,7 +22,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useToast } from "@/components/app-toast";
 import { WorkspaceHelpView } from "@/components/workspace-help-view";
 import {
@@ -1255,6 +1257,7 @@ export default function OrganizationSettingsClient({
 
       {/* Dialogs */}
       {removeTarget ? (
+        <SettingsOverlay>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <div className="w-full max-w-md rounded-[8px] border border-[#E6E2D9] bg-[#F7F5F0] p-5 shadow-lg">
             <h3 className="text-[16px] font-semibold text-[#141414]">
@@ -1289,9 +1292,11 @@ export default function OrganizationSettingsClient({
             </div>
           </div>
         </div>
+        </SettingsOverlay>
       ) : null}
 
       {leaveOpen ? (
+        <SettingsOverlay>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <div className="w-full max-w-md rounded-[8px] border border-[#E6E2D9] bg-[#F7F5F0] p-5 shadow-lg">
             <h3 className="text-[16px] font-semibold text-[#141414]">
@@ -1320,9 +1325,11 @@ export default function OrganizationSettingsClient({
             </div>
           </div>
         </div>
+        </SettingsOverlay>
       ) : null}
 
       {transferOpen ? (
+        <SettingsOverlay>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <form
             onSubmit={(e) => void confirmTransfer(e)}
@@ -1380,9 +1387,11 @@ export default function OrganizationSettingsClient({
             </div>
           </form>
         </div>
+        </SettingsOverlay>
       ) : null}
 
       {createTeamOpen ? (
+        <SettingsOverlay>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <form
             onSubmit={(e) => void createTeam(e)}
@@ -1417,9 +1426,11 @@ export default function OrganizationSettingsClient({
             </div>
           </form>
         </div>
+        </SettingsOverlay>
       ) : null}
 
       {helpOpen ? (
+        <SettingsOverlay>
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-[8px] border border-[#E6E2D9] bg-[#FBFAF7] p-5 shadow-lg">
             <div className="flex items-start justify-between gap-2">
@@ -1445,9 +1456,19 @@ export default function OrganizationSettingsClient({
             </div>
           </div>
         </div>
+        </SettingsOverlay>
       ) : null}
     </div>
   );
+}
+
+function SettingsOverlay({ children }: { children: ReactNode }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  if (!mounted) return null;
+  return createPortal(children, document.body);
 }
 
 function SessionDefaults({ orgId }: { orgId: string }) {
