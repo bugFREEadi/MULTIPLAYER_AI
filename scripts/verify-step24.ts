@@ -25,7 +25,7 @@ async function main() {
     createCheckpointPolicy,
     maybeRaiseCheckpointForUserMessage,
     resolveCheckpoint,
-  } = await import("../src/lib/checkpoints");
+  } = await import("../src/lib/checkpoints/checkpoints");
   const { appendSessionEvent } = await import("../src/lib/sessions/events");
   const { takeSessionControl } = await import("../src/lib/sessions/sessions");
 

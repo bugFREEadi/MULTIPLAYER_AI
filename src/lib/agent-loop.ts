@@ -19,7 +19,7 @@ import { AuthError } from "@/lib/auth-error";
 import {
   assertSessionNotPausedForWrites,
   maybeRaiseCheckpointForUserMessage,
-} from "@/lib/checkpoints";
+} from "@/lib/checkpoints/checkpoints";
 import { appendSessionEvent, listSessionEvents } from "@/lib/sessions/events";
 import { assertCanSendUserMessage } from "@/lib/sessions/send-block";
 import {

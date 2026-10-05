@@ -1,6 +1,6 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { streamAgentTurnResponse } from "@/lib/agent-loop";
-import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints";
+import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints/checkpoints";
 import { appendSessionEvent } from "@/lib/sessions/events";
 import { assertCanSendUserMessage } from "@/lib/sessions/send-block";
 

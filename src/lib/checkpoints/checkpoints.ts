@@ -4,12 +4,12 @@ import { checkpointPolicies, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { appendSessionEvent, listOwnSessionEvents, type SessionEventRow } from "@/lib/sessions/events";
 import { isSessionRole } from "@/lib/rbac";
-import { keywordList } from "@/lib/checkpoints-shared";
+import { keywordList } from "@/lib/checkpoints/checkpoints-shared";
 
 export {
   DEFAULT_ENG_OPS_KEYWORDS,
   keywordList,
-} from "@/lib/checkpoints-shared";
+} from "@/lib/checkpoints/checkpoints-shared";
 
 export type CheckpointPolicyRow = typeof checkpointPolicies.$inferSelect;
 

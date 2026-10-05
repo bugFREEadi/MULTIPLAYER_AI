@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
-import { listPendingCheckpoints } from "@/lib/checkpoints";
+import { listPendingCheckpoints } from "@/lib/checkpoints/checkpoints";
 import { appendSessionEvent, listSessionEvents, type SessionEventRow } from "@/lib/sessions/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
 import { usageWithCost } from "@/lib/pricing";

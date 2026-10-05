@@ -1,6 +1,6 @@
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
-import { assertSessionNotPausedForWrites } from "@/lib/checkpoints";
+import { assertSessionNotPausedForWrites } from "@/lib/checkpoints/checkpoints";
 import {
   isRole,
   roleHasCapability,

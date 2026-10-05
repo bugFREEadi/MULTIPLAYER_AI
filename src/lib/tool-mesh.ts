@@ -12,7 +12,7 @@ import {
   raiseCheckpoint,
   setSessionCheckpointPaused,
   type PolicyMatch,
-} from "@/lib/checkpoints";
+} from "@/lib/checkpoints/checkpoints";
 import type { SessionEventRow } from "@/lib/sessions/events";
 import { encryptJson, decryptJson, isEncryptedEnvelope } from "@/lib/crypto-secrets";
 

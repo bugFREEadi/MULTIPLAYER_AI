@@ -1,6 +1,6 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { runAgentTurn } from "@/lib/agent-loop";
-import { resolveCheckpoint } from "@/lib/checkpoints";
+import { resolveCheckpoint } from "@/lib/checkpoints/checkpoints";
 import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {

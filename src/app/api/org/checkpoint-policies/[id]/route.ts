@@ -1,6 +1,6 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/workspace";
-import { setCheckpointPolicyActive } from "@/lib/checkpoints";
+import { setCheckpointPolicyActive } from "@/lib/checkpoints/checkpoints";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

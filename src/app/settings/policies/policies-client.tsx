@@ -19,7 +19,7 @@ import {
 import {
   DEFAULT_ENG_OPS_KEYWORDS,
   keywordList,
-} from "@/lib/checkpoints-shared";
+} from "@/lib/checkpoints/checkpoints-shared";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";

@@ -4,7 +4,7 @@ import {
   createCheckpointPolicy,
   listCheckpointPolicies,
   setCheckpointPolicyActive,
-} from "@/lib/checkpoints";
+} from "@/lib/checkpoints/checkpoints";
 import { isSessionRole } from "@/lib/rbac";
 
 /**
