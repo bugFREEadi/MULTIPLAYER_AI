@@ -4,7 +4,7 @@ import {
   listOrgMemoryFacts,
   listPendingMemoryFacts,
   serializeFact,
-} from "@/lib/memory";
+} from "@/lib/memory/memory";
 
 /**
  * GET /api/org/memory — pending (default) or filtered memory facts for curation.

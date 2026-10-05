@@ -4,7 +4,7 @@ import {
   retrieveMemoryForSession,
   runMemoryExtraction,
   serializeFact,
-} from "@/lib/memory";
+} from "@/lib/memory/memory";
 import { requireSessionPermission } from "@/lib/rbac";
 import { requireSessionAccess } from "@/lib/sessions/sessions";
 

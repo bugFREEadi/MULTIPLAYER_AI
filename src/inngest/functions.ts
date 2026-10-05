@@ -1,6 +1,6 @@
 import { runScheduledHandoffs } from "@/lib/sessions/handoff";
 import { evaluateAllOrgBudgets } from "@/lib/budget";
-import { runScheduledMemoryExtraction } from "@/lib/memory";
+import { runScheduledMemoryExtraction } from "@/lib/memory/memory";
 import { advanceTaskGraph } from "@/lib/manager-agent";
 import { runScheduledControlExpiry } from "@/lib/sessions/session-control";
 import { inngest } from "@/inngest/client";

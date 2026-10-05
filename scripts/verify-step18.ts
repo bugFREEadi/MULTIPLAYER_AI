@@ -20,7 +20,7 @@ async function main() {
     curateMemoryFact,
     retrieveMemoryForSession,
     runMemoryExtraction,
-  } = await import("../src/lib/memory");
+  } = await import("../src/lib/memory/memory");
   const { embedText } = await import("../src/lib/embeddings");
 
   const allUsers = await db.select().from(users).limit(5);

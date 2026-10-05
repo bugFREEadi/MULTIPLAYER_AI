@@ -1,6 +1,6 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/workspace";
-import { curateMemoryFact, serializeFact } from "@/lib/memory";
+import { curateMemoryFact, serializeFact } from "@/lib/memory/memory";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
