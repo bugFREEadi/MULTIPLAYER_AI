@@ -6,7 +6,7 @@ import {
   serializeFact,
 } from "@/lib/memory";
 import { requireSessionPermission } from "@/lib/rbac";
-import { requireSessionAccess } from "@/lib/sessions";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

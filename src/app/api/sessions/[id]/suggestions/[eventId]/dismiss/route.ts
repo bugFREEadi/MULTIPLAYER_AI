@@ -1,6 +1,6 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { requireSessionPermission } from "@/lib/rbac";
-import { dismissSuggestion } from "@/lib/suggestions";
+import { dismissSuggestion } from "@/lib/sessions/suggestions";
 
 type RouteContext = {
   params: Promise<{ id: string; eventId: string }>;

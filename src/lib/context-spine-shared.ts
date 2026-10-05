@@ -2,7 +2,7 @@
  * Client-safe Context Spine types + pure helpers (Feature 2.5 / Step 21).
  * No DB, auth, or GitHub I/O — safe to import from Client Components.
  */
-import type { SessionTemplateId } from "@/lib/session-templates";
+import type { SessionTemplateId } from "@/lib/sessions/session-templates";
 
 export type RelatedContextItem = {
   source: "github";

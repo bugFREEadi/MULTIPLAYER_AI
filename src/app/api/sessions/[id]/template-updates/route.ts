@@ -1,6 +1,6 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { getActiveWorkspace } from "@/lib/workspace";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import {
   getOrgSessionTemplate,
   type OrgTemplateFieldDef,
@@ -9,7 +9,7 @@ import { requireSessionPermission } from "@/lib/rbac";
 import {
   getSessionTemplate,
   isSessionTemplateId,
-} from "@/lib/session-templates";
+} from "@/lib/sessions/session-templates";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

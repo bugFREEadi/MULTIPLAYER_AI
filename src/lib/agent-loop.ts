@@ -20,8 +20,8 @@ import {
   assertSessionNotPausedForWrites,
   maybeRaiseCheckpointForUserMessage,
 } from "@/lib/checkpoints";
-import { appendSessionEvent, listSessionEvents } from "@/lib/events";
-import { assertCanSendUserMessage } from "@/lib/send-block";
+import { appendSessionEvent, listSessionEvents } from "@/lib/sessions/events";
+import { assertCanSendUserMessage } from "@/lib/sessions/send-block";
 import {
   createMockAgentStreamResponse,
   isMockAiEnabled,
@@ -328,7 +328,7 @@ export async function postUserMessage(opts: {
     payload,
   });
 
-  const { touchLastActive } = await import("@/lib/session-control");
+  const { touchLastActive } = await import("@/lib/sessions/session-control");
   await touchLastActive(opts.sessionId, opts.user.id);
 
   const { paused, checkpoint } = await maybeRaiseCheckpointForUserMessage({

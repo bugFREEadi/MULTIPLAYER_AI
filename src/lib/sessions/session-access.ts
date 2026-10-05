@@ -12,13 +12,13 @@ import {
 } from "@/db/schema";
 import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import { assertGuestSessionScope, isGuestClerkId } from "@/lib/guest-auth";
 import { roleHasCapability } from "@/lib/permissions";
 import {
   maybeAutoSwitchWorkspaceForSession,
 } from "@/lib/workspace";
-import type { MembershipRow, SessionRow } from "@/lib/sessions";
+import type { MembershipRow, SessionRow } from "@/lib/sessions/sessions";
 
 export type AccessSource = "member" | "team_admin" | "team" | "guest" | null;
 

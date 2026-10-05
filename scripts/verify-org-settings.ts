@@ -36,7 +36,7 @@ async function main() {
     listOrgAuditEvents,
     getMemberRemovalImpact,
   } = await import("../src/lib/org-admin");
-  const { listOwnSessionEvents } = await import("../src/lib/events");
+  const { listOwnSessionEvents } = await import("../src/lib/sessions/events");
   const { publishAccessRevoked } = await import("../src/lib/realtime");
 
   const results: Array<{ name: string; ok: boolean; detail?: string }> = [];

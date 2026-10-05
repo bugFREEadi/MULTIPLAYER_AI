@@ -12,7 +12,7 @@ import {
   requireSessionAccess,
   type MembershipRow,
   type SessionRow,
-} from "@/lib/sessions";
+} from "@/lib/sessions/sessions";
 
 /**
  * Mutating actions that must pass through {@link requireSessionPermission}.

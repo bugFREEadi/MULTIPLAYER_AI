@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { agentRuns, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { listPendingCheckpoints } from "@/lib/checkpoints";
-import { appendSessionEvent, listSessionEvents } from "@/lib/events";
+import { appendSessionEvent, listSessionEvents } from "@/lib/sessions/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
 import {
   findPlaybookForSession,

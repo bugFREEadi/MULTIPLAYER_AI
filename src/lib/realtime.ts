@@ -1,5 +1,5 @@
 import Redis from "ioredis";
-import type { SessionEventRow } from "@/lib/events";
+import type { SessionEventRow } from "@/lib/sessions/events";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
 
 export type { LiveSessionEventPayload } from "@/lib/realtime-types";

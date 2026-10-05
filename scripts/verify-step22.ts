@@ -20,7 +20,7 @@ async function main() {
   const { createCheckpointPolicy, maybeRaiseCheckpointForUserMessage } =
     await import("../src/lib/checkpoints");
   const { appendSessionEvent, listSessionEvents } = await import(
-    "../src/lib/events"
+    "../src/lib/sessions/events"
   );
   const {
     createPattern,

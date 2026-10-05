@@ -2,7 +2,7 @@ import { jsonError, requireAppUser } from "@/lib/auth";
 import {
   parseExpectedControllerUserId,
   postTakeControlAction,
-} from "@/lib/session-control-api";
+} from "@/lib/sessions/session-control-api";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { foldTemplateFieldEvents } from "@/lib/session-templates";
+import { foldTemplateFieldEvents } from "@/lib/sessions/session-templates";
 
 type SessionEvent = {
   id: string;

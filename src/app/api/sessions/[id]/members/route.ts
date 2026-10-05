@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { addOrUpdateSessionMember, listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { addOrUpdateSessionMember, listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

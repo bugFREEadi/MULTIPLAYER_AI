@@ -7,9 +7,9 @@ import { db } from "@/db";
 import { controlRequests, sessionMembers, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser } from "@/lib/auth";
-import { appendSessionEvent, type SessionEventRow } from "@/lib/events";
+import { appendSessionEvent, type SessionEventRow } from "@/lib/sessions/events";
 import { isGuestClerkId } from "@/lib/guest-auth";
-import { listSessionMembers } from "@/lib/sessions";
+import { listSessionMembers } from "@/lib/sessions/sessions";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0] | typeof db;
 

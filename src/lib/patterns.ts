@@ -9,7 +9,7 @@ import {
 import { getOrgAgent } from "@/lib/agents";
 import { AuthError } from "@/lib/auth-error";
 import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import { isSessionRole } from "@/lib/rbac";
 
 export type WorkflowPatternRow = typeof workflowPatterns.$inferSelect;

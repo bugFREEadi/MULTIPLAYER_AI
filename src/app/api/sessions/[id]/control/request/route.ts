@@ -3,7 +3,7 @@ import { requireSessionPermission } from "@/lib/rbac";
 import {
   requestControl,
   getSessionControlState,
-} from "@/lib/session-control";
+} from "@/lib/sessions/session-control";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

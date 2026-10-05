@@ -1,8 +1,8 @@
 import { jsonError, requireActor } from "@/lib/auth";
 import { shouldShowFirstSessionHint } from "@/lib/first-session-hint";
 import { permissionsForRole } from "@/lib/rbac";
-import { canManageShare } from "@/lib/session-access";
-import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { canManageShare } from "@/lib/sessions/session-access";
+import { listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 import { db } from "@/db";
 import { orgs } from "@/db/schema";
 import { eq } from "drizzle-orm";

@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { sessionEvents } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { streamAgentTurnResponse } from "@/lib/agent-loop";
-import { appendSessionEvent, type SessionEventRow } from "@/lib/events";
+import { appendSessionEvent, type SessionEventRow } from "@/lib/sessions/events";
 
 export async function getSessionEvent(
   sessionId: string,

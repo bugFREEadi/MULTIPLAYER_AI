@@ -1,7 +1,7 @@
 import { jsonError, requireActor } from "@/lib/auth";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import { requireSessionPermission } from "@/lib/rbac";
-import { assertSessionAcceptsActivity } from "@/lib/send-block";
+import { assertSessionAcceptsActivity } from "@/lib/sessions/send-block";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

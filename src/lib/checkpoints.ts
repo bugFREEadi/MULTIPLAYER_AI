@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { checkpointPolicies, sessions } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent, listOwnSessionEvents, type SessionEventRow } from "@/lib/events";
+import { appendSessionEvent, listOwnSessionEvents, type SessionEventRow } from "@/lib/sessions/events";
 import { isSessionRole } from "@/lib/rbac";
 import { keywordList } from "@/lib/checkpoints-shared";
 

@@ -2,9 +2,9 @@ import type { AppUser } from "@/lib/auth";
 import {
   getSessionControlState,
   takeControl,
-} from "@/lib/session-control";
+} from "@/lib/sessions/session-control";
 import { requireSessionPermission } from "@/lib/rbac";
-import { listSessionMembers } from "@/lib/sessions";
+import { listSessionMembers } from "@/lib/sessions/sessions";
 
 /**
  * Shared implementation for POST control/take and POST take-control alias.

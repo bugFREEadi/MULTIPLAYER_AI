@@ -1,7 +1,7 @@
 import { postUserMessage } from "@/lib/agent-loop";
 import { jsonError, requireActor } from "@/lib/auth";
-import { listSessionEvents } from "@/lib/events";
-import { requireSessionAccess } from "@/lib/sessions";
+import { listSessionEvents } from "@/lib/sessions/events";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

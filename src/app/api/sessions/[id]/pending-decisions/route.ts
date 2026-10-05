@@ -1,6 +1,6 @@
 import { jsonError, requireActor } from "@/lib/auth";
-import { getPendingDecisions } from "@/lib/handoff";
-import { requireSessionAccess } from "@/lib/sessions";
+import { getPendingDecisions } from "@/lib/sessions/handoff";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

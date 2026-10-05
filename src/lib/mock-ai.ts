@@ -1,6 +1,6 @@
 import { AuthError } from "@/lib/auth-error";
-import type { SessionEventRow } from "@/lib/events";
-import { appendSessionEvent, listSessionEvents } from "@/lib/events";
+import type { SessionEventRow } from "@/lib/sessions/events";
+import { appendSessionEvent, listSessionEvents } from "@/lib/sessions/events";
 import {
   authorizeToolInvocation,
   getSessionOrgId,

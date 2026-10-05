@@ -1,6 +1,6 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { CONTROL_MODES, setControlMode } from "@/lib/session-control";
-import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { CONTROL_MODES, setControlMode } from "@/lib/sessions/session-control";
+import { listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

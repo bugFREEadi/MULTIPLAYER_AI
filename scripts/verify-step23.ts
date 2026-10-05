@@ -24,7 +24,7 @@ async function main() {
     maybeRaiseCheckpointForUserMessage,
     resolveCheckpoint,
   } = await import("../src/lib/checkpoints");
-  const { appendSessionEvent } = await import("../src/lib/events");
+  const { appendSessionEvent } = await import("../src/lib/sessions/events");
   const {
     extractPlaybookFromSession,
     markSessionCompleted,

@@ -36,7 +36,7 @@ async function main() {
     setControlMode,
     getSessionControlState,
     handControlTo,
-  } = await import("../src/lib/session-control");
+  } = await import("../src/lib/sessions/session-control");
   const {
     createRedisSubscriber,
     sessionChannel,

@@ -6,7 +6,7 @@ import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
 import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
 import { seedRelatedContextEvent } from "@/lib/context-spine";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import { isGuestClerkId } from "@/lib/guest-auth";
 import {
   getOrgSessionTemplate,
@@ -17,13 +17,13 @@ import {
   assertCanChangeMemberRole,
   getSessionAccess,
   listAccessibleSessions,
-} from "@/lib/session-access";
-import { seedTemplateStateEvent } from "@/lib/session-template-seed";
+} from "@/lib/sessions/session-access";
+import { seedTemplateStateEvent } from "@/lib/sessions/session-template-seed";
 import {
   isSessionTemplateId,
   SESSION_TEMPLATES,
   templateUsesRelatedContext,
-} from "@/lib/session-templates";
+} from "@/lib/sessions/session-templates";
 import {
   findOrgMemberByEmail,
   getActiveWorkspace,
@@ -638,7 +638,7 @@ export async function addOrUpdateSessionMember(opts: {
           eq(sessionMembers.userId, target.id)
         )
       );
-    const { onMemberRoleChanged } = await import("@/lib/session-control");
+    const { onMemberRoleChanged } = await import("@/lib/sessions/session-control");
     await onMemberRoleChanged({
       sessionId: opts.sessionId,
       targetUserId: target.id,

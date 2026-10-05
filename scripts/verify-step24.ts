@@ -26,8 +26,8 @@ async function main() {
     maybeRaiseCheckpointForUserMessage,
     resolveCheckpoint,
   } = await import("../src/lib/checkpoints");
-  const { appendSessionEvent } = await import("../src/lib/events");
-  const { takeSessionControl } = await import("../src/lib/sessions");
+  const { appendSessionEvent } = await import("../src/lib/sessions/events");
+  const { takeSessionControl } = await import("../src/lib/sessions/sessions");
 
   const [user] = await db.select().from(users).limit(1);
   if (!user?.orgId) throw new Error("Need a user with orgId");

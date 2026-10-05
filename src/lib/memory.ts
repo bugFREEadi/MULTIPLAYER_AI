@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { memoryFacts, sessions, users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { embedText } from "@/lib/embeddings";
-import { listSessionEvents } from "@/lib/events";
+import { listSessionEvents } from "@/lib/sessions/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
 
 export type MemoryFactRow = typeof memoryFacts.$inferSelect;

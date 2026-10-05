@@ -19,7 +19,7 @@ async function main() {
     takeControl,
     revokeControl,
     assertIsController,
-  } = await import("../src/lib/session-control");
+  } = await import("../src/lib/sessions/session-control");
   const { requireSessionPermission } = await import("../src/lib/rbac");
 
   const stamp = Date.now();

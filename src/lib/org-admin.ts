@@ -19,7 +19,7 @@ import {
 } from "@/db/schema";
 import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import {
   createOrgInvite,
   listOrgInvites,

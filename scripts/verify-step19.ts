@@ -16,7 +16,7 @@ async function main() {
     users,
   } = await import("../src/db/schema");
   const { embedText } = await import("../src/lib/embeddings");
-  const { listSessionEvents } = await import("../src/lib/events");
+  const { listSessionEvents } = await import("../src/lib/sessions/events");
   const {
     completeTaskNode,
     planDelegation,

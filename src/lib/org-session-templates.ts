@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { orgSessionTemplates } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 
 export type OrgSessionTemplateRow = typeof orgSessionTemplates.$inferSelect;
 

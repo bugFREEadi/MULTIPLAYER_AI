@@ -4,8 +4,8 @@ import "server-only";
  * Server-only Context Spine — GitHub fetch + event injection (Feature 2.5 / Step 21).
  * Client Components must import pure helpers from `@/lib/context-spine-shared`.
  */
-import { appendSessionEvent } from "@/lib/events";
-import type { SessionTemplateId } from "@/lib/session-templates";
+import { appendSessionEvent } from "@/lib/sessions/events";
+import type { SessionTemplateId } from "@/lib/sessions/session-templates";
 import { getGithubAccessToken } from "@/lib/tool-mesh";
 import {
   extractSearchKeywords,

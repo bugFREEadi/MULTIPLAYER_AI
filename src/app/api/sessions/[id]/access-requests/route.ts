@@ -7,8 +7,8 @@ import {
   getSessionAccess,
   listPendingAccessRequests,
   resolveAccessRequest,
-} from "@/lib/session-access";
-import { listSessionMembers } from "@/lib/sessions";
+} from "@/lib/sessions/session-access";
+import { listSessionMembers } from "@/lib/sessions/sessions";
 
 type RouteContext = { params: Promise<{ id: string }> };
 

@@ -106,7 +106,7 @@ export async function assertCanSendUserMessage(
       guestSessionId
     );
     assertSessionAcceptsActivity(access.session);
-    const { assertIsController } = await import("@/lib/session-control");
+    const { assertIsController } = await import("@/lib/sessions/session-control");
     await assertIsController(sessionId, user.id);
     await assertOrgBudgetAllowsNewWork(access.session.orgId);
     return access;

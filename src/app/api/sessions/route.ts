@@ -2,7 +2,7 @@ import { jsonError, requireActor, requireAppUser } from "@/lib/auth";
 import {
   createWorkspaceSession,
   listSessionsForActor,
-} from "@/lib/sessions";
+} from "@/lib/sessions/sessions";
 
 /**
  * GET /api/sessions
