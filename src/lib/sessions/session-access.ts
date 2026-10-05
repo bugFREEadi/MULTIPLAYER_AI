@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, desc, eq, sql } from "drizzle-orm";
-import { getOrgMembership } from "@/lib/workspace";
+import { getOrgMembership } from "@/lib/org/workspace";
 import { db } from "@/db";
 import {
   orgs,
@@ -17,7 +17,7 @@ import { assertGuestSessionScope, isGuestClerkId } from "@/lib/guest-auth";
 import { roleHasCapability } from "@/lib/permissions";
 import {
   maybeAutoSwitchWorkspaceForSession,
-} from "@/lib/workspace";
+} from "@/lib/org/workspace";
 import type { MembershipRow, SessionRow } from "@/lib/sessions/sessions";
 
 export type AccessSource = "member" | "team_admin" | "team" | "guest" | null;

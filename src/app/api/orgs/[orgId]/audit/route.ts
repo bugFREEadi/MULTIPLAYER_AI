@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { listOrgAuditEvents, requireOrgAccess } from "@/lib/org-admin";
+import { listOrgAuditEvents, requireOrgAccess } from "@/lib/org/org-admin";
 
 type Ctx = { params: Promise<{ orgId: string }> };
 

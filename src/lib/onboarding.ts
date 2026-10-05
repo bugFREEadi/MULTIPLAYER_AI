@@ -9,7 +9,7 @@ import {
   normalizeOnboardingStep,
   type OnboardingStep,
 } from "@/lib/onboarding-shared";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 
 export {
   isOnboardingStep,

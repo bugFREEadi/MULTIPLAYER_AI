@@ -3,8 +3,8 @@ import { db } from "@/db";
 import { orgs } from "@/db/schema";
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
-import { renameOrganization, requireOrgAccess } from "@/lib/org-admin";
-import { isPersonalOrg } from "@/lib/workspace";
+import { renameOrganization, requireOrgAccess } from "@/lib/org/org-admin";
+import { isPersonalOrg } from "@/lib/org/workspace";
 
 type Ctx = { params: Promise<{ orgId: string }> };
 

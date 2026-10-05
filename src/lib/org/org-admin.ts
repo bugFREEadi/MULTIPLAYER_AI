@@ -23,13 +23,13 @@ import { appendSessionEvent } from "@/lib/sessions/events";
 import {
   createOrgInvite,
   listOrgInvites,
-} from "@/lib/org-invites";
+} from "@/lib/org/org-invites";
 import {
   getOrgMembership,
   isPersonalOrg,
   type OrgRole,
   type OrgRow,
-} from "@/lib/workspace";
+} from "@/lib/org/workspace";
 import { publishAccessRevoked } from "@/lib/realtime";
 
 export type OrgAuditAction =

@@ -23,7 +23,7 @@ import {
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser } from "@/lib/auth";
 import { isSessionRole, type SessionRole } from "@/lib/rbac";
-import { userIsOrgMember } from "@/lib/workspace";
+import { userIsOrgMember } from "@/lib/org/workspace";
 
 export type CollaboratorInviteRow =
   typeof sessionCollaboratorInvites.$inferSelect;
@@ -283,7 +283,7 @@ export function assertValidSessionRole(role: string): asserts role is SessionRol
 
 /** Find org user by email (case-insensitive) — used only for same-org add. */
 export async function findOrgUserByEmail(orgId: string, email: string) {
-  const { findOrgMemberByEmail } = await import("@/lib/workspace");
+  const { findOrgMemberByEmail } = await import("@/lib/org/workspace");
   const row = await findOrgMemberByEmail(orgId, email);
   if (!row) return null;
   const [user] = await db

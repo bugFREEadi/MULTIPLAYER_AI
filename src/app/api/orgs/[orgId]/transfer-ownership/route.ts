@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { transferOwnership } from "@/lib/org-admin";
+import { transferOwnership } from "@/lib/org/org-admin";
 
 type Ctx = { params: Promise<{ orgId: string }> };
 

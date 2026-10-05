@@ -45,7 +45,7 @@ async function main() {
   const {
     ensurePersonalWorkspace,
     createTeamOrganization,
-  } = await import("../src/lib/workspace");
+  } = await import("../src/lib/org/workspace");
 
   const results: Array<{ name: string; ok: boolean; detail?: string }> = [];
   function pass(name: string, detail?: string) {

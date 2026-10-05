@@ -1,5 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 import { buildGithubAuthorizeUrl } from "@/lib/github-oauth";
 
 /** GET /api/org/tools/github/connect — redirect to GitHub OAuth. */

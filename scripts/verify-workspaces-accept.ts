@@ -17,9 +17,9 @@ async function main() {
     setActiveWorkspace,
     addTeamMembershipAndSwitch,
     isPersonalOrg,
-  } = await import("../src/lib/workspace");
+  } = await import("../src/lib/org/workspace");
   const { createOrgInvite, acceptOrgInvite } = await import(
-    "../src/lib/org-invites"
+    "../src/lib/org/org-invites"
   );
   const { AuthError } = await import("../src/lib/auth-error");
 

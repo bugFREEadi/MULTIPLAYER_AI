@@ -25,7 +25,7 @@ async function main() {
   } = await import("../src/lib/onboarding");
   const { ensurePersonalOrg } = await import("../src/lib/auth");
   const { createOrgInvite, acceptPendingOrgInviteByEmail } = await import(
-    "../src/lib/org-invites"
+    "../src/lib/org/org-invites"
   );
   const { normalizeOnboardingStep } = await import(
     "../src/lib/onboarding-shared"

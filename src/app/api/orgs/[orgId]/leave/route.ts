@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { removeOrgMember } from "@/lib/org-admin";
+import { removeOrgMember } from "@/lib/org/org-admin";
 
 type Ctx = { params: Promise<{ orgId: string }> };
 

@@ -29,7 +29,7 @@ import {
   getActiveWorkspace,
   maybeAutoSwitchWorkspaceForSession,
   userIsOrgMember,
-} from "@/lib/workspace";
+} from "@/lib/org/workspace";
 
 export type SessionRow = typeof sessions.$inferSelect;
 export type MembershipRow = typeof sessionMembers.$inferSelect;

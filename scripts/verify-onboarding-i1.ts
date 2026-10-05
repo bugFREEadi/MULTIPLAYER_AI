@@ -17,7 +17,7 @@ async function main() {
   const { db } = await import("../src/db");
   const { users, orgs, orgInvites } = await import("../src/db/schema");
   const { createOrgInvite, acceptPendingOrgInviteByEmail } = await import(
-    "../src/lib/org-invites"
+    "../src/lib/org/org-invites"
   );
   const { ensurePersonalOrg } = await import("../src/lib/auth");
 

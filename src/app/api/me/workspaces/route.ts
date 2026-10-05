@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { getActiveWorkspace, listUserWorkspaces } from "@/lib/workspace";
+import { getActiveWorkspace, listUserWorkspaces } from "@/lib/org/workspace";
 
 export const dynamic = "force-dynamic";
 

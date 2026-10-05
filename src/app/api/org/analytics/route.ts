@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 import { getOrgAnalytics } from "@/lib/analytics";
 import { listAccessibleSessions } from "@/lib/sessions/session-access";
 

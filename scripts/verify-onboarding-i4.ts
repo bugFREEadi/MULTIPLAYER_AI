@@ -23,7 +23,7 @@ async function main() {
     findPendingOrgInviteByEmail,
     findRecentExpiredOrgInviteByEmail,
     acceptPendingOrgInviteByEmail,
-  } = await import("../src/lib/org-invites");
+  } = await import("../src/lib/org/org-invites");
   const {
     finishWorkspaceStep,
     setOnboardingStep,

@@ -16,7 +16,7 @@ async function main() {
     addTeamMembershipAndSwitch,
     createTeamOrganization,
     userIsOrgMember,
-  } = await import("../src/lib/workspace");
+  } = await import("../src/lib/org/workspace");
   const { reconcileWorkspacesOrphans } = await import(
     "../src/lib/workspace-migrate"
   );
