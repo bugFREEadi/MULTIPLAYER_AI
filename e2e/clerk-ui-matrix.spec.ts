@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { signInToSessions } from "./sign-in";
 
 /**
  * Closes previously "unverified in UI" items once Testing Tokens unlock Clerk.
@@ -13,7 +13,6 @@ let email = "";
 let userId: string | null = null;
 
 async function ensureSignedIn(page: import("@playwright/test").Page) {
-  await setupClerkTestingToken({ page });
   if (!userId) {
     const client = createClerkClient({
       secretKey: process.env.CLERK_SECRET_KEY,
@@ -27,10 +26,7 @@ async function ensureSignedIn(page: import("@playwright/test").Page) {
     });
     userId = user.id;
   }
-  await page.goto("/sign-in");
-  await clerk.signIn({ page, emailAddress: email });
-  await page.goto("/sessions");
-  await expect(page).not.toHaveURL(/sign-in|sign-up/);
+  await signInToSessions(page, email);
 }
 
 test.afterAll(async () => {
@@ -41,9 +37,7 @@ test.afterAll(async () => {
 
 test("Clerk Testing Token sign-in reaches Sessions", async ({ page }) => {
   await ensureSignedIn(page);
-  await expect(
-    page.getByTestId("new-session").or(page.getByText(/Sessions/i).first())
-  ).toBeVisible();
+  await expect(page.getByTestId("new-session")).toBeVisible();
 });
 
 test("Handoff button works for signed-in owner", async ({ page }) => {

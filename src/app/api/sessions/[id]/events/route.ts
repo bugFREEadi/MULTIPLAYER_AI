@@ -1,8 +1,6 @@
+import { postUserMessage } from "@/lib/agent-loop";
 import { jsonError, requireActor } from "@/lib/auth";
-import { runAgentTurn } from "@/lib/agent-loop";
-import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints";
-import { appendSessionEvent, listSessionEvents } from "@/lib/events";
-import { assertCanSendUserMessage } from "@/lib/send-block";
+import { listSessionEvents } from "@/lib/events";
 import { requireSessionAccess } from "@/lib/sessions";
 
 type RouteContext = {
@@ -45,82 +43,18 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const { id: sessionId } = await context.params;
     const actor = await requireActor({ sessionId });
-    const { session } = await assertCanSendUserMessage(
-      actor.user,
-      sessionId,
-      actor.guestSessionId
-    );
-
     const body = (await request.json().catch(() => null)) as {
       event_type?: unknown;
       payload?: unknown;
     } | null;
-
-    if (!body || body.event_type !== "user_message") {
-      return Response.json(
-        { error: "Only event_type 'user_message' is accepted on this endpoint" },
-        { status: 400 }
-      );
-    }
-
-    if (
-      body.payload == null ||
-      typeof body.payload !== "object" ||
-      Array.isArray(body.payload)
-    ) {
-      return Response.json(
-        { error: "payload must be a JSON object" },
-        { status: 400 }
-      );
-    }
-
-    const payload = body.payload as Record<string, unknown>;
-    const content =
-      typeof payload.content === "string" ? payload.content.trim() : "";
-
-    const event = await appendSessionEvent({
+    const result = await postUserMessage({
+      user: actor.user,
+      guestSessionId: actor.guestSessionId,
       sessionId,
-      eventType: "user_message",
-      actorId: actor.user.id,
-      actorType: "human",
-      payload,
+      eventType: body?.event_type,
+      payload: body?.payload,
     });
-
-    const { touchLastActive } = await import("@/lib/session-control");
-    await touchLastActive(sessionId, actor.user.id);
-
-    const { paused, checkpoint } = await maybeRaiseCheckpointForUserMessage({
-      sessionId,
-      orgId: session.orgId,
-      actorId: actor.user.id,
-      userMessageEvent: event,
-      content,
-    });
-
-    if (paused) {
-      return Response.json(
-        { event, checkpoint, paused: true, agentEvent: null },
-        { status: 201 }
-      );
-    }
-
-    const turn = await runAgentTurn(sessionId);
-    if (turn.paused) {
-      return Response.json(
-        {
-          event,
-          checkpoint: turn.checkpoint,
-          paused: true,
-          agentEvent: null,
-        },
-        { status: 201 }
-      );
-    }
-
-    return Response.json(
-      { event, agentEvent: turn.event, paused: false },
-      { status: 201 }
-    );
+    return Response.json(result, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

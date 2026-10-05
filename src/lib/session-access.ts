@@ -505,6 +505,138 @@ export async function createAccessRequest(opts: {
   return row;
 }
 
+/**
+ * Approve, deny, or cancel a pending access request.
+ * Cancel is the requester only. Approve and deny require share management.
+ * `listMembers` is true after an approve so the route can attach the roster
+ * without this module importing sessions.ts (that import would cycle).
+ */
+export async function resolveAccessRequest(opts: {
+  user: AppUser;
+  sessionId: string;
+  action: string;
+  requestId: string;
+  role: string | null;
+}) {
+  const access = await getSessionAccess(opts.user, opts.sessionId);
+
+  if (!opts.requestId) {
+    throw new AuthError("request_id is required", 400);
+  }
+  if (
+    opts.action !== "approve" &&
+    opts.action !== "deny" &&
+    opts.action !== "cancel"
+  ) {
+    throw new AuthError("action must be approve, deny, or cancel", 400);
+  }
+
+  if (
+    opts.action !== "cancel" &&
+    (!access.canView || !canManageShare(access))
+  ) {
+    throw new AuthError("Forbidden", 403);
+  }
+  if (!access.session || access.notFound) {
+    throw new AuthError("Session not found", 404);
+  }
+
+  const [row] = await db
+    .select()
+    .from(sessionAccessRequests)
+    .where(
+      and(
+        eq(sessionAccessRequests.id, opts.requestId),
+        eq(sessionAccessRequests.sessionId, opts.sessionId)
+      )
+    )
+    .limit(1);
+  if (!row || row.status !== "pending") {
+    throw new AuthError("Request not found", 404);
+  }
+
+  if (opts.action === "cancel") {
+    if (row.userId !== opts.user.id) {
+      throw new AuthError("Only the requester can cancel", 403);
+    }
+    const [updated] = await db
+      .update(sessionAccessRequests)
+      .set({
+        status: "cancelled",
+        resolvedAt: new Date(),
+        resolvedBy: opts.user.id,
+      })
+      .where(eq(sessionAccessRequests.id, row.id))
+      .returning();
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "access_request_resolved",
+      actorId: opts.user.id,
+      actorType: "human",
+      payload: {
+        user_id: row.userId,
+        status: "cancelled",
+        request_id: row.id,
+      },
+    });
+    return { request: updated, listMembers: false };
+  }
+
+  const role =
+    opts.action === "approve" ? opts.role || row.requestedRole : null;
+  if (opts.action === "approve") {
+    assertJoinRole(role ?? "");
+    await db
+      .insert(sessionMembers)
+      .values({
+        sessionId: opts.sessionId,
+        userId: row.userId,
+        role: role!,
+      })
+      .onConflictDoUpdate({
+        target: [sessionMembers.sessionId, sessionMembers.userId],
+        set: { role: role! },
+      });
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "member_added",
+      actorId: opts.user.id,
+      actorType: "human",
+      payload: {
+        target_user_id: row.userId,
+        role,
+        via: "access_request",
+      },
+    });
+  }
+
+  const status = opts.action === "approve" ? "approved" : "denied";
+  const [updated] = await db
+    .update(sessionAccessRequests)
+    .set({
+      status,
+      resolvedAt: new Date(),
+      resolvedBy: opts.user.id,
+    })
+    .where(eq(sessionAccessRequests.id, row.id))
+    .returning();
+
+  await appendSessionEvent({
+    sessionId: opts.sessionId,
+    eventType: "access_request_resolved",
+    actorId: opts.user.id,
+    actorType: "human",
+    payload: {
+      user_id: row.userId,
+      status,
+      role,
+      request_id: row.id,
+    },
+  });
+
+  return { request: updated, listMembers: opts.action === "approve" };
+}
+
 export async function listPendingAccessRequests(sessionId: string) {
   return db
     .select({

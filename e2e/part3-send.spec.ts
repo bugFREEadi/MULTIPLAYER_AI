@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { signInToSessions } from "./sign-in";
 import postgres from "postgres";
 
 /**
@@ -23,11 +23,7 @@ let teamName = "";
 let sessionId = "";
 
 async function signIn(page: Page, email: string) {
-  await setupClerkTestingToken({ page });
-  await page.goto("/sign-in");
-  await clerk.signIn({ page, emailAddress: email });
-  await page.goto("/sessions");
-  await expect(page).not.toHaveURL(/sign-in|sign-up/);
+  await signInToSessions(page, email);
   let me = await page.request.get("/api/sessions");
   if (!me.ok()) {
     await page.waitForTimeout(400);
@@ -259,11 +255,15 @@ test("composer explains why sending is blocked and Take control works", async ({
     }
     streamHits += 1;
     await new Promise((r) => setTimeout(r, 1500));
-    await route.fulfill({
-      status: 200,
-      contentType: "text/plain",
-      body: "Working on it.",
-    });
+    try {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/plain",
+        body: "Working on it.",
+      });
+    } catch {
+      // The client aborts a duplicate stream request; the live one still counts.
+    }
   });
   await page.locator("form.composer input").fill("hello from part 3");
   await page.locator("form.composer button[type=submit]").click();

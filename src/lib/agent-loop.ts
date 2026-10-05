@@ -14,8 +14,14 @@ import {
   getOrgAgent,
   startAgentRun,
 } from "@/lib/agents";
-import { assertSessionNotPausedForWrites } from "@/lib/checkpoints";
+import type { AppUser } from "@/lib/auth";
+import { AuthError } from "@/lib/auth-error";
+import {
+  assertSessionNotPausedForWrites,
+  maybeRaiseCheckpointForUserMessage,
+} from "@/lib/checkpoints";
 import { appendSessionEvent, listSessionEvents } from "@/lib/events";
+import { assertCanSendUserMessage } from "@/lib/send-block";
 import {
   createMockAgentStreamResponse,
   isMockAiEnabled,
@@ -277,4 +283,75 @@ export async function streamAgentTurnResponse(
     await finishRun("failure");
     throw error;
   }
+}
+
+/**
+ * Append a user_message, then run the agent turn unless a keyword policy
+ * pauses the session on a checkpoint.
+ */
+export async function postUserMessage(opts: {
+  user: AppUser;
+  guestSessionId: string | null;
+  sessionId: string;
+  eventType: unknown;
+  payload: unknown;
+}) {
+  const { session } = await assertCanSendUserMessage(
+    opts.user,
+    opts.sessionId,
+    opts.guestSessionId
+  );
+
+  if (opts.eventType !== "user_message") {
+    throw new AuthError(
+      "Only event_type 'user_message' is accepted on this endpoint",
+      400
+    );
+  }
+  if (
+    opts.payload == null ||
+    typeof opts.payload !== "object" ||
+    Array.isArray(opts.payload)
+  ) {
+    throw new AuthError("payload must be a JSON object", 400);
+  }
+
+  const payload = opts.payload as Record<string, unknown>;
+  const content =
+    typeof payload.content === "string" ? payload.content.trim() : "";
+
+  const event = await appendSessionEvent({
+    sessionId: opts.sessionId,
+    eventType: "user_message",
+    actorId: opts.user.id,
+    actorType: "human",
+    payload,
+  });
+
+  const { touchLastActive } = await import("@/lib/session-control");
+  await touchLastActive(opts.sessionId, opts.user.id);
+
+  const { paused, checkpoint } = await maybeRaiseCheckpointForUserMessage({
+    sessionId: opts.sessionId,
+    orgId: session.orgId,
+    actorId: opts.user.id,
+    userMessageEvent: event,
+    content,
+  });
+
+  if (paused) {
+    return { event, checkpoint, paused: true as const, agentEvent: null };
+  }
+
+  const turn = await runAgentTurn(opts.sessionId);
+  if (turn.paused) {
+    return {
+      event,
+      checkpoint: turn.checkpoint,
+      paused: true as const,
+      agentEvent: null,
+    };
+  }
+
+  return { event, agentEvent: turn.event, paused: false as const };
 }

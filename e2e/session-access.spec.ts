@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { signInToSessions } from "./sign-in";
 import fs from "fs";
 import path from "path";
 
@@ -22,11 +22,7 @@ let memberEmail = "";
 const clerkIds: string[] = [];
 
 async function signIn(page: Page, email: string) {
-  await setupClerkTestingToken({ page });
-  await page.goto("/sign-in");
-  await clerk.signIn({ page, emailAddress: email });
-  await page.goto("/sessions");
-  await expect(page).not.toHaveURL(/sign-in|sign-up/);
+  await signInToSessions(page, email);
 }
 
 async function user(email: string, first: string) {
@@ -235,7 +231,9 @@ test("share, join, request, list labels, and personal guests", async ({
   });
   await owner.goto(`/sessions/${personal.session.id}`);
   await owner.getByTestId("share-session").click();
-  await expect(owner.getByTestId("personal-share-note")).toBeVisible();
+  await expect(
+    owner.getByTestId("share-dialog").getByTestId("personal-share-note")
+  ).toBeVisible();
   await expect(owner.getByTestId("general-access")).toHaveCount(0);
   await expect(owner.getByTestId("owners-admins-locked")).toHaveCount(0);
 

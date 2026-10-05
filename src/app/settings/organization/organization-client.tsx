@@ -313,15 +313,21 @@ export default function OrganizationSettingsClient({
   }, []);
 
   function scrollToSection(id: string) {
-    const el = document.getElementById(id);
-    const root = document.getElementById("app-main");
-    if (!el || !root) return;
-    const top =
-      el.getBoundingClientRect().top -
-      root.getBoundingClientRect().top +
-      root.scrollTop -
-      24;
-    root.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    const apply = () => {
+      const el = document.getElementById(id);
+      const root = document.getElementById("app-main");
+      if (!el || !root) return;
+      const top =
+        el.getBoundingClientRect().top -
+        root.getBoundingClientRect().top +
+        root.scrollTop -
+        24;
+      root.scrollTop = Math.max(0, top);
+    };
+    // Instant, and once more after the click's focus scroll, so a smooth
+    // animation cannot be canceled before the section is in view.
+    apply();
+    requestAnimationFrame(apply);
     navLock.current = id;
     setActiveSection(id);
     window.setTimeout(() => {
