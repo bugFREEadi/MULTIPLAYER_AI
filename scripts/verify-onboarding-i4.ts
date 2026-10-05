@@ -28,7 +28,7 @@ async function main() {
     finishWorkspaceStep,
     setOnboardingStep,
     normalizeOnboardingStep,
-  } = await import("../src/lib/onboarding");
+  } = await import("../src/lib/onboarding/onboarding");
   const { ensurePersonalOrg } = await import("../src/lib/auth");
 
   const stamp = Date.now();

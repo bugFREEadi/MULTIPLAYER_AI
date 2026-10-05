@@ -7,7 +7,7 @@ import {
   getCallerOrg,
   normalizeOnboardingStep,
   type OnboardingStep,
-} from "@/lib/onboarding";
+} from "@/lib/onboarding/onboarding";
 import { listSessionTemplates } from "@/lib/sessions/session-templates";
 import OnboardingClient from "./onboarding-client";
 

@@ -6,7 +6,7 @@ import {
   isOnboardingStep,
   normalizeOnboardingStep,
   setOnboardingStep,
-} from "@/lib/onboarding";
+} from "@/lib/onboarding/onboarding";
 import { listSessionTemplates } from "@/lib/sessions/session-templates";
 
 function templatePayload() {
