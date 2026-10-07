@@ -40,13 +40,13 @@ async function main() {
     evaluatePendingControlRequests,
     onMemberRoleChanged,
     assertIsController,
-  } = await import("../src/lib/session-control");
-  const { listSessionMembers } = await import("../src/lib/sessions");
-  const { listSessionEvents } = await import("../src/lib/events");
+  } = await import("../src/lib/sessions/session-control");
+  const { listSessionMembers } = await import("../src/lib/sessions/sessions");
+  const { listSessionEvents } = await import("../src/lib/sessions/events");
   const {
     ensurePersonalWorkspace,
     createTeamOrganization,
-  } = await import("../src/lib/workspace");
+  } = await import("../src/lib/org/workspace");
 
   const results: Array<{ name: string; ok: boolean; detail?: string }> = [];
   function pass(name: string, detail?: string) {
@@ -606,7 +606,7 @@ async function main() {
   console.log("=== Alias POST /take-control ===");
   {
     const { postTakeControlAction } = await import(
-      "../src/lib/session-control-api"
+      "../src/lib/sessions/session-control-api"
     );
     await setControlMode({
       sessionId: session.id,

@@ -1,7 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 import { listOrgSessionTemplates } from "@/lib/org-session-templates";
-import { listSessionTemplates } from "@/lib/session-templates";
+import { listSessionTemplates } from "@/lib/sessions/session-templates";
 
 /**
  * GET /api/sessions/templates — builtins + org custom session types.

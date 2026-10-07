@@ -1,7 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { recordBranchMerge } from "@/lib/branching";
+import { recordBranchMerge } from "@/lib/sessions/branching";
 import { requireSessionPermission } from "@/lib/rbac";
-import { requireSessionAccess } from "@/lib/sessions";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

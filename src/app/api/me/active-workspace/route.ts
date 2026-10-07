@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { setActiveWorkspace } from "@/lib/workspace";
+import { setActiveWorkspace } from "@/lib/org/workspace";
 
 /**
  * POST /api/me/active-workspace — switch the viewing workspace.

@@ -1,6 +1,6 @@
 import { expect, test, type Page, type BrowserContext } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
+import { signInToSessions } from "./sign-in";
 import fs from "fs";
 import path from "path";
 
@@ -42,11 +42,7 @@ let teammateClerkId: string | null = null;
 let password = "";
 
 async function signIn(page: Page, email: string) {
-  await setupClerkTestingToken({ page });
-  await page.goto("/sign-in");
-  await clerk.signIn({ page, emailAddress: email });
-  await page.goto("/sessions");
-  await expect(page).not.toHaveURL(/sign-in|sign-up/);
+  await signInToSessions(page, email);
 }
 
 async function bodyPointerEvents(page: Page) {

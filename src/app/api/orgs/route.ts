@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { createTeamOrganization } from "@/lib/workspace";
+import { createTeamOrganization } from "@/lib/org/workspace";
 
 /**
  * POST /api/orgs — create a Team organization; caller = Owner; switches active workspace.

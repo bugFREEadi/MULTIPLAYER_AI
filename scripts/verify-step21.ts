@@ -16,9 +16,9 @@ async function main() {
     extractSearchKeywords,
   } = await import("../src/lib/context-spine");
   const { seedTemplateStateEvent } = await import(
-    "../src/lib/session-template-seed"
+    "../src/lib/sessions/session-template-seed"
   );
-  const { listSessionEvents } = await import("../src/lib/events");
+  const { listSessionEvents } = await import("../src/lib/sessions/events");
 
   const [user] = await db.select().from(users).limit(1);
   if (!user?.orgId) throw new Error("Need a user with orgId");

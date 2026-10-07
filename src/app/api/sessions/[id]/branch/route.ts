@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { createSessionBranch } from "@/lib/branching";
+import { createSessionBranch } from "@/lib/sessions/branching";
 import { requireSessionPermission } from "@/lib/rbac";
 
 type RouteContext = {

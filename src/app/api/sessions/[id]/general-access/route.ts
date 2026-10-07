@@ -6,8 +6,8 @@ import { AuthError } from "@/lib/auth-error";
 import {
   assertCanChangeGeneralAccess,
   publishAccessChange,
-} from "@/lib/session-access";
-import { requireSessionAccess } from "@/lib/sessions";
+} from "@/lib/sessions/session-access";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = { params: Promise<{ id: string }> };
 

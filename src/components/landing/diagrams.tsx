@@ -672,8 +672,8 @@ export function RolesMatrix() {
 /* Context spine: items stagger in, a recall highlight walks the list */
 const SPINE = [
   "PR #842 — auth middleware",
-  "Linear ENG-204 — soft-lock policy",
-  "Decision — prefer Postgres for audit joins",
+  "Issue #118 — checkout timeout",
+  "PR #901 — retry budget",
 ];
 function ContextSpineScene() {
   const live = useDiagramLive();

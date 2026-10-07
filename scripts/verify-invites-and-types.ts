@@ -19,9 +19,9 @@ async function main() {
     acceptCollaboratorInvite,
   } = await import("../src/lib/collaborator-invites");
   const { createOrgInvite, acceptOrgInvite } = await import(
-    "../src/lib/org-invites"
+    "../src/lib/org/org-invites"
   );
-  const { requireSessionAccess } = await import("../src/lib/sessions");
+  const { requireSessionAccess } = await import("../src/lib/sessions/sessions");
   const { AuthError } = await import("../src/lib/auth-error");
   const {
     createOrgSessionTemplate,
@@ -29,7 +29,7 @@ async function main() {
     seedCustomTemplateStateEvent,
   } = await import("../src/lib/org-session-templates");
   const { listSessionTemplates, templateUsesRelatedContext } = await import(
-    "../src/lib/session-templates"
+    "../src/lib/sessions/session-templates"
   );
 
   const builtins = listSessionTemplates();

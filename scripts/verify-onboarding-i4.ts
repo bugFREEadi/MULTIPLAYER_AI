@@ -24,12 +24,12 @@ async function main() {
     findPendingOrgInviteByEmail,
     findRecentExpiredOrgInviteByEmail,
     acceptPendingOrgInviteByEmail,
-  } = await import("../src/lib/org-invites");
+  } = await import("../src/lib/org/org-invites");
   const {
     finishWorkspaceStep,
     setOnboardingStep,
     normalizeOnboardingStep,
-  } = await import("../src/lib/onboarding");
+  } = await import("../src/lib/onboarding/onboarding");
   const { ensurePersonalOrg } = await import("../src/lib/auth");
 
   const stamp = Date.now();

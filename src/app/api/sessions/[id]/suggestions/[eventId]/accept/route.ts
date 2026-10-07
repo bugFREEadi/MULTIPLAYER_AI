@@ -1,7 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { requireSessionPermission } from "@/lib/rbac";
-import { rethrowSendBlock } from "@/lib/send-block";
-import { acceptSuggestion } from "@/lib/suggestions";
+import { rethrowSendBlock } from "@/lib/sessions/send-block";
+import { acceptSuggestion } from "@/lib/sessions/suggestions";
 
 type RouteContext = {
   params: Promise<{ id: string; eventId: string }>;
@@ -23,7 +23,7 @@ export async function POST(request: Request, context: RouteContext) {
     );
 
     const { ensureOwnerControlForAccept, touchLastActive } = await import(
-      "@/lib/session-control"
+      "@/lib/sessions/session-control"
     );
     await ensureOwnerControlForAccept({
       sessionId,

@@ -2,8 +2,8 @@ import { jsonError, requireAppUser } from "@/lib/auth";
 import {
   createOrgInviteForSettings,
   listOrgInvitesForSettings,
-} from "@/lib/org-admin";
-import { getActiveWorkspace } from "@/lib/workspace";
+} from "@/lib/org/org-admin";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 
 /**
  * Legacy GET/POST /api/org/invites — delegates to the same Owner/Admin

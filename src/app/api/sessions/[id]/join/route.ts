@@ -2,10 +2,10 @@ import { db } from "@/db";
 import { sessionMembers } from "@/db/schema";
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import { isSessionRole } from "@/lib/rbac";
-import { assertJoinRole, isTeamAdminRole } from "@/lib/session-access";
-import { listSessionMembers, requireSessionAccess } from "@/lib/sessions";
+import { assertJoinRole, isTeamAdminRole } from "@/lib/sessions/session-access";
+import { listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = { params: Promise<{ id: string }> };
 

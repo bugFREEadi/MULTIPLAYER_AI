@@ -1,7 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 import { getOrgAnalytics } from "@/lib/analytics";
-import { listAccessibleSessions } from "@/lib/session-access";
+import { listAccessibleSessions } from "@/lib/sessions/session-access";
 
 /**
  * GET /api/org/analytics?days=30 — Session Intelligence aggregations (Step 24).

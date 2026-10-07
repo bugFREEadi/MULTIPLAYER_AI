@@ -23,13 +23,13 @@ async function main() {
     setOnboardingStep,
     completeOnboarding,
     getCallerOrg,
-  } = await import("../src/lib/onboarding");
+  } = await import("../src/lib/onboarding/onboarding");
   const { ensurePersonalOrg } = await import("../src/lib/auth");
   const { createOrgInvite, acceptPendingOrgInviteByEmail } = await import(
-    "../src/lib/org-invites"
+    "../src/lib/org/org-invites"
   );
   const { normalizeOnboardingStep } = await import(
-    "../src/lib/onboarding-shared"
+    "../src/lib/onboarding/onboarding-shared"
   );
 
   const stamp = Date.now();

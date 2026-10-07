@@ -16,12 +16,12 @@ async function main() {
     sessions,
     users,
   } = await import("../src/db/schema");
-  const { appendSessionEvent } = await import("../src/lib/events");
+  const { appendSessionEvent } = await import("../src/lib/sessions/events");
   const {
     curateMemoryFact,
     retrieveMemoryForSession,
     runMemoryExtraction,
-  } = await import("../src/lib/memory");
+  } = await import("../src/lib/memory/memory");
   const { embedText } = await import("../src/lib/embeddings");
 
   const allUsers = await db.select().from(users).limit(5);

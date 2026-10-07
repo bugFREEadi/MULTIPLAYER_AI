@@ -7,9 +7,9 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
 import { isGuestClerkId, resolveGuestUser } from "@/lib/guest-auth";
-import { acceptPendingOrgInviteByEmail } from "@/lib/org-invites";
+import { acceptPendingOrgInviteByEmail } from "@/lib/org/org-invites";
 import { touchUserLastSeen } from "@/lib/last-active";
-import { ensurePersonalWorkspace } from "@/lib/workspace";
+import { ensurePersonalWorkspace } from "@/lib/org/workspace";
 
 export type AppUser = typeof users.$inferSelect;
 export { AuthError };

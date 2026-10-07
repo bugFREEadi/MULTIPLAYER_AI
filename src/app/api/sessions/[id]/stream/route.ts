@@ -1,8 +1,8 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { streamAgentTurnResponse } from "@/lib/agent-loop";
-import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints";
-import { appendSessionEvent } from "@/lib/events";
-import { assertCanSendUserMessage } from "@/lib/send-block";
+import { maybeRaiseCheckpointForUserMessage } from "@/lib/checkpoints/checkpoints";
+import { appendSessionEvent } from "@/lib/sessions/events";
+import { assertCanSendUserMessage } from "@/lib/sessions/send-block";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -23,7 +23,7 @@ export async function POST(request: Request, context: RouteContext) {
     const { id: sessionId } = await context.params;
     const { session } = await assertCanSendUserMessage(user, sessionId);
 
-    const { touchLastActive } = await import("@/lib/session-control");
+    const { touchLastActive } = await import("@/lib/sessions/session-control");
 
     const body = (await request.json().catch(() => null)) as {
       prompt?: unknown;

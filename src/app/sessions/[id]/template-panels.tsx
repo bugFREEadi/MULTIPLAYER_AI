@@ -5,7 +5,7 @@ import {
   deriveTemplateFields,
   getSessionTemplate,
   type SessionTemplateId,
-} from "@/lib/session-templates";
+} from "@/lib/sessions/session-templates";
 
 type SessionEvent = {
   id: string;

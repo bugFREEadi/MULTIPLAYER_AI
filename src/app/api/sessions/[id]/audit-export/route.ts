@@ -3,8 +3,8 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { jsonError, requireActor } from "@/lib/auth";
 import { eventAuditSummary, toAuditCsv } from "@/lib/audit-csv";
-import { listSessionEvents } from "@/lib/events";
-import { requireSessionAccess } from "@/lib/sessions";
+import { listSessionEvents } from "@/lib/sessions/events";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

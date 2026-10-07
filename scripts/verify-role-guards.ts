@@ -20,10 +20,10 @@ async function main() {
     "../src/db/schema"
   );
   const { AuthError } = await import("../src/lib/auth-error");
-  const { resolveCheckpoint } = await import("../src/lib/checkpoints");
+  const { resolveCheckpoint } = await import("../src/lib/checkpoints/checkpoints");
   const { roleAllows, assertSessionPermission } = await import("../src/lib/rbac");
   const { reopenSession } = await import("../src/lib/playbooks");
-  const { assertCanChangeMemberRole } = await import("../src/lib/session-access");
+  const { assertCanChangeMemberRole } = await import("../src/lib/sessions/session-access");
   const { toAuditCsv, eventAuditSummary } = await import("../src/lib/audit-csv");
 
   assert(roleAllows("owner", "members.manage"), "owner can invite");

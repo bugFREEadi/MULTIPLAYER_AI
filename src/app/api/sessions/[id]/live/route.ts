@@ -4,8 +4,8 @@ import {
   sessionChannel,
 } from "@/lib/realtime";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
-import { getSessionAccess } from "@/lib/session-access";
-import { requireSessionAccess } from "@/lib/sessions";
+import { getSessionAccess } from "@/lib/sessions/session-access";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -25,7 +25,7 @@ export async function GET(request: Request, context: RouteContext) {
     const actor = await requireActor({ sessionId });
     await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
 
-    const { touchLastSeen } = await import("@/lib/session-control");
+    const { touchLastSeen } = await import("@/lib/sessions/session-control");
     await touchLastSeen(sessionId, actor.user.id);
 
     const channel = sessionChannel(sessionId);

@@ -8,9 +8,9 @@ import {
   taskNodes,
 } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent, listSessionEvents } from "@/lib/events";
+import { appendSessionEvent, listSessionEvents } from "@/lib/sessions/events";
 import { isMockAiEnabled } from "@/lib/mock-ai";
-import { retrieveMemoryForSession } from "@/lib/memory";
+import { retrieveMemoryForSession } from "@/lib/memory/memory";
 import { inngest } from "@/inngest/client";
 
 export type TaskGraphRow = typeof taskGraphs.$inferSelect;

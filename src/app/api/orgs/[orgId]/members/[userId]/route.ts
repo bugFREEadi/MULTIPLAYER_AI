@@ -3,8 +3,8 @@ import {
   changeOrgMemberRole,
   getMemberRemovalImpact,
   removeOrgMember,
-} from "@/lib/org-admin";
-import type { OrgRole } from "@/lib/workspace";
+} from "@/lib/org/org-admin";
+import type { OrgRole } from "@/lib/org/workspace";
 
 type Ctx = { params: Promise<{ orgId: string; userId: string }> };
 
@@ -14,7 +14,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     const user = await requireAppUser();
     const { orgId, userId } = await ctx.params;
     // Access check via impact after verifying membership through remove preview
-    const { requireOrgAccess } = await import("@/lib/org-admin");
+    const { requireOrgAccess } = await import("@/lib/org/org-admin");
     await requireOrgAccess(user, orgId);
     const impact = await getMemberRemovalImpact({ orgId, userId });
     return Response.json({ impact });

@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { revokeOrgInvite } from "@/lib/org-admin";
+import { revokeOrgInvite } from "@/lib/org/org-admin";
 
 type Ctx = { params: Promise<{ orgId: string; inviteId: string }> };
 

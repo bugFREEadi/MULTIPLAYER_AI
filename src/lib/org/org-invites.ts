@@ -17,7 +17,7 @@ import {
   addTeamMembershipAndSwitch,
   ensurePersonalWorkspace,
   isPersonalOrg,
-} from "@/lib/workspace";
+} from "@/lib/org/workspace";
 
 export type OrgInviteRow = typeof orgInvites.$inferSelect;
 
@@ -321,7 +321,7 @@ export async function acceptOrgInvite(opts: {
   });
 
   if (!alreadyMember) {
-    const { recordOrgAudit } = await import("@/lib/org-admin");
+    const { recordOrgAudit } = await import("@/lib/org/org-admin");
     await recordOrgAudit({
       orgId: invite.orgId,
       actorUserId: opts.user.id,

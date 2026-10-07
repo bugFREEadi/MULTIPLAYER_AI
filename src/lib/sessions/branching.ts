@@ -4,8 +4,8 @@ import { branchMerges, sessionMembers, sessions } from "@/db/schema";
 import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
 import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
-import { SESSION_STATUS_ACTIVE } from "@/lib/checkpoints";
-import { listSessionEvents } from "@/lib/events";
+import { SESSION_STATUS_ACTIVE } from "@/lib/checkpoints/checkpoints";
+import { listSessionEvents } from "@/lib/sessions/events";
 
 export type BranchMergeRow = typeof branchMerges.$inferSelect;
 

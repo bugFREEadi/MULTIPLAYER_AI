@@ -1,6 +1,6 @@
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
-import { assertSessionNotPausedForWrites } from "@/lib/checkpoints";
+import { assertSessionNotPausedForWrites } from "@/lib/checkpoints/checkpoints";
 import {
   isRole,
   roleHasCapability,
@@ -12,7 +12,7 @@ import {
   requireSessionAccess,
   type MembershipRow,
   type SessionRow,
-} from "@/lib/sessions";
+} from "@/lib/sessions/sessions";
 
 /**
  * Mutating actions that must pass through {@link requireSessionPermission}.

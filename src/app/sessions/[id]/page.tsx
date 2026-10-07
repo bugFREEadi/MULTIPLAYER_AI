@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { AuthError } from "@/lib/auth-error";
 import { requireAppUser } from "@/lib/auth";
-import { getSessionAccess } from "@/lib/session-access";
+import { getSessionAccess } from "@/lib/sessions/session-access";
 import SessionRouter from "./session-router";
 
 type PageProps = {

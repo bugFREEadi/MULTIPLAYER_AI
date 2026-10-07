@@ -8,7 +8,7 @@ import {
 import {
   acceptPendingOrgInviteByEmail,
   findRecentExpiredOrgInviteByEmail,
-} from "@/lib/org-invites";
+} from "@/lib/org/org-invites";
 
 export type PostAuthPath = "path_a" | "path_b" | "returning";
 

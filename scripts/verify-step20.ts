@@ -17,7 +17,7 @@ async function main() {
     users,
   } = await import("../src/db/schema");
   const { roleAllows } = await import("../src/lib/rbac");
-  const { requireSessionAccess } = await import("../src/lib/sessions");
+  const { requireSessionAccess } = await import("../src/lib/sessions/sessions");
   const {
     createGuestInvite,
     redeemGuestInvite,

@@ -2,7 +2,7 @@ import { jsonError, requireAppUser } from "@/lib/auth";
 import {
   createOrgInviteForSettings,
   listOrgInvitesForSettings,
-} from "@/lib/org-admin";
+} from "@/lib/org/org-admin";
 
 type Ctx = { params: Promise<{ orgId: string }> };
 

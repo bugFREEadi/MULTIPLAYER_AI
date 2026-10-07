@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { generateHandoffBrief } from "@/lib/handoff";
+import { generateHandoffBrief } from "@/lib/sessions/handoff";
 import { requireSessionPermission } from "@/lib/rbac";
 
 type RouteContext = {

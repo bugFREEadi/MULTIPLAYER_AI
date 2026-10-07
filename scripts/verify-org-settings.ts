@@ -26,7 +26,7 @@ async function main() {
     ensurePersonalWorkspace,
     createTeamOrganization,
     getActiveWorkspace,
-  } = await import("../src/lib/workspace");
+  } = await import("../src/lib/org/workspace");
   const {
     renameOrganization,
     listOrgMembers,
@@ -36,8 +36,8 @@ async function main() {
     createOrgInviteForSettings,
     listOrgAuditEvents,
     getMemberRemovalImpact,
-  } = await import("../src/lib/org-admin");
-  const { listOwnSessionEvents } = await import("../src/lib/events");
+  } = await import("../src/lib/org/org-admin");
+  const { listOwnSessionEvents } = await import("../src/lib/sessions/events");
   const { publishAccessRevoked } = await import("../src/lib/realtime");
 
   const results: Array<{ name: string; ok: boolean; detail?: string }> = [];

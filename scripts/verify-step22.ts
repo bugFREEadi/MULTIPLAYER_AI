@@ -19,9 +19,9 @@ async function main() {
   } = await import("../src/db/schema");
   const { createAgent } = await import("../src/lib/agents");
   const { createCheckpointPolicy, maybeRaiseCheckpointForUserMessage } =
-    await import("../src/lib/checkpoints");
+    await import("../src/lib/checkpoints/checkpoints");
   const { appendSessionEvent, listSessionEvents } = await import(
-    "../src/lib/events"
+    "../src/lib/sessions/events"
   );
   const {
     createPattern,
@@ -192,7 +192,7 @@ async function main() {
   console.log("org-wide default still fires on pattern session ok");
 
   // 3c. Both match independently via evaluatePolicies when text hits both keywords
-  const { evaluatePolicies } = await import("../src/lib/checkpoints");
+  const { evaluatePolicies } = await import("../src/lib/checkpoints/checkpoints");
   const { session: session3 } = await spinUpSessionFromPattern({
     orgId,
     userId: user.id,

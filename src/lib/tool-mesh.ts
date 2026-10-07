@@ -12,8 +12,8 @@ import {
   raiseCheckpoint,
   setSessionCheckpointPaused,
   type PolicyMatch,
-} from "@/lib/checkpoints";
-import type { SessionEventRow } from "@/lib/events";
+} from "@/lib/checkpoints/checkpoints";
+import type { SessionEventRow } from "@/lib/sessions/events";
 import { encryptJson, decryptJson, isEncryptedEnvelope } from "@/lib/crypto-secrets";
 
 export const TOOL_PERMISSIONS = [

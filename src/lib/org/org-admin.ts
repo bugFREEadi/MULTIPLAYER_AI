@@ -19,17 +19,17 @@ import {
 } from "@/db/schema";
 import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
-import { appendSessionEvent } from "@/lib/events";
+import { appendSessionEvent } from "@/lib/sessions/events";
 import {
   createOrgInvite,
   listOrgInvites,
-} from "@/lib/org-invites";
+} from "@/lib/org/org-invites";
 import {
   getOrgMembership,
   isPersonalOrg,
   type OrgRole,
   type OrgRow,
-} from "@/lib/workspace";
+} from "@/lib/org/workspace";
 import { publishAccessRevoked } from "@/lib/realtime";
 
 export type OrgAuditAction =

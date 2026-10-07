@@ -1,5 +1,5 @@
 import { AuthError, jsonError, requireAppUser } from "@/lib/auth";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 import { spinUpSessionFromPattern } from "@/lib/patterns";
 
 type Params = { params: Promise<{ id: string }> };

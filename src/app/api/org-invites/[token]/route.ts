@@ -2,7 +2,7 @@ import { jsonError, requireAppUser } from "@/lib/auth";
 import {
   acceptOrgInvite,
   getOrgInvitePreview,
-} from "@/lib/org-invites";
+} from "@/lib/org/org-invites";
 
 type RouteContext = {
   params: Promise<{ token: string }>;

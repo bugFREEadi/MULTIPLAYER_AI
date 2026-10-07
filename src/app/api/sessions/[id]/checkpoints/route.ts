@@ -1,5 +1,5 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { raiseManualCheckpoint } from "@/lib/checkpoints";
+import { raiseManualCheckpoint } from "@/lib/checkpoints/checkpoints";
 import { requireSessionPermission } from "@/lib/rbac";
 
 type RouteContext = {

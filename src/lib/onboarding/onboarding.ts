@@ -8,15 +8,15 @@ import { AuthError } from "@/lib/auth-error";
 import {
   normalizeOnboardingStep,
   type OnboardingStep,
-} from "@/lib/onboarding-shared";
-import { getActiveWorkspace } from "@/lib/workspace";
+} from "@/lib/onboarding/onboarding-shared";
+import { getActiveWorkspace } from "@/lib/org/workspace";
 
 export {
   isOnboardingStep,
   normalizeOnboardingStep,
   ONBOARDING_STEPS,
   type OnboardingStep,
-} from "@/lib/onboarding-shared";
+} from "@/lib/onboarding/onboarding-shared";
 
 const STEP_ORDER: Record<OnboardingStep, number> = {
   workspace: 0,

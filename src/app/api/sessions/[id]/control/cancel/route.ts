@@ -1,9 +1,9 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
-import { requireSessionAccess } from "@/lib/sessions";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 import {
   cancelControlRequest,
   getSessionControlState,
-} from "@/lib/session-control";
+} from "@/lib/sessions/session-control";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

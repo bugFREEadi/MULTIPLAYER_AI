@@ -6,8 +6,8 @@ import {
   isOnboardingStep,
   normalizeOnboardingStep,
   setOnboardingStep,
-} from "@/lib/onboarding";
-import { listSessionTemplates } from "@/lib/session-templates";
+} from "@/lib/onboarding/onboarding";
+import { listSessionTemplates } from "@/lib/sessions/session-templates";
 
 function templatePayload() {
   return listSessionTemplates().map((t) => ({

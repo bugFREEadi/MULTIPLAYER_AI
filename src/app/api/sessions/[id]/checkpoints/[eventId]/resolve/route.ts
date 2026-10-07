@@ -1,7 +1,7 @@
 import { jsonError, requireAppUser } from "@/lib/auth";
 import { runAgentTurn } from "@/lib/agent-loop";
-import { resolveCheckpoint } from "@/lib/checkpoints";
-import { requireSessionAccess } from "@/lib/sessions";
+import { resolveCheckpoint } from "@/lib/checkpoints/checkpoints";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string; eventId: string }>;
@@ -41,7 +41,7 @@ export async function POST(request: Request, context: RouteContext) {
       decision: body.decision,
     });
 
-    const { touchLastActive } = await import("@/lib/session-control");
+    const { touchLastActive } = await import("@/lib/sessions/session-control");
     await touchLastActive(sessionId, user.id);
 
     let agentEvent = approvedToolEvent;

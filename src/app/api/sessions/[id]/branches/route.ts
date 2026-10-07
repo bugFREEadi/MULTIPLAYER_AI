@@ -1,6 +1,6 @@
 import { jsonError, requireActor } from "@/lib/auth";
-import { listChildBranches, listMergesForSession } from "@/lib/branching";
-import { requireSessionAccess } from "@/lib/sessions";
+import { listChildBranches, listMergesForSession } from "@/lib/sessions/branching";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;

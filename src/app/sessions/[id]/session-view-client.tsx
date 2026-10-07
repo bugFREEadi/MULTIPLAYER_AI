@@ -75,7 +75,7 @@ import {
   isSessionTemplateId,
   templateUsesRelatedContext,
   type SessionTemplateId,
-} from "@/lib/session-templates";
+} from "@/lib/sessions/session-templates";
 import {
   eventsThrough,
   filterVisibleTimelineEvents,

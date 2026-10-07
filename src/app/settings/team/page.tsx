@@ -7,7 +7,7 @@ import {
   listUserWorkspaces,
   setActiveWorkspace,
   userIsOrgMember,
-} from "@/lib/workspace";
+} from "@/lib/org/workspace";
 import OrganizationSettingsClient from "../organization/organization-client";
 
 type PageProps = {
