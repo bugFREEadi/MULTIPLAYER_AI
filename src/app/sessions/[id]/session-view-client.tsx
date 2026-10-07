@@ -1043,6 +1043,15 @@ export default function SessionViewClient({
     {
       onReady: () => {
         void loadControl();
+        // Redis pub/sub keeps no backlog, so anything published before this
+        // subscription landed was never delivered. `ready` arrives after the
+        // server subscribed, so re-reading access here cannot miss an event:
+        // earlier changes are in this response, later ones come down the
+        // stream. Without it a missed approval strands the join banner until
+        // a full reload.
+        void refreshMembership().catch((err) => {
+          console.error("[live] access resync failed", err);
+        });
       },
       onAccessRevoked: (payload) => {
         const orgLabel =

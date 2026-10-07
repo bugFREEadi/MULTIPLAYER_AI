@@ -429,3 +429,20 @@ Full-suite notes (not caused by A1, fixed separately in the follow-up commit):
 - `e2e/team-settings.spec.ts` “Create team lands on Team settings” still waited for `/settings/organization`; `/settings/team` is the canonical URL since the team-settings change on `main`
 - `e2e/session-access.spec.ts` intermittently fails at the member/admin `implicit-access-banner` assertions — the tracked join-banner bug. Reproduced on clean `main` (same assertions) while verifying A1
 - `workspace-polish` danger-zone scroll test flaked once in a full run and passed in isolation
+
+### Join banner re-sync (tracked bug, pulled forward before A2)
+**FULLY VERIFIED** (2026-10-07) — event delivery and access state; no AI-output dependency.
+
+**Root cause:** `loadAll()` read access state, then set `liveReady`, and only then did the live channel open `GET /api/sessions/:id/live`, which subscribes to Redis before sending `ready`. Everything published in that window — including `member_added` and `access_request_resolved` from an approval — was delivered to nobody, because Redis pub/sub keeps no backlog. The join banner only clears when `refreshMembership()` reports `access.source === "member"`, so a missed approval stranded it until a full reload. The same gap reopens on every reconnect (backoff 500ms doubling to 10s). The existing 4-second interval refreshes `members` only, never `access`, so nothing recovered it.
+
+Fixed:
+- `session-view-client.tsx` `onReady` now re-reads access via `refreshMembership()` alongside the existing `loadControl()` re-sync. `ready` is sent after the server subscribes, so this ordering has no gap of its own: changes before the subscription are in the fetch response, changes after it arrive on the stream.
+
+Verified (`e2e/join-banner.spec.ts`, 2 tests):
+1. Three request/approve cycles on three sessions; the banner clears within 10s each time and the header shows the granted Co-Pilot role
+2. Approval published while the requester's live stream is blocked (route aborted, page reloaded with no subscription): the banner correctly stays up while disconnected, then clears once the stream reconnects
+- Both tests fail with the one-line re-sync removed; cycle 1 of test 1 fails immediately, which matches the observed suite flakiness
+- Full suite run three times back to back after the fix: 27 passed, 1 skipped (expected Handoff skip) each time. `e2e/session-access.spec.ts`, which failed 7 of 13 runs beforehand, passed all three
+- `e2e/team-settings.spec.ts` URL expectation corrected to `/settings/team` in the same commit
+
+**Residual risk (not fixed, lower severity):** a publish that Redis drops while the stream stays healthy still leaves stale access until the next reconnect or reload, since there is no periodic access poll. Reconnect re-sync covers the connect/reconnect gap, which was the actual failure mode here.

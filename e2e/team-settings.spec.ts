@@ -126,7 +126,7 @@ test("switcher: Create team lands on Team settings", async ({ page }) => {
   const teamName = `Play Team ${stamp}`;
   await page.getByPlaceholder("Team name").fill(teamName);
   await Promise.all([
-    page.waitForURL(/\/settings\/organization/, { timeout: 20000 }),
+    page.waitForURL(/\/settings\/team/, { timeout: 20000 }),
     page.getByRole("button", { name: /^Create$/ }).click(),
   ]);
   await expect(page.getByRole("heading", { name: /Team settings/i })).toBeVisible({
