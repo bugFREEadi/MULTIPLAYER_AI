@@ -374,3 +374,58 @@ Verified: custom type create + seed; builtins relatedContext flags; tsc clean
 (Phase 1 MOCK-VERIFIED steps 4, 7, 12, 13 remain as documented above; not restated here.)
 
 **Phase 2 complete.** Do not start Phase 3 (Step 25+) until explicit “go”.
+
+---
+
+# Power-user features (Slack-inspired) verification status
+
+Statuses (same as Phase 1/2). Built one item at a time; explicit “go” required between items and between phases. Phase C items depend on real model reasoning and will be **MOCK-VERIFIED ONLY** with a specific reason each.
+
+| Item | Feature | Status |
+|---|---|---|
+| A1 | Cmd/Ctrl+K command palette | FULLY VERIFIED |
+| A2 | Composer formatting shortcuts | NOT STARTED |
+| A3 | Mark as unread | NOT STARTED |
+| A4 | Drafts persist per session, per user | NOT STARTED |
+| A5 | Pinned messages strip | NOT STARTED |
+| B1 | Activity / Unread view across sessions | NOT STARTED |
+| B2 | Keyword notifications | NOT STARTED |
+| B3 | Reminders on timeline items | NOT STARTED |
+| B4 | Search filters (`from:` / `in:` / `before:` / `after:`) | NOT STARTED |
+| B5 | User groups (org-scoped @mentions) | NOT STARTED |
+| B6 | Sidebar sections for sessions | NOT STARTED |
+| C1 | “Ask the Company” (retrieval + cited answer) | NOT STARTED — will be MOCK-VERIFIED ONLY |
+| C2 | Standup / check-in bot via Delegation Chains | NOT STARTED — will be MOCK-VERIFIED ONLY |
+| C3 | FAQ auto-response from curated Team Memory | NOT STARTED — will be MOCK-VERIFIED ONLY |
+| D1 | Slack Tool Mesh connector | NOT STARTED |
+| D2 | Second extra connector (Notion or Linear) | NOT STARTED |
+
+**Not building (out of scope by decision):**
+- Workflow Builder — Checkpoint Policies + Delegation Chains already cover governed automation; a second automation system would split where rules live.
+- Message edit / delete (including soft delete) — the session event log is append-only and is the audit trail; rewriting or hiding events breaks replay, audit export, and checkpoint provenance.
+- Huddles, Clips, Canvas, Lists, Schedule send, Custom status + DND, emoji-driven workflows, Polls, DND exceptions, custom emojis / giphy / expiring statuses — explicit hard-skips.
+
+## Notes
+
+### A1
+**FULLY VERIFIED** (2026-10-07) — client navigation over existing APIs; no AI-output dependency.
+
+Built:
+- `src/components/command-palette.tsx` on shadcn `command` (`cmdk`) inside the existing Base UI `Dialog`; mounted in `AppShell`, so every `/sessions/*` and `/settings/*` page has it
+- Global Cmd+K (Mac) / Ctrl+K (others) toggles the palette, including while typing in the composer; sidebar “Jump to… ⌘K” trigger for discoverability
+- Groups: **Recent** (last 5 visited sessions / pages, current page excluded) → **Sessions** (from `GET /api/sessions`, most recent activity first) → **Pages** (sidebar nav + Account settings + Roles help)
+- Sessions are fetched on every open, so the list respects the active workspace and RBAC exactly as the Sessions page does; recents are stored in `localStorage` per Clerk user (`mp-recent-items:<clerkId>`, id passed from the layouts’ `auth.protect()`) and only render when the session is still in the caller’s list
+- Matching ranks on visible labels only (not internal ids); the top result stays highlighted while sessions load, until the user types, arrows, or hovers
+- `src/components/ui/command.tsx`: dialog title/description moved inside the popup so they label the dialog and are not rendered on the page while closed
+
+Verified (`e2e/command-palette.spec.ts`, 4 tests):
+1. Ctrl/Cmd+K on `/settings/budget` → search input focused → filter by session title → Enter → `/sessions/:id`; filter “policies” → Enter → `/settings/policies`
+2. Opens from inside the session composer without touching the draft; typing goes to the palette; Escape closes and returns focus to the composer; the shortcut toggles it closed
+3. Recent lists visited pages and sessions, most recent first, minus the current page; top recent item is pre-selected
+4. A second user’s palette never lists the first user’s session (“No matches.”)
+- Browser walkthrough on the dev server (team workspace): open from sidebar/shortcut, recent + sessions + pages groups, filter, Enter to navigate
+
+Full-suite notes (not caused by A1, fixed separately in the follow-up commit):
+- `e2e/team-settings.spec.ts` “Create team lands on Team settings” still waited for `/settings/organization`; `/settings/team` is the canonical URL since the team-settings change on `main`
+- `e2e/session-access.spec.ts` intermittently fails at the member/admin `implicit-access-banner` assertions — the tracked join-banner bug. Reproduced on clean `main` (same assertions) while verifying A1
+- `workspace-polish` danger-zone scroll test flaked once in a full run and passed in isolation

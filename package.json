@@ -25,6 +25,7 @@
     "@clerk/nextjs": "^7.9.1",
     "ai": "^7.0.92",
     "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
     "cn": "^0.2.6",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",

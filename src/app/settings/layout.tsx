@@ -6,6 +6,6 @@ export default async function SettingsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  await auth.protect();
-  return <AppShell>{children}</AppShell>;
+  const { userId } = await auth.protect();
+  return <AppShell userId={userId}>{children}</AppShell>;
 }
