@@ -1224,7 +1224,8 @@ select option:disabled {
 
 .composer {
   display: flex;
-  align-items: center;
+  /* The textarea grows with the draft; keep Send on the last line. */
+  align-items: flex-end;
   gap: 0.5rem;
   padding: 0.25rem 0.25rem 0.25rem 0.375rem;
   border: 1px solid var(--border);

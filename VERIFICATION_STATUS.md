@@ -384,7 +384,7 @@ Statuses (same as Phase 1/2). Built one item at a time; explicit “go” requir
 | Item | Feature | Status |
 |---|---|---|
 | A1 | Cmd/Ctrl+K command palette | FULLY VERIFIED |
-| A2 | Composer formatting shortcuts | NOT STARTED |
+| A2 | Composer formatting shortcuts | FULLY VERIFIED |
 | A3 | Mark as unread | NOT STARTED |
 | A4 | Drafts persist per session, per user | NOT STARTED |
 | A5 | Pinned messages strip | NOT STARTED |
@@ -429,6 +429,27 @@ Full-suite notes (not caused by A1, fixed separately in the follow-up commit):
 - `e2e/team-settings.spec.ts` “Create team lands on Team settings” still waited for `/settings/organization`; `/settings/team` is the canonical URL since the team-settings change on `main`
 - `e2e/session-access.spec.ts` intermittently fails at the member/admin `implicit-access-banner` assertions — the tracked join-banner bug. Reproduced on clean `main` (same assertions) while verifying A1
 - `workspace-polish` danger-zone scroll test flaked once in a full run and passed in isolation
+
+### A2
+**FULLY VERIFIED** (2026-10-07) — pure text editing in the composer; no AI-output dependency.
+
+Built:
+- `src/lib/composer-format.ts`: `toggleBold`, `toggleCodeBlock`, `toggleNumberedList` as pure functions over `{ value, start, end }`, plus `composerShortcut()` which maps a keystroke to one of them. Every helper toggles, so pressing the same shortcut twice restores the original text
+- `session-view-client.tsx`: the composer is a `Textarea` instead of a single-line `Input`. **Enter** sends, **Shift+Enter** inserts a newline, and IME composition keeps Enter so confirming a candidate never sends. The box auto-grows with the draft up to `max-h-40` (10rem) and scrolls past that; `.composer` aligns to `flex-end` so Send stays on the last line
+- Shortcuts: **Cmd/Ctrl+B** bold, **Cmd/Ctrl+Shift+C** code block, **Cmd/Ctrl+Shift+7** ordered list. The list and code-block shortcuts act on every line the selection touches; after a rewrite the affected text stays selected, so the toggle-off press works without reselecting. The ordered-list match keys off `event.code === "Digit7"` so it survives keyboard layouts where Shift+7 is not `&`
+
+Verified (`e2e/composer-format.spec.ts`, 4 tests):
+1. Type, Shift+Enter, type → the draft holds `line one\nline two` and the events API shows no `user_message`, proving Shift+Enter did not submit; Enter then sends exactly one event whose stored content keeps the `\n`
+2. Cmd/Ctrl+B wraps a selection and unwraps it on the second press; same for Cmd/Ctrl+Shift+C fences; Cmd/Ctrl+Shift+7 numbers three lines `1.`/`2.`/`3.` and strips them again
+3. The textarea grows beyond one line for a 3-line draft and caps at 160px with `scrollHeight > clientHeight` for a 40-line draft
+- Browser walkthrough on the dev server: bold on a word, fence the draft (box grew 37px → 84px), number three lines, Send stayed bottom-right
+- Full suite run four times across the change: 30 passed, 1 skipped (expected Handoff skip). One run in between reported three failures (`command-palette`, `part3-send` composer-block, `session-access`); all six of those specs passed immediately in isolation and the two following full runs were clean. The failing run overlapped a dev-server recompile and showed Clerk FAPI `Target page… has been closed` errors, so it reads as harness churn rather than a product regression
+- `e2e/part3-send.spec.ts` composer selector updated from `form.composer input` to `form.composer textarea`
+- The auto-resize effect is keyed on `draft`, so agent streaming does not force a layout read on the textarea each token
+
+Bug found and fixed during testing: `toggleCodeBlock` re-fenced instead of unwrapping on the second press. Fencing leaves the *inner* text selected, so the fence lines sit just outside the selection; the helper only checked for fences inside it. Added the outside-the-selection check, mirroring what `toggleBold` already did.
+
+**Known limitation (raised as a scope question, not a defect in A2):** message bubbles render with `whitespace-pre-wrap` and no markdown renderer, so newlines display correctly but `**bold**` and ``` fences appear as literal characters in sent messages. Numbered lists read correctly as plain text. Adding a markdown renderer to `ChatBubbleMessage` is a separate decision.
 
 ### Join banner re-sync (tracked bug, pulled forward before A2)
 **FULLY VERIFIED** (2026-10-07) — event delivery and access state; no AI-output dependency.

@@ -34,6 +34,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
@@ -62,14 +63,15 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
 import { useSessionControl } from "@/hooks/use-session-control";
+import { composerShortcut } from "@/lib/composer-format";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
 import {
   isSessionTemplateId,
@@ -782,10 +784,27 @@ export default function SessionViewClient({
   const eventsRef = useRef<SessionEvent[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const completionLogRef = useRef("");
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingSelectionRef = useRef<[number, number] | null>(null);
 
   useEffect(() => {
     eventsRef.current = events;
   }, [events]);
+
+  // Grow with the draft up to the CSS max height, then scroll. Keyed on the
+  // draft so streaming tokens do not force a layout read on every render, and
+  // so a formatting shortcut restores its selection right after the rewrite.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+    const selection = pendingSelectionRef.current;
+    if (selection) {
+      pendingSelectionRef.current = null;
+      el.setSelectionRange(selection[0], selection[1]);
+    }
+  }, [draft]); 
 
   useEffect(() => {
     const userId = membership?.userId;
@@ -1317,6 +1336,29 @@ export default function SessionViewClient({
       setReplayThroughSeq(null);
     }
   }, [liveMaxSeq, replayThroughSeq]);
+
+  /**
+   * Enter sends, Shift+Enter breaks the line, and the Slack formatting
+   * shortcuts rewrite the draft in place. IME composition keeps Enter so
+   * confirming a candidate never sends the message.
+   */
+  function onComposerKeyDown(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
+      return;
+    }
+    const format = composerShortcut(e);
+    if (!format) return;
+    e.preventDefault();
+    const next = format({
+      value: draft,
+      start: e.currentTarget.selectionStart,
+      end: e.currentTarget.selectionEnd,
+    });
+    pendingSelectionRef.current = [next.start, next.end];
+    setDraft(next.value);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -3097,13 +3139,15 @@ export default function SessionViewClient({
             </div>
           ) : (
           <form onSubmit={onSubmit} className="composer mx-auto w-full max-w-3xl">
-            <Input
-              type="text"
+            <Textarea
+              ref={composerRef}
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onComposerKeyDown}
               placeholder={inputPlaceholder}
               disabled={isStreaming || loading || !inputEnabled}
-              className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 text-[15px] shadow-none placeholder:text-[var(--text-tertiary)] focus-visible:border-0 focus-visible:ring-0 disabled:bg-transparent"
+              className="max-h-40 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-2.5 py-[0.4375rem] text-[15px] shadow-none focus-visible:border-0 focus-visible:ring-0 disabled:bg-transparent"
             />
             <Button
               type="submit"
