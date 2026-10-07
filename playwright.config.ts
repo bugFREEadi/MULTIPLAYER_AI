@@ -1,3 +1,4 @@
+import "./scripts/guard-local-db.mjs";
 import { defineConfig, devices } from "@playwright/test";
 import { config as loadEnv } from "dotenv";
 

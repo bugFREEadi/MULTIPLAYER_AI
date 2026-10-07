@@ -37,6 +37,7 @@ export type Capability =
   | "session.handoff"
   | "audit.export"
   | "session.archive"
+  | "session.reopen"
   | "session.delete";
 
 export type CapabilityWhen =
@@ -127,6 +128,7 @@ export const CAPABILITY_ROWS: Array<{
     group: "Admin",
   },
   { id: "session.archive", label: "Archive / complete session", group: "Admin" },
+  { id: "session.reopen", label: "Reopen a completed session", group: "Admin" },
   { id: "session.delete", label: "Delete session", group: "Admin" },
 ];
 
@@ -171,6 +173,7 @@ export const ROLE_CAPABILITIES: Record<
     "session.branch": true,
     "session.merge": true,
     "session.handoff": true,
+    "session.reopen": true,
     // Event log is readable by any member; no separate export gate.
     "audit.export": true,
     "session.archive": true,
@@ -210,15 +213,10 @@ export const ROLE_CAPABILITIES: Record<
       note: "Only if policy required_role is pilot.",
     },
     "checkpoint.raise_manual": true,
-    // CURRENT: Pilot shares members.manage with Owner (invite + change role).
-    "members.invite": true,
-    "members.change_role": true,
     "session.branch": true,
     "session.merge": true,
     "session.handoff": true,
     "audit.export": true,
-    // CURRENT: complete session uses members.manage → Pilot allowed.
-    "session.archive": true,
   },
   co_pilot: {
     ...ALL_VIEW,
@@ -266,20 +264,10 @@ export const ROLE_CAPABILITIES: Record<
   },
   observer: {
     ...ALL_VIEW,
-    // CURRENT: checkpoint resolve allows any matching required_role, including observer.
-    "checkpoint.resolve": {
-      when: "required_role",
-      note: "Server allows resolve if policy required_role is observer (intended matrix: No).",
-    },
     "audit.export": true,
   },
   auditor: {
     ...ALL_VIEW,
-    // CURRENT: same as observer — can resolve if policy names auditor.
-    "checkpoint.resolve": {
-      when: "required_role",
-      note: "Server allows resolve if policy required_role is auditor (intended matrix: No).",
-    },
     "audit.export": true,
   },
 };
@@ -292,8 +280,8 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     can: [
       "Take or reclaim control in any mode",
       "Revoke anyone's control; set Open / Request / Locked",
-      "Manage members and roles; branch, merge, handoff",
-      "Complete the session; drive while controller",
+      "Invite members, change roles, complete the session, and reopen it",
+      "Branch, merge, handoff; drive while controller",
     ],
     cannot: [
       "Resolve a checkpoint whose policy requires a different role",
@@ -306,10 +294,10 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     whoFor: "A trusted driver with elevated control.",
     can: [
       "Drive while controller; take in Open; request in Request mode",
-      "Revoke a Co-Pilot's control; branch and merge; handoff",
-      "Invite members and change roles (current server)",
+      "Revoke a Co-Pilot's control; branch, merge, and handoff",
     ],
     cannot: [
+      "Invite members, change roles, complete the session, or reopen it",
       "Revoke the Owner or another Pilot",
       "Change control mode",
       "Take control in Locked mode without Owner hand-off",
@@ -351,7 +339,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     can: ["Watch live, read the event log, replay"],
     cannot: [
       "Suggest, drive, or take control",
-      "Intended: never resolve checkpoints (server still allows if policy names Observer)",
+      "Resolve checkpoints",
     ],
     example: "PM following an incident without adding noise.",
   },
@@ -364,7 +352,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     ],
     cannot: [
       "Suggest, drive, or take control",
-      "Intended: never resolve live checkpoints (server still allows if policy names Auditor)",
+      "Resolve checkpoints",
     ],
     example:
       "Compliance officer replaying who approved a production deploy and why.",
@@ -441,6 +429,8 @@ export const SESSION_ACTION_CAPABILITY = {
   "suggestion.write": "suggestion.create",
   "suggestion.resolve": "suggestion.resolve",
   "members.manage": "members.invite",
+  "session.complete": "session.archive",
+  "session.reopen": "session.reopen",
   "session.take_control": "control.take",
   "checkpoint.raise_manual": "checkpoint.raise_manual",
   "session.branch": "session.branch",

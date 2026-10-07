@@ -178,6 +178,8 @@ type Permissions = {
   canPostSuggestion: boolean;
   canResolveSuggestion: boolean;
   canManageMembers: boolean;
+  canCompleteSession?: boolean;
+  canReopenSession?: boolean;
   canTakeControl: boolean;
   canRaiseManualCheckpoint?: boolean;
   canBranch?: boolean;
@@ -772,6 +774,8 @@ export default function SessionViewClient({
     { userId: string; name: string | null; email: string | null }[]
   >([]);
   const canManageMembers = Boolean(permissions?.canManageMembers);
+  const canCompleteSession = Boolean(permissions?.canCompleteSession);
+  const canReopenSession = Boolean(permissions?.canReopenSession);
   /** null = live view; otherwise reconstruct state for events with seq ≤ N */
   const [replayThroughSeq, setReplayThroughSeq] = useState<number | null>(null);
   const streamTextRef = useRef("");
@@ -1859,7 +1863,7 @@ export default function SessionViewClient({
   }
 
   async function onCompleteSession() {
-    if (!canManageMembers || completingSession) return;
+    if (!canCompleteSession || completingSession) return;
     if (session?.status === "paused_checkpoint" || pendingDecisions.length > 0) {
       setError("Resolve the open checkpoint before completing this session.");
       return;
@@ -1891,7 +1895,7 @@ export default function SessionViewClient({
   }
 
   async function onReopenSession() {
-    if (!canManageMembers || reopeningSession) return;
+    if (!canReopenSession || reopeningSession) return;
     setReopeningSession(true);
     setError(null);
     try {
@@ -2333,7 +2337,7 @@ export default function SessionViewClient({
                   ) : null}
                   {session?.orgId ? (
                     <Link
-                      href={`/settings/organization?org=${session.orgId}`}
+                      href={`/settings/team?org=${session.orgId}`}
                       className="text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline"
                       data-testid="session-org-settings-link"
                     >
@@ -2358,6 +2362,18 @@ export default function SessionViewClient({
                   {statusLabel}
                 </span>
               )}
+              {taskGraph && taskGraph.status !== "completed" ? (
+                <span
+                  className="meta-pill meta-pill-attention"
+                  data-testid="delegation-status"
+                  title={taskGraph.goal}
+                >
+                  Delegating
+                  {taskNodes.length > 0
+                    ? ` · ${taskNodes.filter((node) => node.status === "completed").length}/${taskNodes.length}`
+                    : ` · ${taskGraph.status.replaceAll("_", " ")}`}
+                </span>
+              ) : null}
               {membership?.role ? (
                 <span className="meta-pill">
                   <span className="text-[var(--text-tertiary)]">You</span>
@@ -2494,6 +2510,13 @@ export default function SessionViewClient({
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 lg:mt-[1.375rem]">
             <div role="toolbar" aria-label="Session actions" className="session-toolbar">
+            <a
+              href={`/api/sessions/${sessionId}/audit-export`}
+              data-testid="export-audit-log"
+              className="inline-flex h-8 items-center rounded-[var(--radius)] border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-hover)]"
+            >
+              Export audit log
+            </a>
             {canGenerateHandoff ? (
               <Button
                 type="button"
@@ -2520,7 +2543,7 @@ export default function SessionViewClient({
                 {extractingMemory ? "Extracting…" : "Memory"}
               </Button>
             ) : null}
-            {canManageMembers && !sessionCompleted ? (
+            {canCompleteSession && !sessionCompleted ? (
               <Button
                 type="button"
                 variant="outline"
@@ -2533,7 +2556,7 @@ export default function SessionViewClient({
                 Complete
               </Button>
             ) : null}
-            {canManageMembers && sessionCompleted ? (
+            {canReopenSession && sessionCompleted ? (
               <Button
                 type="button"
                 variant="outline"
@@ -3033,7 +3056,7 @@ export default function SessionViewClient({
               {composerBlock.action && composerBlock.actionLabel ? (
                 composerBlock.action === "budget_settings" ? (
                   <Link
-                    href="/settings/organization"
+                    href="/settings/team"
                     data-testid="composer-action"
                     className="shrink-0 text-[13px] font-medium text-[#E85D33]"
                   >
@@ -3418,6 +3441,13 @@ export default function SessionViewClient({
               open={Boolean(openPanels["delegation"])}
               onToggle={() => togglePanel("delegation")}
             >
+              <p
+                className="mb-2 text-xs text-[var(--muted-foreground)]"
+                data-testid="delegation-hint"
+              >
+                Split a goal into tasks this session can run. While a graph is
+                running, its progress stays in the session header.
+              </p>
               {canGenerateHandoff &&
               (!taskGraph || taskGraph.status === "completed") ? (
                 <div className="flex flex-wrap gap-2">

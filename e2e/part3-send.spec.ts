@@ -291,7 +291,7 @@ test("settings What's the difference and Roles drawer share the glossary", async
 }) => {
   test.skip(!client || !sessionId, "signed-in session required");
   await signIn(page, ownerEmail);
-  await page.goto("/settings/organization");
+  await page.goto("/settings/team");
   await page.getByTestId("whats-the-difference").click();
   await expect(page.getByTestId("workspace-help")).toContainText(
     "Personal workspace"

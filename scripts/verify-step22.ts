@@ -2,6 +2,7 @@
  * Step 22 verification harness — run with:
  *   npx tsx scripts/verify-step22.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

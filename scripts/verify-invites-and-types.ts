@@ -2,6 +2,7 @@
  * Security + smoke checks for external collaborators / org invites / session types.
  * Run: npx tsx -r ./scripts/shim-server-only.cjs scripts/verify-invites-and-types.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config({ path: ".env" });

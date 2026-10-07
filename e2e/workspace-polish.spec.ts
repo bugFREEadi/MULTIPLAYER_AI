@@ -170,7 +170,7 @@ test("Viewing popover switches header, sections, sidebar, and ?org=", async ({
   await signIn(page, ownerEmail);
   const team = await ensureTeam(page, teammateEmail);
   if (!team || "error" in team) throw new Error(JSON.stringify(team));
-  await page.goto(`/settings/organization?org=${team.orgId}`);
+  await page.goto(`/settings/team?org=${team.orgId}`);
   await expect(page.getByRole("heading", { name: /Team settings/i })).toBeVisible({
     timeout: 15000,
   });
@@ -184,7 +184,7 @@ test("Viewing popover switches header, sections, sidebar, and ?org=", async ({
   await expect(menu.getByText("TEAMS", { exact: true })).toBeVisible();
   await menu.getByRole("button", { name: /Personal/ }).first().click();
 
-  await expect(page).toHaveURL(/\/settings\/organization\?org=/, { timeout: 15000 });
+  await expect(page).toHaveURL(/\/settings\/team\?org=/, { timeout: 15000 });
   await expect(page.getByRole("heading", { name: /Personal workspace/i })).toBeVisible();
   await expect(page.getByTestId("viewing-workspace")).toContainText("Personal");
   await expect(page.getByTestId("workspace-switcher")).toContainText("Personal");
@@ -223,8 +223,8 @@ test("owner changes the teammate team role and the other window updates", async 
     await matePage.waitForTimeout(800);
   }
 
-  await ownerPage.goto(`/settings/organization?org=${team.orgId}`);
-  await matePage.goto(`/settings/organization?org=${team.orgId}`);
+  await ownerPage.goto(`/settings/team?org=${team.orgId}`);
+  await matePage.goto(`/settings/team?org=${team.orgId}`);
   await expect(ownerPage.getByRole("heading", { name: /Team settings/i })).toBeVisible({
     timeout: 15000,
   });
@@ -278,7 +278,7 @@ test("session owner changes session role and the other window updates", async ({
     await accept.click();
     await matePage.waitForTimeout(800);
   }
-  await ownerPage.goto(`/settings/organization?org=${team.orgId}`);
+  await ownerPage.goto(`/settings/team?org=${team.orgId}`);
 
   const sessionId = await ownerPage.evaluate(async (email) => {
     const created = await fetch("/api/sessions", {
@@ -332,7 +332,7 @@ test("danger zone is reachable by wheel and by the nav item", async ({ page }) =
   await signIn(page, ownerEmail);
   const team = await ensureTeam(page, teammateEmail);
   if (!team || "error" in team) throw new Error(JSON.stringify(team));
-  await page.goto(`/settings/organization?org=${team.orgId}`);
+  await page.goto(`/settings/team?org=${team.orgId}`);
   await expect(page.getByTestId("settings-nav-danger")).toBeVisible({ timeout: 15000 });
 
   const before = await page.locator("#app-main").evaluate((el) => el.scrollTop);
@@ -370,7 +370,7 @@ test("personal workspace page hides email, nudge, owner chip, and name field", a
   page,
 }) => {
   await signIn(page, ownerEmail);
-  await page.goto("/settings/organization");
+  await page.goto("/settings/team");
   if (await page.getByRole("heading", { name: /Team settings/i }).count()) {
     await page.getByTestId("workspace-switcher").click();
     await page
@@ -402,7 +402,7 @@ test("timeline categories use distinct left-rule colors", async ({ page }) => {
   await signIn(page, ownerEmail);
   const team = await ensureTeam(page, teammateEmail);
   if (!team || "error" in team) throw new Error(JSON.stringify(team));
-  await page.goto(`/settings/organization?org=${team.orgId}`);
+  await page.goto(`/settings/team?org=${team.orgId}`);
 
   const sessionId = await page.evaluate(async (email) => {
     const created = await fetch("/api/sessions", {

@@ -6,7 +6,7 @@ type Params = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/sessions/:id/reopen
- * Same members.invite gate as complete (Owner and Pilot). Owner always has it.
+ * Owner only. Same gate as complete: Pilot cannot undo a completed session.
  * Does not change session_members.
  */
 export async function POST(_request: Request, { params }: Params) {
@@ -16,7 +16,7 @@ export async function POST(_request: Request, { params }: Params) {
     const { session } = await requireSessionPermission(
       user,
       id,
-      "members.manage",
+      "session.reopen",
       null
     );
     if (!session.orgId) {

@@ -2,6 +2,7 @@
  * Workspace v1 verify — invariants, guests, signup paths, no users.org_id writes.
  * Run: node -r ./scripts/shim-server-only.cjs --import tsx scripts/verify-workspaces-v1.ts
  */
+import "./guard-local-db.mjs";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();

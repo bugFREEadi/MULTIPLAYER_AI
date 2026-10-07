@@ -549,7 +549,7 @@ export default function OrganizationSettingsClient({
         toast(data.error ?? "Could not create", { tone: "error" });
         return;
       }
-      router.push(`/settings/organization?org=${data.org.id}#invites`);
+      router.push(`/settings/team?org=${data.org.id}#invites`);
       router.refresh();
     } finally {
       setCreateBusy(false);

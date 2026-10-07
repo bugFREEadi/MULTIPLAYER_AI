@@ -185,7 +185,7 @@ test("switcher: hover and keyboard highlight stay ink; switching updates trigger
 
 test("rename updates header and sidebar", async ({ page }) => {
   await signIn(page, ownerEmail);
-  await page.goto("/settings/organization");
+  await page.goto("/settings/team");
   await expect(page.getByRole("heading", { name: /Team settings|Personal/i })).toBeVisible();
 
   const input = page.getByTestId("team-name-input");
@@ -213,7 +213,7 @@ test("rename updates header and sidebar", async ({ page }) => {
 
 test("invite appears pending then revoke", async ({ page }) => {
   await signIn(page, ownerEmail);
-  await page.goto("/settings/organization");
+  await page.goto("/settings/team");
   const emailInput = page.getByTestId("invite-email");
   test.skip(!(await emailInput.count()), "Not on a team (invites hidden)");
   await emailInput.fill(teammateEmail);
@@ -234,7 +234,7 @@ test("role select Member → Admin → Member", async ({ browser }) => {
 
   await signIn(ownerPage, ownerEmail);
   await signIn(matePage, teammateEmail);
-  await ownerPage.goto("/settings/organization");
+  await ownerPage.goto("/settings/team");
   await expect(
     ownerPage.getByRole("heading", { name: /Team settings/i })
   ).toBeVisible({ timeout: 15000 });
@@ -318,7 +318,7 @@ test("two-browser removal: teammate redirected; owner list updates", async ({
   await signIn(matePage, teammateEmail);
 
   // Ensure a team exists and teammate is a member
-  await ownerPage.goto("/settings/organization");
+  await ownerPage.goto("/settings/team");
   await expect(
     ownerPage.getByRole("heading", { name: /Team settings|Personal/i })
   ).toBeVisible({ timeout: 15000 });
@@ -480,7 +480,7 @@ test("two-browser removal: teammate redirected; owner list updates", async ({
     await matePage.waitForTimeout(1000);
   }
 
-  await ownerPage.goto(`/settings/organization?org=${setup.orgId}`);
+  await ownerPage.goto(`/settings/team?org=${setup.orgId}`);
   await expect(ownerPage.getByRole("heading", { name: /Team settings/i })).toBeVisible({
     timeout: 10000,
   });

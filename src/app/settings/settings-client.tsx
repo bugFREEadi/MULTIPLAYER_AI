@@ -113,7 +113,7 @@ export default function SettingsClient() {
           </div>
           <div className="border-t border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--surface-2)_40%,transparent)] px-6 py-4">
             <Link
-              href="/settings/organization"
+              href="/settings/team"
               className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               Organization settings

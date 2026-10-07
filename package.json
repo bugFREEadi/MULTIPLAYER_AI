@@ -10,9 +10,13 @@
     "test:e2e": "playwright test",
     "test:e2e:manual": "node scripts/e2e-manual-pass.mjs",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:migrate": "node scripts/db-migrate.mjs local",
+    "db:migrate:neon": "node scripts/db-migrate.mjs neon",
+    "db:status": "node scripts/db-status.mjs local",
+    "db:status:neon": "node scripts/db-status.mjs neon",
+    "db:push": "node scripts/db-push.mjs",
+    "db:studio": "node scripts/db-studio.mjs local",
+    "db:studio:neon": "node scripts/db-studio.mjs neon"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.49",

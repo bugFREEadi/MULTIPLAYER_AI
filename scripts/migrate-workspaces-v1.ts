@@ -2,6 +2,7 @@
  * Apply 0015 DDL then backfill Personal/Team + org_memberships.
  * Usage: npx tsx scripts/migrate-workspaces-v1.ts
  */
+import "./guard-backfill.mjs";
 import "dotenv/config";
 import { config } from "dotenv";
 config({ path: ".env.local" });
