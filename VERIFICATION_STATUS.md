@@ -449,7 +449,51 @@ Verified (`e2e/composer-format.spec.ts`, 4 tests):
 
 Bug found and fixed during testing: `toggleCodeBlock` re-fenced instead of unwrapping on the second press. Fencing leaves the *inner* text selected, so the fence lines sit just outside the selection; the helper only checked for fences inside it. Added the outside-the-selection check, mirroring what `toggleBold` already did.
 
-**Known limitation (raised as a scope question, not a defect in A2):** message bubbles render with `whitespace-pre-wrap` and no markdown renderer, so newlines display correctly but `**bold**` and ``` fences appear as literal characters in sent messages. Numbered lists read correctly as plain text. Adding a markdown renderer to `ChatBubbleMessage` is a separate decision.
+### A2 — markdown rendering for message bodies
+**FULLY VERIFIED** (2026-10-08) — deterministic rendering and sanitizing of text that already exists; no AI-output dependency.
+
+Added because the shortcuts above emit markdown syntax, and real model replies will contain bold, lists, and fences regardless.
+
+Built — one shared component, `src/components/message-text.tsx`:
+- `react-markdown` 10 with **no** raw-HTML plugin and no `dangerouslySetInnerHTML`. Raw tags in a message render as the literal characters the author typed
+- `allowedElements` is `p, br, strong, em, code, pre, ol, ul, li, blockquote, a` with `unwrapDisallowed`, so a disallowed construct keeps its text. No images (markdown image syntax degrades to its alt text, so no external fetch), no headings, no tables
+- `urlTransform` is an allow-list of `http:`, `https:`, `mailto:`. Anything else — `javascript:`, `data:`, relative paths — yields an empty href, and the `a` renderer turns those into plain text. Surviving links get `target="_blank" rel="noopener noreferrer"`
+- `remark-breaks` so a single newline becomes a line break. Without it CommonMark folds the newline A2's Shift+Enter produces into a space
+- Code: inline spans and fenced blocks both get monospace on a `bg-black/8` wash, which reads as a darker orange on the accent-filled sent bubble and a soft gray on the cream agent bubble. Fenced blocks scroll horizontally; `break-words` wraps long unbreakable inline runs such as URLs and hashes
+
+Used at every message-text site: the three session-view bubbles (persisted events, optimistic send, live streaming), handoff briefs, delegation synthesis, suggestions, and the Compare Branches event cards. The guest view, incident/architecture views, and timeline replay all render through `SessionViewClient`, so they inherit it.
+
+Rendering is display-only — `eventContent()` still reads the stored payload, so the event log, replay, and the audit CSV export are untouched.
+
+Verified (`e2e/message-markdown.spec.ts`, 5 tests):
+1. Bold, an ordered list, inline code, and a fenced block all render as real elements in both the user message and the echoed mock agent reply (every assertion expects two of each)
+2. A single newline renders as one `<br>` and `innerText` round-trips as `line one\nline two`
+3. Inert markup: `<script>`, `<img onerror=…>`, `javascript:` and `data:` links. Asserts zero `script` and zero `img` elements, zero `javascript:`/`data:` anchors, that the unsafe links keep their text but are no longer links, that the safe link keeps `target`/`rel`, that the tags appear as typed characters, and that a stubbed `window.alert` was never called
+4. A raw tag at the start of a line opens a CommonMark HTML block, so the rest of the message renders as literal text — still inert, pinned down because it is the likely paste shape
+5. A 400-character code line scrolls inside its block while the bubble and the whole timeline report no horizontal overflow, and the bubble keeps its 34rem cap
+
+Layout bugs found and fixed while testing (all pre-existing, exposed by the first wide content in a bubble):
+- A long unbreakable line stretched the bubble to 3217px instead of scrolling. Three `min-width: auto` flex defaults had to be cleared, and `ChatBubbleMessage` needed `max-w-full` — the wrapper aligns bubbles with `items-start`/`items-end`, which sizes them to fit-content, and fit-content is never smaller than min-content, so `max-width` alone could not hold them
+- Long inline content still widened the timeline until `break-words` was added
+
+**Known behavior worth noting:** the mock agent echoes `Acknowledged: <message>`, which puts a leading sentence in front of a pasted fence and turns it into an inline code span rather than a block. That is the mock's echo shape, not the renderer.
+
+#### Share dialog workspace race (found by this change, fixed here)
+`e2e/session-access.spec.ts` began failing 2 of 3 runs on this branch while passing 3 of 3 on a clean tree, so the regression was real rather than harness noise.
+
+`ShareDialog` received `personal={accessInfo?.orgKind === "personal"}`, which is `false` both for a team session and for a session whose access has not loaded yet. A personal session still carries an `orgId` (confirmed directly against the API), so nothing else distinguished the two. Adding `react-markdown` to the session view delayed hydration enough that the dialog sometimes opened before `accessInfo` arrived and rendered its team variant — team sharing controls on a personal session.
+
+Fixed by making the unknown state explicit rather than guessing:
+- `personal` is now `boolean | null`, `null` meaning "not known yet"
+- While `null`, the dialog shows a short `share-loading` line; the team branches, the general-access select, the team-access row, and the owners/admins note are all gated on `personal === false` instead of `!personal`, and the access-requests poll waits too
+- No permission logic changed — this only stops the dialog asserting "team" before it knows
+
+Verified: `e2e/session-access.spec.ts` passed 4 of 4 consecutive runs after the fix, against 1 of 3 before it.
+
+#### Full-suite stability on a fresh dev server
+The scattered full-run failures seen earlier were **Clerk development-instance rate limiting**, not product or server-age problems. One run failed four specs entirely on `Too Many Requests` inside `beforeAll` user creation, which also accounts for the `Target page has been closed` errors and the status-`0` responses in earlier runs. An earlier theory that the dev server had degraded from 3 days of uptime was wrong: a freshly started server also sits at ~1.02 GB RSS within seconds, so that is Turbopack's baseline footprint.
+
+Practical consequence: running the whole suite repeatedly in a short window will hit Clerk's limit regardless of code state. Space the runs out when verifying.
 
 ### Join banner re-sync (tracked bug, pulled forward before A2)
 **FULLY VERIFIED** (2026-10-07) — event delivery and access state; no AI-output dependency.

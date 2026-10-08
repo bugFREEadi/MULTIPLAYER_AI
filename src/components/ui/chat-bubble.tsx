@@ -42,7 +42,12 @@ export function ChatBubbleMessage({
   return (
     <div
       className={cn(
-        "rounded-[10px] border px-4 py-2.5 text-[14px] leading-[1.6] whitespace-pre-wrap",
+        // The wrapper aligns bubbles with `items-start`/`items-end`, so a
+        // bubble sizes to fit-content — which is never smaller than its
+        // min-content width. `max-w-full` caps it at the wrapper instead, so
+        // an unbreakable code line scrolls inside the bubble rather than
+        // stretching it past the timeline.
+        "min-w-0 max-w-full rounded-[10px] border px-4 py-2.5 text-[14px] leading-[1.6] whitespace-pre-wrap",
         variant === "sent"
           ? "rounded-br-[3px] border-transparent bg-[var(--chat-user)] text-[var(--chat-user-fg)]"
           : "rounded-bl-[3px] border-[var(--chat-agent-border)] bg-[var(--chat-agent)] text-[var(--chat-agent-fg)]",

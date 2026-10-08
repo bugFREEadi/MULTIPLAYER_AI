@@ -47,7 +47,8 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sessionId: string;
-  personal: boolean;
+  /** `null` until the caller knows which workspace the session belongs to. */
+  personal: boolean | null;
   teamName: string;
   generalAccess: string;
   teamAccessRole: string;
@@ -83,7 +84,8 @@ export function ShareDialog({
   }, [generalAccess, teamAccessRole, open]);
 
   useEffect(() => {
-    if (!open || personal) return;
+    // Access requests are a team-only concept, so hold off until we know.
+    if (!open || personal !== false) return;
     let cancelled = false;
     async function load() {
       const res = await fetch(`/api/sessions/${sessionId}/access-requests`);
@@ -192,7 +194,13 @@ export function ShareDialog({
           <DialogTitle>Share</DialogTitle>
         </DialogHeader>
 
-        {personal ? (
+        {personal === null ? (
+          // Showing the team controls before the workspace is known would
+          // offer team sharing on a personal session for a frame or two.
+          <p className="text-sm text-[#5C5A55]" data-testid="share-loading">
+            Loading sharing options…
+          </p>
+        ) : personal ? (
           <p className="text-sm text-[#5C5A55]" data-testid="personal-share-note">
             {PERSONAL_SHARE_NOTE}
           </p>
@@ -233,7 +241,7 @@ export function ShareDialog({
           </div>
         )}
 
-        {!personal ? (
+        {personal === false ? (
           <div className="space-y-2" data-testid="general-access">
             <p className="text-xs font-medium text-[#5C5A55]">General access</p>
             <Select
@@ -312,12 +320,12 @@ export function ShareDialog({
                 )}
               </li>
             ))}
-            {!personal && access === "team" ? (
+            {personal === false && access === "team" ? (
               <li className="text-sm text-[#141414]" data-testid="everyone-in-team">
                 Everyone in {teamName} · {teamRole === "reviewer" ? "can suggest" : "can view"}
               </li>
             ) : null}
-            {!personal ? (
+            {personal === false ? (
               <li className="text-sm text-[#8A8780]" data-testid="owners-admins-locked">
                 Team Owners & Admins · can always view
               </li>

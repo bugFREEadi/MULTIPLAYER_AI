@@ -69,6 +69,7 @@ import {
 } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { MessageText } from "@/components/message-text";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
 import { useSessionControl } from "@/hooks/use-session-control";
 import { composerShortcut } from "@/lib/composer-format";
@@ -2236,7 +2237,9 @@ export default function SessionViewClient({
             open={shareOpen}
             onOpenChange={setShareOpen}
             sessionId={sessionId}
-            personal={accessInfo?.orgKind === "personal"}
+            // `null` while access is still loading: defaulting to false would
+            // show team sharing controls on a personal session.
+            personal={accessInfo ? accessInfo.orgKind === "personal" : null}
             teamName={accessInfo?.orgName || "Team"}
             generalAccess={accessInfo?.generalAccess || session?.generalAccess || "private"}
             teamAccessRole={accessInfo?.teamAccessRole || session?.teamAccessRole || "observer"}
@@ -2791,9 +2794,9 @@ export default function SessionViewClient({
                               ? ` · ${eventCount} events`
                               : ""}
                           </p>
-                          <p className="whitespace-pre-wrap leading-relaxed">
+                          <MessageText className="leading-relaxed">
                             {brief.text}
-                          </p>
+                          </MessageText>
                         </div>
                       </TimelineItem>
                     );
@@ -2857,7 +2860,7 @@ export default function SessionViewClient({
                           <p className="mb-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
                             Delegation synthesis · #{event.sequenceNumber}
                           </p>
-                          <p className="whitespace-pre-wrap">{synth.text}</p>
+                          <MessageText>{synth.text}</MessageText>
                         </div>
                       </TimelineItem>
                     );
@@ -2946,9 +2949,7 @@ export default function SessionViewClient({
                           <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
                             Suggestion · #{event.sequenceNumber}
                           </p>
-                          <p className="whitespace-pre-wrap">
-                            {eventContent(event)}
-                          </p>
+                          <MessageText>{eventContent(event)}</MessageText>
                           {canResolve ? (
                             <div className="mt-2 flex gap-2">
                               <button
@@ -3009,10 +3010,10 @@ export default function SessionViewClient({
                           }
                         />
                         <div
-                          className={`flex max-w-[min(80%,34rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
+                          className={`flex min-w-0 max-w-[min(80%,34rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
                         >
                           <ChatBubbleMessage variant={bubbleVariant}>
-                            {bubbleText}
+                            <MessageText>{bubbleText}</MessageText>
                           </ChatBubbleMessage>
                           <div
                             className={`mt-1.5 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-[var(--text-tertiary)] ${
@@ -3058,9 +3059,9 @@ export default function SessionViewClient({
                   <li className="list-none">
                     <ChatBubble variant="sent">
                       <ChatBubbleAvatar fallback="YO" sent />
-                      <div className="flex max-w-[min(80%,34rem)] flex-col items-end">
+                      <div className="flex min-w-0 max-w-[min(80%,34rem)] flex-col items-end">
                         <ChatBubbleMessage variant="sent">
-                          {showPendingUser}
+                          <MessageText>{showPendingUser}</MessageText>
                         </ChatBubbleMessage>
                         <p className="mt-1 px-1 text-[11px] text-[var(--text-tertiary)]">
                           You · sending
@@ -3077,12 +3078,14 @@ export default function SessionViewClient({
                         fallback="AI"
                         icon={<Bot className="size-3.5" strokeWidth={2} />}
                       />
-                      <div className="flex max-w-[min(80%,34rem)] flex-col items-start">
+                      <div className="flex min-w-0 max-w-[min(80%,34rem)] flex-col items-start">
                         <ChatBubbleMessage
                           variant="received"
                           data-testid="streaming-agent"
                         >
-                          {displayStream || (isStreaming ? "…" : "")}
+                          <MessageText>
+                            {displayStream || (isStreaming ? "…" : "")}
+                          </MessageText>
                         </ChatBubbleMessage>
                         <p className="mt-1 px-1 text-[11px] text-[var(--text-tertiary)]">
                           Agent · {isStreaming ? "typing…" : "delivered"}
