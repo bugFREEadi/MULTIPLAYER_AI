@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { MessageText } from "@/components/message-text";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -111,7 +112,7 @@ function TimelineColumn({
               <p className={`text-[11px] font-medium ${metaMuted}`}>
                 #{event.sequenceNumber} · {eventTypeLabel(event.eventType)}
               </p>
-              <p className="mt-1 whitespace-pre-wrap">{eventLabel(event)}</p>
+              <MessageText className="mt-1">{eventLabel(event)}</MessageText>
             </li>
           );
         })}

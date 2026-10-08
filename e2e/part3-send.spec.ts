@@ -265,7 +265,7 @@ test("composer explains why sending is blocked and Take control works", async ({
       // The client aborts a duplicate stream request; the live one still counts.
     }
   });
-  await page.locator("form.composer input").fill("hello from part 3");
+  await page.locator("form.composer textarea").fill("hello from part 3");
   await page.locator("form.composer button[type=submit]").click();
   await expect(page.getByTestId("composer-block")).toHaveAttribute(
     "data-reason",

@@ -34,6 +34,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
@@ -62,14 +63,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
+import { MessageText } from "@/components/message-text";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
 import { useSessionControl } from "@/hooks/use-session-control";
+import { composerShortcut } from "@/lib/composer-format";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
 import {
   isSessionTemplateId,
@@ -782,10 +785,27 @@ export default function SessionViewClient({
   const eventsRef = useRef<SessionEvent[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const completionLogRef = useRef("");
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingSelectionRef = useRef<[number, number] | null>(null);
 
   useEffect(() => {
     eventsRef.current = events;
   }, [events]);
+
+  // Grow with the draft up to the CSS max height, then scroll. Keyed on the
+  // draft so streaming tokens do not force a layout read on every render, and
+  // so a formatting shortcut restores its selection right after the rewrite.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+    const selection = pendingSelectionRef.current;
+    if (selection) {
+      pendingSelectionRef.current = null;
+      el.setSelectionRange(selection[0], selection[1]);
+    }
+  }, [draft]); 
 
   useEffect(() => {
     const userId = membership?.userId;
@@ -1043,6 +1063,15 @@ export default function SessionViewClient({
     {
       onReady: () => {
         void loadControl();
+        // Redis pub/sub keeps no backlog, so anything published before this
+        // subscription landed was never delivered. `ready` arrives after the
+        // server subscribed, so re-reading access here cannot miss an event:
+        // earlier changes are in this response, later ones come down the
+        // stream. Without it a missed approval strands the join banner until
+        // a full reload.
+        void refreshMembership().catch((err) => {
+          console.error("[live] access resync failed", err);
+        });
       },
       onAccessRevoked: (payload) => {
         const orgLabel =
@@ -1308,6 +1337,29 @@ export default function SessionViewClient({
       setReplayThroughSeq(null);
     }
   }, [liveMaxSeq, replayThroughSeq]);
+
+  /**
+   * Enter sends, Shift+Enter breaks the line, and the Slack formatting
+   * shortcuts rewrite the draft in place. IME composition keeps Enter so
+   * confirming a candidate never sends the message.
+   */
+  function onComposerKeyDown(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
+      return;
+    }
+    const format = composerShortcut(e);
+    if (!format) return;
+    e.preventDefault();
+    const next = format({
+      value: draft,
+      start: e.currentTarget.selectionStart,
+      end: e.currentTarget.selectionEnd,
+    });
+    pendingSelectionRef.current = [next.start, next.end];
+    setDraft(next.value);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -2185,7 +2237,9 @@ export default function SessionViewClient({
             open={shareOpen}
             onOpenChange={setShareOpen}
             sessionId={sessionId}
-            personal={accessInfo?.orgKind === "personal"}
+            // `null` while access is still loading: defaulting to false would
+            // show team sharing controls on a personal session.
+            personal={accessInfo ? accessInfo.orgKind === "personal" : null}
             teamName={accessInfo?.orgName || "Team"}
             generalAccess={accessInfo?.generalAccess || session?.generalAccess || "private"}
             teamAccessRole={accessInfo?.teamAccessRole || session?.teamAccessRole || "observer"}
@@ -2740,9 +2794,9 @@ export default function SessionViewClient({
                               ? ` · ${eventCount} events`
                               : ""}
                           </p>
-                          <p className="whitespace-pre-wrap leading-relaxed">
+                          <MessageText className="leading-relaxed">
                             {brief.text}
-                          </p>
+                          </MessageText>
                         </div>
                       </TimelineItem>
                     );
@@ -2806,7 +2860,7 @@ export default function SessionViewClient({
                           <p className="mb-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
                             Delegation synthesis · #{event.sequenceNumber}
                           </p>
-                          <p className="whitespace-pre-wrap">{synth.text}</p>
+                          <MessageText>{synth.text}</MessageText>
                         </div>
                       </TimelineItem>
                     );
@@ -2895,9 +2949,7 @@ export default function SessionViewClient({
                           <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
                             Suggestion · #{event.sequenceNumber}
                           </p>
-                          <p className="whitespace-pre-wrap">
-                            {eventContent(event)}
-                          </p>
+                          <MessageText>{eventContent(event)}</MessageText>
                           {canResolve ? (
                             <div className="mt-2 flex gap-2">
                               <button
@@ -2958,10 +3010,10 @@ export default function SessionViewClient({
                           }
                         />
                         <div
-                          className={`flex max-w-[min(80%,34rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
+                          className={`flex min-w-0 max-w-[min(80%,34rem)] flex-col ${userSide ? "items-end" : "items-start"}`}
                         >
                           <ChatBubbleMessage variant={bubbleVariant}>
-                            {bubbleText}
+                            <MessageText>{bubbleText}</MessageText>
                           </ChatBubbleMessage>
                           <div
                             className={`mt-1.5 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-[var(--text-tertiary)] ${
@@ -3007,9 +3059,9 @@ export default function SessionViewClient({
                   <li className="list-none">
                     <ChatBubble variant="sent">
                       <ChatBubbleAvatar fallback="YO" sent />
-                      <div className="flex max-w-[min(80%,34rem)] flex-col items-end">
+                      <div className="flex min-w-0 max-w-[min(80%,34rem)] flex-col items-end">
                         <ChatBubbleMessage variant="sent">
-                          {showPendingUser}
+                          <MessageText>{showPendingUser}</MessageText>
                         </ChatBubbleMessage>
                         <p className="mt-1 px-1 text-[11px] text-[var(--text-tertiary)]">
                           You · sending
@@ -3026,12 +3078,14 @@ export default function SessionViewClient({
                         fallback="AI"
                         icon={<Bot className="size-3.5" strokeWidth={2} />}
                       />
-                      <div className="flex max-w-[min(80%,34rem)] flex-col items-start">
+                      <div className="flex min-w-0 max-w-[min(80%,34rem)] flex-col items-start">
                         <ChatBubbleMessage
                           variant="received"
                           data-testid="streaming-agent"
                         >
-                          {displayStream || (isStreaming ? "…" : "")}
+                          <MessageText>
+                            {displayStream || (isStreaming ? "…" : "")}
+                          </MessageText>
                         </ChatBubbleMessage>
                         <p className="mt-1 px-1 text-[11px] text-[var(--text-tertiary)]">
                           Agent · {isStreaming ? "typing…" : "delivered"}
@@ -3088,13 +3142,15 @@ export default function SessionViewClient({
             </div>
           ) : (
           <form onSubmit={onSubmit} className="composer mx-auto w-full max-w-3xl">
-            <Input
-              type="text"
+            <Textarea
+              ref={composerRef}
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onComposerKeyDown}
               placeholder={inputPlaceholder}
               disabled={isStreaming || loading || !inputEnabled}
-              className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 text-[15px] shadow-none placeholder:text-[var(--text-tertiary)] focus-visible:border-0 focus-visible:ring-0 disabled:bg-transparent"
+              className="max-h-40 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-2.5 py-[0.4375rem] text-[15px] shadow-none focus-visible:border-0 focus-visible:ring-0 disabled:bg-transparent"
             />
             <Button
               type="submit"

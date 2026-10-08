@@ -374,3 +374,140 @@ Verified: custom type create + seed; builtins relatedContext flags; tsc clean
 (Phase 1 MOCK-VERIFIED steps 4, 7, 12, 13 remain as documented above; not restated here.)
 
 **Phase 2 complete.** Do not start Phase 3 (Step 25+) until explicit “go”.
+
+---
+
+# Power-user features (Slack-inspired) verification status
+
+Statuses (same as Phase 1/2). Built one item at a time; explicit “go” required between items and between phases. Phase C items depend on real model reasoning and will be **MOCK-VERIFIED ONLY** with a specific reason each.
+
+| Item | Feature | Status |
+|---|---|---|
+| A1 | Cmd/Ctrl+K command palette | FULLY VERIFIED |
+| A2 | Composer formatting shortcuts | FULLY VERIFIED |
+| A3 | Mark as unread | NOT STARTED |
+| A4 | Drafts persist per session, per user | NOT STARTED |
+| A5 | Pinned messages strip | NOT STARTED |
+| B1 | Activity / Unread view across sessions | NOT STARTED |
+| B2 | Keyword notifications | NOT STARTED |
+| B3 | Reminders on timeline items | NOT STARTED |
+| B4 | Search filters (`from:` / `in:` / `before:` / `after:`) | NOT STARTED |
+| B5 | User groups (org-scoped @mentions) | NOT STARTED |
+| B6 | Sidebar sections for sessions | NOT STARTED |
+| C1 | “Ask the Company” (retrieval + cited answer) | NOT STARTED — will be MOCK-VERIFIED ONLY |
+| C2 | Standup / check-in bot via Delegation Chains | NOT STARTED — will be MOCK-VERIFIED ONLY |
+| C3 | FAQ auto-response from curated Team Memory | NOT STARTED — will be MOCK-VERIFIED ONLY |
+| D1 | Slack Tool Mesh connector | NOT STARTED |
+| D2 | Second extra connector (Notion or Linear) | NOT STARTED |
+
+**Not building (out of scope by decision):**
+- Workflow Builder — Checkpoint Policies + Delegation Chains already cover governed automation; a second automation system would split where rules live.
+- Message edit / delete (including soft delete) — the session event log is append-only and is the audit trail; rewriting or hiding events breaks replay, audit export, and checkpoint provenance.
+- Huddles, Clips, Canvas, Lists, Schedule send, Custom status + DND, emoji-driven workflows, Polls, DND exceptions, custom emojis / giphy / expiring statuses — explicit hard-skips.
+
+## Notes
+
+### A1
+**FULLY VERIFIED** (2026-10-07) — client navigation over existing APIs; no AI-output dependency.
+
+Built:
+- `src/components/command-palette.tsx` on shadcn `command` (`cmdk`) inside the existing Base UI `Dialog`; mounted in `AppShell`, so every `/sessions/*` and `/settings/*` page has it
+- Global Cmd+K (Mac) / Ctrl+K (others) toggles the palette, including while typing in the composer; sidebar “Jump to… ⌘K” trigger for discoverability
+- Groups: **Recent** (last 5 visited sessions / pages, current page excluded) → **Sessions** (from `GET /api/sessions`, most recent activity first) → **Pages** (sidebar nav + Account settings + Roles help)
+- Sessions are fetched on every open, so the list respects the active workspace and RBAC exactly as the Sessions page does; recents are stored in `localStorage` per Clerk user (`mp-recent-items:<clerkId>`, id passed from the layouts’ `auth.protect()`) and only render when the session is still in the caller’s list
+- Matching ranks on visible labels only (not internal ids); the top result stays highlighted while sessions load, until the user types, arrows, or hovers
+- `src/components/ui/command.tsx`: dialog title/description moved inside the popup so they label the dialog and are not rendered on the page while closed
+
+Verified (`e2e/command-palette.spec.ts`, 4 tests):
+1. Ctrl/Cmd+K on `/settings/budget` → search input focused → filter by session title → Enter → `/sessions/:id`; filter “policies” → Enter → `/settings/policies`
+2. Opens from inside the session composer without touching the draft; typing goes to the palette; Escape closes and returns focus to the composer; the shortcut toggles it closed
+3. Recent lists visited pages and sessions, most recent first, minus the current page; top recent item is pre-selected
+4. A second user’s palette never lists the first user’s session (“No matches.”)
+- Browser walkthrough on the dev server (team workspace): open from sidebar/shortcut, recent + sessions + pages groups, filter, Enter to navigate
+
+Full-suite notes (not caused by A1, fixed separately in the follow-up commit):
+- `e2e/team-settings.spec.ts` “Create team lands on Team settings” still waited for `/settings/organization`; `/settings/team` is the canonical URL since the team-settings change on `main`
+- `e2e/session-access.spec.ts` intermittently fails at the member/admin `implicit-access-banner` assertions — the tracked join-banner bug. Reproduced on clean `main` (same assertions) while verifying A1
+- `workspace-polish` danger-zone scroll test flaked once in a full run and passed in isolation
+
+### A2
+**FULLY VERIFIED** (2026-10-07) — pure text editing in the composer; no AI-output dependency.
+
+Built:
+- `src/lib/composer-format.ts`: `toggleBold`, `toggleCodeBlock`, `toggleNumberedList` as pure functions over `{ value, start, end }`, plus `composerShortcut()` which maps a keystroke to one of them. Every helper toggles, so pressing the same shortcut twice restores the original text
+- `session-view-client.tsx`: the composer is a `Textarea` instead of a single-line `Input`. **Enter** sends, **Shift+Enter** inserts a newline, and IME composition keeps Enter so confirming a candidate never sends. The box auto-grows with the draft up to `max-h-40` (10rem) and scrolls past that; `.composer` aligns to `flex-end` so Send stays on the last line
+- Shortcuts: **Cmd/Ctrl+B** bold, **Cmd/Ctrl+Shift+C** code block, **Cmd/Ctrl+Shift+7** ordered list. The list and code-block shortcuts act on every line the selection touches; after a rewrite the affected text stays selected, so the toggle-off press works without reselecting. The ordered-list match keys off `event.code === "Digit7"` so it survives keyboard layouts where Shift+7 is not `&`
+
+Verified (`e2e/composer-format.spec.ts`, 4 tests):
+1. Type, Shift+Enter, type → the draft holds `line one\nline two` and the events API shows no `user_message`, proving Shift+Enter did not submit; Enter then sends exactly one event whose stored content keeps the `\n`
+2. Cmd/Ctrl+B wraps a selection and unwraps it on the second press; same for Cmd/Ctrl+Shift+C fences; Cmd/Ctrl+Shift+7 numbers three lines `1.`/`2.`/`3.` and strips them again
+3. The textarea grows beyond one line for a 3-line draft and caps at 160px with `scrollHeight > clientHeight` for a 40-line draft
+- Browser walkthrough on the dev server: bold on a word, fence the draft (box grew 37px → 84px), number three lines, Send stayed bottom-right
+- Full suite run four times across the change: 30 passed, 1 skipped (expected Handoff skip). One run in between reported three failures (`command-palette`, `part3-send` composer-block, `session-access`); all six of those specs passed immediately in isolation and the two following full runs were clean. The failing run overlapped a dev-server recompile and showed Clerk FAPI `Target page… has been closed` errors, so it reads as harness churn rather than a product regression
+- `e2e/part3-send.spec.ts` composer selector updated from `form.composer input` to `form.composer textarea`
+- The auto-resize effect is keyed on `draft`, so agent streaming does not force a layout read on the textarea each token
+
+Bug found and fixed during testing: `toggleCodeBlock` re-fenced instead of unwrapping on the second press. Fencing leaves the *inner* text selected, so the fence lines sit just outside the selection; the helper only checked for fences inside it. Added the outside-the-selection check, mirroring what `toggleBold` already did.
+
+### A2 — markdown rendering for message bodies
+**FULLY VERIFIED** (2026-10-08) — deterministic rendering and sanitizing of text that already exists; no AI-output dependency.
+
+Added because the shortcuts above emit markdown syntax, and real model replies will contain bold, lists, and fences regardless.
+
+Built — one shared component, `src/components/message-text.tsx`:
+- `react-markdown` 10 with **no** raw-HTML plugin and no `dangerouslySetInnerHTML`. Raw tags in a message render as the literal characters the author typed
+- `allowedElements` is `p, br, strong, em, code, pre, ol, ul, li, blockquote, a` with `unwrapDisallowed`, so a disallowed construct keeps its text. No images (markdown image syntax degrades to its alt text, so no external fetch), no headings, no tables
+- `urlTransform` is an allow-list of `http:`, `https:`, `mailto:`. Anything else — `javascript:`, `data:`, relative paths — yields an empty href, and the `a` renderer turns those into plain text. Surviving links get `target="_blank" rel="noopener noreferrer"`
+- `remark-breaks` so a single newline becomes a line break. Without it CommonMark folds the newline A2's Shift+Enter produces into a space
+- Code: inline spans and fenced blocks both get monospace on a `bg-black/8` wash, which reads as a darker orange on the accent-filled sent bubble and a soft gray on the cream agent bubble. Fenced blocks scroll horizontally; `break-words` wraps long unbreakable inline runs such as URLs and hashes
+
+Used at every message-text site: the three session-view bubbles (persisted events, optimistic send, live streaming), handoff briefs, delegation synthesis, suggestions, and the Compare Branches event cards. The guest view, incident/architecture views, and timeline replay all render through `SessionViewClient`, so they inherit it.
+
+Rendering is display-only — `eventContent()` still reads the stored payload, so the event log, replay, and the audit CSV export are untouched.
+
+Verified (`e2e/message-markdown.spec.ts`, 5 tests):
+1. Bold, an ordered list, inline code, and a fenced block all render as real elements in both the user message and the echoed mock agent reply (every assertion expects two of each)
+2. A single newline renders as one `<br>` and `innerText` round-trips as `line one\nline two`
+3. Inert markup: `<script>`, `<img onerror=…>`, `javascript:` and `data:` links. Asserts zero `script` and zero `img` elements, zero `javascript:`/`data:` anchors, that the unsafe links keep their text but are no longer links, that the safe link keeps `target`/`rel`, that the tags appear as typed characters, and that a stubbed `window.alert` was never called
+4. A raw tag at the start of a line opens a CommonMark HTML block, so the rest of the message renders as literal text — still inert, pinned down because it is the likely paste shape
+5. A 400-character code line scrolls inside its block while the bubble and the whole timeline report no horizontal overflow, and the bubble keeps its 34rem cap
+
+Layout bugs found and fixed while testing (all pre-existing, exposed by the first wide content in a bubble):
+- A long unbreakable line stretched the bubble to 3217px instead of scrolling. Three `min-width: auto` flex defaults had to be cleared, and `ChatBubbleMessage` needed `max-w-full` — the wrapper aligns bubbles with `items-start`/`items-end`, which sizes them to fit-content, and fit-content is never smaller than min-content, so `max-width` alone could not hold them
+- Long inline content still widened the timeline until `break-words` was added
+
+**Known behavior worth noting:** the mock agent echoes `Acknowledged: <message>`, which puts a leading sentence in front of a pasted fence and turns it into an inline code span rather than a block. That is the mock's echo shape, not the renderer.
+
+#### Share dialog workspace race (found by this change, fixed here)
+`e2e/session-access.spec.ts` began failing 2 of 3 runs on this branch while passing 3 of 3 on a clean tree, so the regression was real rather than harness noise.
+
+`ShareDialog` received `personal={accessInfo?.orgKind === "personal"}`, which is `false` both for a team session and for a session whose access has not loaded yet. A personal session still carries an `orgId` (confirmed directly against the API), so nothing else distinguished the two. Adding `react-markdown` to the session view delayed hydration enough that the dialog sometimes opened before `accessInfo` arrived and rendered its team variant — team sharing controls on a personal session.
+
+Fixed by making the unknown state explicit rather than guessing:
+- `personal` is now `boolean | null`, `null` meaning "not known yet"
+- While `null`, the dialog shows a short `share-loading` line; the team branches, the general-access select, the team-access row, and the owners/admins note are all gated on `personal === false` instead of `!personal`, and the access-requests poll waits too
+- No permission logic changed — this only stops the dialog asserting "team" before it knows
+
+Verified: `e2e/session-access.spec.ts` passed 4 of 4 consecutive runs after the fix, against 1 of 3 before it.
+
+#### Full-suite stability on a fresh dev server
+The scattered full-run failures seen earlier were **Clerk development-instance rate limiting**, not product or server-age problems. One run failed four specs entirely on `Too Many Requests` inside `beforeAll` user creation, which also accounts for the `Target page has been closed` errors and the status-`0` responses in earlier runs. An earlier theory that the dev server had degraded from 3 days of uptime was wrong: a freshly started server also sits at ~1.02 GB RSS within seconds, so that is Turbopack's baseline footprint.
+
+Practical consequence: running the whole suite repeatedly in a short window will hit Clerk's limit regardless of code state. Space the runs out when verifying.
+
+### Join banner re-sync (tracked bug, pulled forward before A2)
+**FULLY VERIFIED** (2026-10-07) — event delivery and access state; no AI-output dependency.
+
+**Root cause:** `loadAll()` read access state, then set `liveReady`, and only then did the live channel open `GET /api/sessions/:id/live`, which subscribes to Redis before sending `ready`. Everything published in that window — including `member_added` and `access_request_resolved` from an approval — was delivered to nobody, because Redis pub/sub keeps no backlog. The join banner only clears when `refreshMembership()` reports `access.source === "member"`, so a missed approval stranded it until a full reload. The same gap reopens on every reconnect (backoff 500ms doubling to 10s). The existing 4-second interval refreshes `members` only, never `access`, so nothing recovered it.
+
+Fixed:
+- `session-view-client.tsx` `onReady` now re-reads access via `refreshMembership()` alongside the existing `loadControl()` re-sync. `ready` is sent after the server subscribes, so this ordering has no gap of its own: changes before the subscription are in the fetch response, changes after it arrive on the stream.
+
+Verified (`e2e/join-banner.spec.ts`, 2 tests):
+1. Three request/approve cycles on three sessions; the banner clears within 10s each time and the header shows the granted Co-Pilot role
+2. Approval published while the requester's live stream is blocked (route aborted, page reloaded with no subscription): the banner correctly stays up while disconnected, then clears once the stream reconnects
+- Both tests fail with the one-line re-sync removed; cycle 1 of test 1 fails immediately, which matches the observed suite flakiness
+- Full suite run three times back to back after the fix: 27 passed, 1 skipped (expected Handoff skip) each time. `e2e/session-access.spec.ts`, which failed 7 of 13 runs beforehand, passed all three
+- `e2e/team-settings.spec.ts` URL expectation corrected to `/settings/team` in the same commit
+
+**Residual risk (not fixed, lower severity):** a publish that Redis drops while the stream stays healthy still leaves stale access until the next reconnect or reload, since there is no periodic access poll. Reconnect re-sync covers the connect/reconnect gap, which was the actual failure mode here.

@@ -4,6 +4,8 @@ import {
   Bot,
   Brain,
   ChartColumn,
+  CircleHelp,
+  CircleUser,
   LayoutTemplate,
   MessagesSquare,
   ShieldCheck,
@@ -23,6 +25,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import {
+  CommandPalette,
+  type PalettePage,
+} from "@/components/command-palette";
 import { UserAccountMenu } from "@/components/user-account-menu";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import {
@@ -104,6 +110,24 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
+const PALETTE_PAGES: PalettePage[] = [
+  ...NAV_GROUPS.flatMap((group) =>
+    group.items.map((item) => ({
+      href: item.href,
+      label: item.label,
+      group: group.label,
+      icon: item.icon,
+    }))
+  ),
+  {
+    href: "/settings/account",
+    label: "Account settings",
+    group: "Account",
+    icon: CircleUser,
+  },
+  { href: "/help/roles", label: "Roles help", group: "Help", icon: CircleHelp },
+];
+
 const SIDEBAR_DEFAULT = 244;
 const SIDEBAR_MIN = 200;
 const SIDEBAR_MAX = 420;
@@ -126,9 +150,12 @@ function navActive(
 export function AppShell({
   children,
   headerRight,
+  userId,
 }: {
   children: ReactNode;
   headerRight?: ReactNode;
+  /** Clerk user id; scopes per-user browser state such as recent items. */
+  userId: string;
 }) {
   const pathname = usePathname() || "";
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
@@ -247,6 +274,7 @@ export function AppShell({
           </Link>
         </div>
         <WorkspaceSwitcher />
+        <CommandPalette pages={PALETTE_PAGES} userId={userId} />
         <nav
           aria-label="Primary"
           className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 pt-2 pb-4"
