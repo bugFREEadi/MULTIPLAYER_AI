@@ -395,10 +395,15 @@ test("two-browser removal: teammate redirected; owner list updates", async ({
 
   if (ensured && "invitePath" in ensured && ensured.invitePath) {
     await matePage.goto(ensured.invitePath);
-    const accept = matePage.getByRole("button", { name: /Accept|Join/i });
-    await expect(accept).toBeVisible({ timeout: 10000 });
-    await accept.click();
-    await matePage.waitForTimeout(1500);
+    const accept = matePage.getByRole("button", { name: /Accept invite/i });
+    // Sign-in can accept the pending invite before this page paints the
+    // button, and the invite page then redirects straight to Sessions.
+    const sessions = matePage.getByRole("heading", { name: "Sessions" });
+    await expect(accept.or(sessions)).toBeVisible({ timeout: 15000 });
+    if (await accept.isVisible()) {
+      await accept.click();
+      await expect(sessions).toBeVisible({ timeout: 15000 });
+    }
   }
 
   // Wait until teammate appears in the org members API
@@ -467,11 +472,11 @@ test("two-browser removal: teammate redirected; owner list updates", async ({
   }
 
   await matePage.goto(`/sessions/${setup.sessionId}`);
-  // Wait until session UI is up (composer or control bar) so SSE can connect
-  await expect(
-    matePage.locator("textarea").or(matePage.getByText(/Live|Connecting|Paused/i)).first()
-  ).toBeVisible({ timeout: 15000 });
-  await matePage.waitForTimeout(1500);
+  await expect(matePage.getByTestId("session-live-status")).toHaveAttribute(
+    "data-state",
+    "live",
+    { timeout: 20000 }
+  );
 
   // Take control if possible
   const take = matePage.getByRole("button", { name: /Take control|Drive/i });

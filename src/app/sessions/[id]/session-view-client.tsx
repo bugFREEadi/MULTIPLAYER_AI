@@ -686,6 +686,8 @@ export default function SessionViewClient({
   const [events, setEvents] = useState<SessionEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [liveReady, setLiveReady] = useState(false);
+  /** True only after the live route sends `ready`, not when history has loaded. */
+  const [streamReady, setStreamReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [pendingUser, setPendingUser] = useState<string | null>(null);
@@ -1062,6 +1064,7 @@ export default function SessionViewClient({
     },
     {
       onReady: () => {
+        setStreamReady(true);
         void loadControl();
         // Redis pub/sub keeps no backlog, so anything published before this
         // subscription landed was never delivered. `ready` arrives after the
@@ -1073,6 +1076,7 @@ export default function SessionViewClient({
           console.error("[live] access resync failed", err);
         });
       },
+      onDisconnect: () => setStreamReady(false),
       onAccessRevoked: (payload) => {
         const orgLabel =
           typeof payload?.org_name === "string" && payload.org_name.trim()
@@ -1218,6 +1222,7 @@ export default function SessionViewClient({
     setError(null);
     setLoading(true);
     setLiveReady(false);
+    setStreamReady(false);
     try {
       await refreshMembership();
       await loadEvents(0);
@@ -2206,7 +2211,7 @@ export default function SessionViewClient({
     ? "Completed"
     : sessionPaused
       ? "Paused"
-      : liveReady
+      : streamReady
         ? "Live"
         : "Connecting…";
 
@@ -2404,13 +2409,23 @@ export default function SessionViewClient({
                   className={`meta-pill ${
                     sessionPaused
                       ? "meta-pill-attention"
-                      : liveReady
+                      : streamReady
                         ? "meta-pill-live"
                         : ""
                   }`}
+                  data-testid="session-live-status"
+                  data-state={
+                    sessionCompleted
+                      ? "completed"
+                      : sessionPaused
+                        ? "paused"
+                        : streamReady
+                          ? "live"
+                          : "connecting"
+                  }
                 >
                   <span
-                    className={`meta-pill-dot ${liveReady && !sessionPaused ? "meta-pill-dot-pulse" : ""}`}
+                    className={`meta-pill-dot ${streamReady && !sessionPaused ? "meta-pill-dot-pulse" : ""}`}
                     aria-hidden
                   />
                   {statusLabel}

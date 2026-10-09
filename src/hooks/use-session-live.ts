@@ -8,6 +8,8 @@ type Options = {
   headers?: Record<string, string>;
   /** Fired when the SSE stream sends `ready` (initial connect or reconnect). */
   onReady?: () => void;
+  /** Fired when the stream drops, before the reconnect wait. */
+  onDisconnect?: () => void;
   /** Fired when membership is revoked mid-stream (removed from org). */
   onAccessRevoked?: (payload: {
     reason?: string;
@@ -47,6 +49,8 @@ export function useSessionLiveChannel(
   headersRef.current = options.headers;
   const onReadyRef = useRef(options.onReady);
   onReadyRef.current = options.onReady;
+  const onDisconnectRef = useRef(options.onDisconnect);
+  onDisconnectRef.current = options.onDisconnect;
   const onAccessRevokedRef = useRef(options.onAccessRevoked);
   onAccessRevokedRef.current = options.onAccessRevoked;
 
@@ -134,9 +138,11 @@ export function useSessionLiveChannel(
           }
 
           if (abort.signal.aborted) return;
+          onDisconnectRef.current?.();
           console.warn("[live] stream ended; reconnecting");
         } catch (err) {
           if (abort.signal.aborted || (err as Error).name === "AbortError") return;
+          onDisconnectRef.current?.();
           console.error("[live] connection error", err);
         }
 
