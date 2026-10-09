@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { signInToSessions } from "./sign-in";
+import { captureSignedInState } from "./sign-in";
 
 /**
  * A2 — markdown rendering for message bodies. Covers what the composer
@@ -15,7 +16,13 @@ test.skip(!secret, "CLERK_SECRET_KEY required");
 const client = createClerkClient({ secretKey: secret! });
 const stamp = Date.now();
 const email = `markdown.${stamp}+clerk_test@example.com`;
+const authFile = "e2e/.auth/message-markdown.json";
 let clerkId = "";
+
+mkdirSync("e2e/.auth", { recursive: true });
+writeFileSync(authFile, JSON.stringify({ cookies: [], origins: [] }));
+
+test.use({ storageState: authFile });
 
 /** Creates a session, appends `content` as a user message, and opens it. */
 async function sessionWith(page: Page, title: string, content: string) {
@@ -36,7 +43,7 @@ async function sessionWith(page: Page, title: string, content: string) {
   return id;
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const created = await client.users.createUser({
     emailAddress: [email],
     password: `Markdown!${stamp}Aa1`,
@@ -46,6 +53,7 @@ test.beforeAll(async () => {
     skipPasswordRequirement: true,
   });
   clerkId = created.id;
+  await captureSignedInState(browser, email, authFile);
 });
 
 test.afterAll(async () => {
@@ -55,7 +63,6 @@ test.afterAll(async () => {
 test("bold, lists, inline code, and fences render in both bubbles", async ({
   page,
 }) => {
-  await signInToSessions(page, email);
   await sessionWith(
     page,
     `Markdown render ${stamp}`,
@@ -93,7 +100,6 @@ test("bold, lists, inline code, and fences render in both bubbles", async ({
 });
 
 test("single newlines render as line breaks", async ({ page }) => {
-  await signInToSessions(page, email);
   await sessionWith(page, `Markdown breaks ${stamp}`, "line one\nline two");
 
   const first = page.getByTestId("message-text").first();
@@ -108,7 +114,6 @@ test("markup in a message stays inert", async ({ page }) => {
       (window as unknown as { __alerted?: boolean }).__alerted = true;
     };
   });
-  await signInToSessions(page, email);
   // Each payload sits mid-paragraph, where the tags are inline HTML and the
   // links still parse — the case where sanitizing actually has to do work.
   await sessionWith(
@@ -166,7 +171,6 @@ test("a raw tag at the start of a line renders as literal text", async ({
       (window as unknown as { __alerted?: boolean }).__alerted = true;
     };
   });
-  await signInToSessions(page, email);
   // A pasted tag at the start of a line opens a CommonMark HTML block, so the
   // rest of the message is literal text rather than parsed markdown. Still
   // inert, and worth pinning down because it is the likely paste shape.
@@ -188,7 +192,6 @@ test("a raw tag at the start of a line renders as literal text", async ({
 });
 
 test("a long code line scrolls inside the block", async ({ page }) => {
-  await signInToSessions(page, email);
   await sessionWith(
     page,
     `Markdown overflow ${stamp}`,

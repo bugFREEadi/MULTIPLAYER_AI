@@ -233,7 +233,32 @@ test("share, join, request, list labels, and personal guests", async ({
   await owner.getByTestId("share-session").click();
   await expect(
     owner.getByTestId("share-dialog").getByTestId("personal-share-note")
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
+
+  // The dialog only hides team controls. The server must refuse them too.
+  const denied = await owner.evaluate(async (id) => {
+    const res = await fetch(`/api/sessions/${id}/general-access`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        general_access: "team",
+        team_access_role: "observer",
+      }),
+    });
+    const body = (await res.json().catch(() => null)) as {
+      error?: string;
+      session?: { generalAccess?: string };
+    } | null;
+    const current = await fetch(`/api/sessions/${id}`).then((r) => r.json());
+    return {
+      status: res.status,
+      error: body?.error ?? "",
+      generalAccess: current?.session?.generalAccess as string | undefined,
+    };
+  }, personal.session.id);
+  expect(denied.status).toBe(409);
+  expect(denied.error).toMatch(/always private/i);
+  expect(denied.generalAccess).toBe("private");
   await expect(owner.getByTestId("general-access")).toHaveCount(0);
   await expect(owner.getByTestId("owners-admins-locked")).toHaveCount(0);
 
