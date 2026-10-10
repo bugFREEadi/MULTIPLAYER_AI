@@ -7,6 +7,7 @@ import {
   assertCanChangeGeneralAccess,
   publishAccessChange,
 } from "@/lib/sessions/session-access";
+import { signalSessionAccess } from "@/lib/realtime";
 import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -63,6 +64,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       .where(eq(sessions.id, sessionId))
       .returning();
 
+    await signalSessionAccess(sessionId);
     await publishAccessChange({
       sessionId,
       actorId: user.id,

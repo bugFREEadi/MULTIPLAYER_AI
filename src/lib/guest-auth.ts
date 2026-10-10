@@ -11,6 +11,7 @@ import {
   users,
 } from "@/db/schema";
 import { AuthError } from "@/lib/auth-error";
+import { signalSessionAccess } from "@/lib/realtime";
 
 export type GuestUser = typeof users.$inferSelect;
 
@@ -113,10 +114,11 @@ export async function createGuestInvite(opts: {
 
   // Guest-visible sessions must be client_facing (segmentation).
   if (session.visibility !== "client_facing") {
-    await db
-      .update(sessions)
-      .set({ visibility: "client_facing" })
-      .where(eq(sessions.id, opts.sessionId));
+    await setSessionVisibility({
+      sessionId: opts.sessionId,
+      orgId: opts.orgId,
+      visibility: "client_facing",
+    });
   }
 
   const token = randomBytes(32).toString("base64url");
@@ -386,6 +388,7 @@ export async function setSessionVisibility(opts: {
     )
     .returning();
   if (!row) throw new AuthError("Session not found", 404);
+  await signalSessionAccess(opts.sessionId);
   return row;
 }
 

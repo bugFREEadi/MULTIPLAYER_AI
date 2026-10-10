@@ -6,6 +6,7 @@ import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
 import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
 import { seedRelatedContextEvent } from "@/lib/context-spine";
+import { signalSessionAccess } from "@/lib/realtime";
 import { appendSessionEvent } from "@/lib/sessions/events";
 import { isGuestClerkId } from "@/lib/guest-auth";
 import {
@@ -638,6 +639,7 @@ export async function addOrUpdateSessionMember(opts: {
           eq(sessionMembers.userId, target.id)
         )
       );
+    await signalSessionAccess(opts.sessionId);
     const { onMemberRoleChanged } = await import("@/lib/sessions/session-control");
     await onMemberRoleChanged({
       sessionId: opts.sessionId,

@@ -222,7 +222,9 @@ test("invite appears pending then revoke", async ({ page }) => {
     page.getByText(teammateEmail, { exact: true }).first()
   ).toBeVisible({ timeout: 10000 });
   await page.getByRole("button", { name: /^Revoke$/ }).first().click();
-  await page.waitForTimeout(800);
+  await expect(page.getByText(teammateEmail, { exact: true })).toHaveCount(0, {
+    timeout: 10000,
+  });
   expect(await bodyPointerEvents(page)).not.toBe("none");
 });
 
@@ -275,9 +277,12 @@ test("role select Member → Admin → Member", async ({ browser }) => {
   if ("invitePath" in invited && invited.invitePath) {
     await matePage.goto(invited.invitePath);
     const accept = matePage.getByRole("button", { name: /Accept invite/i });
-    await expect(accept).toBeVisible({ timeout: 10000 });
-    await accept.click();
-    await matePage.waitForTimeout(1000);
+    const sessions = matePage.getByRole("heading", { name: "Sessions" });
+    await expect(accept.or(sessions)).toBeVisible({ timeout: 15000 });
+    if (await accept.isVisible()) {
+      await accept.click();
+      await expect(sessions).toBeVisible({ timeout: 15000 });
+    }
   }
 
   await ownerPage.reload();
@@ -482,7 +487,9 @@ test("two-browser removal: teammate redirected; owner list updates", async ({
   const take = matePage.getByRole("button", { name: /Take control|Drive/i });
   if (await take.count()) {
     await take.first().click();
-    await matePage.waitForTimeout(1000);
+    await expect(matePage.getByTestId("current-controller")).toContainText("(you)", {
+      timeout: 10000,
+    });
   }
 
   await ownerPage.goto(`/settings/team?org=${setup.orgId}`);
@@ -496,7 +503,7 @@ test("two-browser removal: teammate redirected; owner list updates", async ({
   await removeBtn.click();
   await ownerPage.getByTestId("confirm-remove-member").click();
 
-  // access_revoked is the fast path; heartbeat fallback is 15s
+  // access_revoked is the fast path; the heartbeat backstop is 10s
   await expect(matePage).toHaveURL(/\/sessions\/?(\?|$)/, { timeout: 20000 });
   await expect(matePage.getByTestId("app-toaster")).toContainText(
     /You were removed from .+/,

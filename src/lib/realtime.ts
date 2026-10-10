@@ -35,6 +35,50 @@ export function sessionChannel(sessionId: string) {
   return `session:${sessionId}`;
 }
 
+/** Bumped after an access commit. Live streams compare this before delivering. */
+export function sessionAccessGenKey(sessionId: string) {
+  return `session-access-gen:${sessionId}`;
+}
+
+async function publisherReady() {
+  const publisher = getRedisPublisher();
+  if (publisher.status !== "ready") {
+    await publisher.connect();
+  }
+  return publisher;
+}
+
+export async function readSessionAccessGeneration(
+  sessionId: string
+): Promise<number> {
+  const publisher = await publisherReady();
+  const raw = await publisher.get(sessionAccessGenKey(sessionId));
+  const generation = raw ? Number(raw) : 0;
+  return Number.isFinite(generation) ? generation : 0;
+}
+
+/**
+ * After the DB commit for an access change. INCR is visible before the
+ * pub/sub message, so a session event that arrives first still sees the
+ * new generation and is held for a re-read.
+ */
+export async function signalSessionAccess(sessionId: string): Promise<void> {
+  try {
+    const publisher = await publisherReady();
+    const generation = await publisher.incr(sessionAccessGenKey(sessionId));
+    await publisher.publish(
+      sessionChannel(sessionId),
+      JSON.stringify({
+        type: "access_changed",
+        session_id: sessionId,
+        generation,
+      })
+    );
+  } catch (error) {
+    console.error("[realtime] access_changed publish failed", sessionId, error);
+  }
+}
+
 export function serializeSessionEvent(
   row: SessionEventRow
 ): LiveSessionEventPayload["event"] {

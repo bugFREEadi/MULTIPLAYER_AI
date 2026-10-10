@@ -23,6 +23,7 @@ import {
 import { AuthError } from "@/lib/auth-error";
 import type { AppUser } from "@/lib/auth";
 import { isSessionRole, type SessionRole } from "@/lib/rbac";
+import { setSessionVisibility } from "@/lib/guest-auth";
 import { userIsOrgMember } from "@/lib/org/workspace";
 
 export type CollaboratorInviteRow =
@@ -86,10 +87,11 @@ export async function createCollaboratorInvite(opts: {
 
   // External collaborators only on client_facing sessions (segmentation).
   if (session.visibility !== "client_facing") {
-    await db
-      .update(sessions)
-      .set({ visibility: "client_facing" })
-      .where(eq(sessions.id, opts.sessionId));
+    await setSessionVisibility({
+      sessionId: opts.sessionId,
+      orgId: opts.orgId,
+      visibility: "client_facing",
+    });
   }
 
   const token = randomBytes(32).toString("base64url");
