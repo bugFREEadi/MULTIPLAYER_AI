@@ -1,6 +1,7 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { signInToSessions } from "./sign-in";
+import { captureSignedInState, signInToSessions } from "./sign-in";
 
 /**
  * A1 — Cmd/Ctrl+K command palette: jump to sessions, settings pages, recent items.
@@ -17,7 +18,13 @@ const ownerEmail = `palette.owner.${stamp}+clerk_test@example.com`;
 const otherEmail = `palette.other.${stamp}+clerk_test@example.com`;
 const sessionTitle = `Palette target ${stamp}`;
 const clerkIds: string[] = [];
+const ownerState = "e2e/.auth/command-palette-owner.json";
 let sessionId = "";
+
+mkdirSync("e2e/.auth", { recursive: true });
+writeFileSync(ownerState, JSON.stringify({ cookies: [], origins: [] }));
+
+test.use({ storageState: ownerState });
 
 async function createUser(email: string, first: string) {
   const created = await client.users.createUser({
@@ -44,9 +51,10 @@ async function openPalette(page: Page) {
   return palette;
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await createUser(ownerEmail, "Pia");
   await createUser(otherEmail, "Oz");
+  await captureSignedInState(browser, ownerEmail, ownerState);
 });
 
 test.afterAll(async () => {
@@ -56,7 +64,6 @@ test.afterAll(async () => {
 });
 
 test("Cmd/Ctrl+K jumps to a session and to a settings page", async ({ page }) => {
-  await signInToSessions(page, ownerEmail);
   const created = await page.request.post("/api/sessions", {
     data: { title: sessionTitle },
   });
@@ -88,7 +95,6 @@ test("Cmd/Ctrl+K jumps to a session and to a settings page", async ({ page }) =>
 });
 
 test("palette opens from the composer and Escape returns focus", async ({ page }) => {
-  await signInToSessions(page, ownerEmail);
   await page.goto(`/sessions/${sessionId}`);
   const composer = page.getByPlaceholder("Message the session…");
   await expect(composer).toBeEditable({ timeout: 20000 });
@@ -111,7 +117,6 @@ test("palette opens from the composer and Escape returns focus", async ({ page }
 test("Recent lists visited sessions and pages, minus the current page", async ({
   page,
 }) => {
-  await signInToSessions(page, ownerEmail);
   await page.goto("/settings/agents");
   await expect
     .poll(() =>
@@ -162,7 +167,9 @@ test("another user's palette never lists the session", async ({
 }: {
   browser: Browser;
 }) => {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
   const page = await ctx.newPage();
   await signInToSessions(page, otherEmail);
   await page.goto("/settings/budget");

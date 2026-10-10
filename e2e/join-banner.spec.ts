@@ -56,7 +56,21 @@ async function requestToJoin(sessionId: string) {
   await member.goto(`/sessions/${sessionId}`);
   const banner = member.getByTestId("implicit-access-banner");
   await expect(banner).toContainText("Request to join", { timeout: 20000 });
+  await expect(member.getByTestId("session-live-status")).toHaveAttribute(
+    "data-state",
+    "live",
+    { timeout: 20000 }
+  );
+  // The click fires a fetch the page does not await. Wait for that POST
+  // before any reload, or the navigation cancels it and no request exists.
+  const posted = member.waitForResponse(
+    (res) =>
+      res.url().includes(`/api/sessions/${sessionId}/access-requests`) &&
+      res.request().method() === "POST"
+  );
   await member.getByTestId("request-to-join").click();
+  const response = await posted;
+  expect(response.status(), await response.text()).toBe(201);
   return banner;
 }
 
@@ -158,7 +172,12 @@ test("approval missed while the live stream is down clears on reconnect", async 
   await expect(banner).toBeVisible();
 
   await member.unroute("**/api/sessions/*/live");
-  await expect(banner).toBeHidden({ timeout: 25000 });
+  await expect(member.getByTestId("session-live-status")).toHaveAttribute(
+    "data-state",
+    "live",
+    { timeout: 25000 }
+  );
+  await expect(banner).toBeHidden({ timeout: 10000 });
   await expect(
     member.locator("header").getByText(/co pilot/i).first()
   ).toBeVisible();

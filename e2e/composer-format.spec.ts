@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { createClerkClient } from "@clerk/backend";
-import { signInToSessions } from "./sign-in";
+import { captureSignedInState } from "./sign-in";
 
 /**
  * A2 — composer editing: Shift+Enter for a newline, Enter to send, and the
@@ -14,7 +15,14 @@ test.skip(!secret, "CLERK_SECRET_KEY required");
 const client = createClerkClient({ secretKey: secret! });
 const stamp = Date.now();
 const email = `composer.${stamp}+clerk_test@example.com`;
+const authFile = "e2e/.auth/composer-format.json";
 let clerkId = "";
+
+// Playwright reads this when the worker starts, before beforeAll replaces it.
+mkdirSync("e2e/.auth", { recursive: true });
+writeFileSync(authFile, JSON.stringify({ cookies: [], origins: [] }));
+
+test.use({ storageState: authFile });
 
 async function openSession(page: Page, title: string) {
   const created = await page.request.post("/api/sessions", { data: { title } });
@@ -39,7 +47,7 @@ async function select(composer: Locator, start: number, end: number) {
   );
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const created = await client.users.createUser({
     emailAddress: [email],
     password: `Composer!${stamp}Aa1`,
@@ -49,6 +57,7 @@ test.beforeAll(async () => {
     skipPasswordRequirement: true,
   });
   clerkId = created.id;
+  await captureSignedInState(browser, email, authFile);
 });
 
 test.afterAll(async () => {
@@ -58,7 +67,6 @@ test.afterAll(async () => {
 test("Shift+Enter breaks the line and Enter sends one message", async ({
   page,
 }) => {
-  await signInToSessions(page, email);
   const { id, composer } = await openSession(page, `Composer send ${stamp}`);
 
   await page.keyboard.type("line one");
@@ -97,7 +105,6 @@ test("Shift+Enter breaks the line and Enter sends one message", async ({
 test("bold, code block, and ordered list shortcuts rewrite the draft", async ({
   page,
 }) => {
-  await signInToSessions(page, email);
   const { composer } = await openSession(page, `Composer format ${stamp}`);
 
   await page.keyboard.type("first word");
@@ -124,7 +131,6 @@ test("bold, code block, and ordered list shortcuts rewrite the draft", async ({
 test("the composer grows with the draft and stops at its max height", async ({
   page,
 }) => {
-  await signInToSessions(page, email);
   const { composer } = await openSession(page, `Composer grow ${stamp}`);
 
   const oneLine = await composer.evaluate((el) => el.clientHeight);
