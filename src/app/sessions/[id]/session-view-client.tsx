@@ -103,6 +103,8 @@ import {
   ADD_MEMBER_EMPTY,
   GUEST_HELPER,
   PERSONAL_SESSION_SHARE,
+  TEAM_ADMIN_RECORDED_NOTE,
+  TEAM_ADMIN_VIEW_NOTE,
 } from "@/lib/workspace-help";
 
 /**
@@ -690,6 +692,11 @@ export default function SessionViewClient({
   const [shareOpen, setShareOpen] = useState(false);
   const [requestCount, setRequestCount] = useState(0);
   const [joinRole, setJoinRole] = useState("co_pilot");
+  const [adminJoinRole, setAdminJoinRole] = useState("observer");
+  const [adminAccessRows, setAdminAccessRows] = useState<
+    | { id: string; viewerName: string; action: string; viewedOn: string }[]
+    | null
+  >(null);
   const [permissions, setPermissions] = useState<Permissions | null>(null);
   const [members, setMembers] = useState<SessionMember[]>([]);
   const [events, setEvents] = useState<SessionEvent[]>([]);
@@ -1249,6 +1256,29 @@ export default function SessionViewClient({
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (loading) return;
+    let cancelled = false;
+    void fetch(`/api/sessions/${sessionId}/admin-access`, { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setAdminAccessRows(null);
+          return;
+        }
+        const data = (await res.json()) as {
+          rows?: { id: string; viewerName: string; action: string; viewedOn: string }[];
+        };
+        setAdminAccessRows(data.rows ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setAdminAccessRows(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, sessionId]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -2350,10 +2380,16 @@ export default function SessionViewClient({
               >
                 You can see every team session as Team Admin/Owner.{" "}
                 <span className="font-medium">Join session</span>
+                <p className="mt-1" data-testid="admin-access-recorded">
+                  {TEAM_ADMIN_RECORDED_NOTE}
+                </p>
                 <div className="mt-2 flex items-center gap-2">
-                  <Select value={joinRole} onValueChange={(value) => setJoinRole(value ?? "co_pilot")}>
+                  <Select
+                    value={adminJoinRole}
+                    onValueChange={(value) => setAdminJoinRole(value ?? "observer")}
+                  >
                     <SelectTrigger data-testid="join-role" className="w-36">
-                      <SelectValue>{joinRole.replaceAll("_", " ")}</SelectValue>
+                      <SelectValue>{adminJoinRole.replaceAll("_", " ")}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="pilot">Pilot</SelectItem>
@@ -2371,7 +2407,7 @@ export default function SessionViewClient({
                       void fetch(`/api/sessions/${sessionId}/join`, {
                         method: "POST",
                         headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ role: joinRole }),
+                        body: JSON.stringify({ role: adminJoinRole }),
                       }).then(async (res) => {
                         if (res.ok) await refreshMembership();
                       });
@@ -3410,6 +3446,37 @@ export default function SessionViewClient({
                 No members loaded.
               </p>
             )}
+            {workspace?.kind === "team" ? (
+              <p
+                className="text-xs text-[var(--muted-foreground)]"
+                data-testid="team-admin-access-note"
+              >
+                {TEAM_ADMIN_VIEW_NOTE}
+              </p>
+            ) : null}
+            {adminAccessRows ? (
+              <div data-testid="workspace-admin-access" className="space-y-1 pt-1">
+                <p className="text-xs font-medium text-[var(--foreground)]">
+                  Workspace admin access
+                </p>
+                {adminAccessRows.length === 0 ? (
+                  <p className="text-xs text-[var(--muted-foreground)]">None yet.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {adminAccessRows.map((row) => (
+                      <li
+                        key={row.id}
+                        data-testid="workspace-admin-access-row"
+                        className="text-xs text-[var(--muted-foreground)]"
+                      >
+                        {row.viewerName} · {row.action === "export" ? "exported" : "viewed"} ·{" "}
+                        {row.viewedOn}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
           </section>
 
           <Separator className="my-3 bg-[var(--border-subtle)]" />

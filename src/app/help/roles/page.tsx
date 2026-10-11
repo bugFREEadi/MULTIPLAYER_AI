@@ -10,6 +10,7 @@ import {
 } from "@/components/roles/capability-matrix";
 import {
   ACCESS_FAQ,
+  ADMIN_VIEWS_RECORDED,
   FIGMA_ANALOGY,
   TWO_LAYERS,
   WHO_CAN_SEE,
@@ -157,6 +158,9 @@ export default function HelpRolesPage() {
               ))}
             </tbody>
           </table>
+          <p className="mb-8 text-sm text-[#5C5A55]" data-testid="admin-views-recorded">
+            {ADMIN_VIEWS_RECORDED}
+          </p>
           <dl className="space-y-4">
             {ACCESS_FAQ.map((item) => (
               <div key={item.q}>

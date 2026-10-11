@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/app-toast";
-import { PERSONAL_SHARE_NOTE } from "@/lib/workspace-help";
+import { PERSONAL_SHARE_NOTE, TEAM_ADMIN_VIEW_NOTE } from "@/lib/workspace-help";
 
 const ADD_ROLES = [
   { value: "pilot", label: "Pilot" },
@@ -327,7 +327,7 @@ export function ShareDialog({
             ) : null}
             {personal === false ? (
               <li className="text-sm text-[#8A8780]" data-testid="owners-admins-locked">
-                Team Owners & Admins · can always view
+                {TEAM_ADMIN_VIEW_NOTE}
               </li>
             ) : null}
             {guests.map((guest) => (

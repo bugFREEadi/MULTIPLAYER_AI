@@ -1,13 +1,16 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
   text,
   timestamp,
+  date,
   integer,
   boolean,
   jsonb,
   numeric,
   unique,
+  uniqueIndex,
   primaryKey,
   index,
   type AnyPgColumn,
@@ -642,4 +645,30 @@ export const orgAuditEvents = pgTable(
       table.createdAt
     ),
   ]
+);
+
+/**
+ * Views and audit-CSV exports by a team Owner/Admin who has no session seat.
+ * Not session_events, and not included in the session audit CSV.
+ */
+export const adminSessionViews = pgTable(
+  "admin_session_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    viewerUserId: uuid("viewer_user_id")
+      .notNull()
+      .references(() => users.id),
+    action: text("action").notNull(),
+    /** UTC calendar day. Views are unique per session, viewer, and this day. */
+    viewedOn: date("viewed_on").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  }
 );

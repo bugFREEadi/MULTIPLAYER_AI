@@ -3,6 +3,10 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { jsonError, requireActor } from "@/lib/auth";
 import { eventAuditSummary, toAuditCsv } from "@/lib/audit-csv";
+import {
+  devFailExportLog,
+  maybeRecordTeamAdminExport,
+} from "@/lib/sessions/admin-access-log";
 import { listSessionEvents } from "@/lib/sessions/events";
 import { requireSessionAccess } from "@/lib/sessions/sessions";
 
@@ -11,11 +15,20 @@ type RouteContext = {
 };
 
 /** GET /api/sessions/:id/audit-export — CSV of the session event log. */
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   try {
     const { id: sessionId } = await context.params;
     const actor = await requireActor({ sessionId });
-    await requireSessionAccess(actor.user, sessionId, actor.guestSessionId);
+    const { access } = await requireSessionAccess(
+      actor.user,
+      sessionId,
+      actor.guestSessionId
+    );
+    await maybeRecordTeamAdminExport(
+      access,
+      actor.user,
+      devFailExportLog(request)
+    );
     const events = await listSessionEvents(sessionId, 0);
     const actorIds = [
       ...new Set(

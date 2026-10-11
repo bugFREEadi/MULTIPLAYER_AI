@@ -1,6 +1,10 @@
 import { jsonError, requireActor } from "@/lib/auth";
 import { shouldShowFirstSessionHint } from "@/lib/first-session-hint";
 import { permissionsForRole } from "@/lib/rbac";
+import {
+  devViewDay,
+  maybeRecordTeamAdminView,
+} from "@/lib/sessions/admin-access-log";
 import { canManageShare } from "@/lib/sessions/session-access";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 import { db } from "@/db";
@@ -13,7 +17,7 @@ type RouteContext = {
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   try {
     const { id } = await context.params;
     const actor = await requireActor({ sessionId: id });
@@ -22,6 +26,7 @@ export async function GET(_request: Request, context: RouteContext) {
       id,
       actor.guestSessionId
     );
+    await maybeRecordTeamAdminView(access, actor.user, devViewDay(request));
     const members = await listSessionMembers(id);
     const [org] = session.orgId
       ? await db
