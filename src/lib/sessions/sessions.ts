@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sessionMembers, sessions, users, orgMemberships } from "@/db/schema";
 import { getOrgAgent } from "@/lib/agents";
@@ -513,6 +513,58 @@ export async function createWorkspaceSession(
 }
 
 /**
+ * Assigning Owner moves that role off anyone else who holds it.
+ * The previous Owner becomes Co-Pilot and can then leave.
+ */
+async function transferSessionOwner(opts: {
+  sessionId: string;
+  nextOwnerUserId: string;
+  actorId: string;
+}) {
+  const others = await db
+    .select({ userId: sessionMembers.userId })
+    .from(sessionMembers)
+    .where(
+      and(
+        eq(sessionMembers.sessionId, opts.sessionId),
+        eq(sessionMembers.role, "owner"),
+        ne(sessionMembers.userId, opts.nextOwnerUserId)
+      )
+    );
+  for (const row of others) {
+    await db
+      .update(sessionMembers)
+      .set({ role: "co_pilot" })
+      .where(
+        and(
+          eq(sessionMembers.sessionId, opts.sessionId),
+          eq(sessionMembers.userId, row.userId)
+        )
+      );
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "role_change",
+      actorId: opts.actorId,
+      actorType: "human",
+      payload: {
+        target_user_id: row.userId,
+        from_role: "owner",
+        to_role: "co_pilot",
+        via: "owner_transfer",
+      },
+    });
+    const { onMemberRoleChanged } = await import(
+      "@/lib/sessions/session-control"
+    );
+    await onMemberRoleChanged({
+      sessionId: opts.sessionId,
+      targetUserId: row.userId,
+      newRole: "co_pilot",
+    });
+  }
+}
+
+/**
  * Add a workspace teammate to a session, or change their session role.
  * Search stays inside the session's org.
  */
@@ -630,6 +682,13 @@ export async function addOrUpdateSessionMember(opts: {
 
   if (existing) {
     assertCanChangeMemberRole(access, opts.role, existing.role);
+    if (opts.role === "owner" && existing.role !== "owner") {
+      await transferSessionOwner({
+        sessionId: opts.sessionId,
+        nextOwnerUserId: target.id,
+        actorId: opts.user.id,
+      });
+    }
     await db
       .update(sessionMembers)
       .set({ role: opts.role })
@@ -662,6 +721,13 @@ export async function addOrUpdateSessionMember(opts: {
     }
   } else {
     assertCanChangeMemberRole(access, opts.role, null);
+    if (opts.role === "owner") {
+      await transferSessionOwner({
+        sessionId: opts.sessionId,
+        nextOwnerUserId: target.id,
+        actorId: opts.user.id,
+      });
+    }
     await db.insert(sessionMembers).values({
       sessionId: opts.sessionId,
       userId: target.id,

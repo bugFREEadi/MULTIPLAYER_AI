@@ -766,6 +766,20 @@ export default function SessionViewClient({
   >("reviewer");
   const [addingMember, setAddingMember] = useState(false);
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
+  const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(
+    null
+  );
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [openGuestInvites, setOpenGuestInvites] = useState<
+    { id: string; role: string }[]
+  >([]);
+  const [openCollaboratorInvites, setOpenCollaboratorInvites] = useState<
+    { id: string; email: string }[]
+  >([]);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [completingSession, setCompletingSession] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [reopeningSession, setReopeningSession] = useState(false);
@@ -1279,6 +1293,43 @@ export default function SessionViewClient({
       cancelled = true;
     };
   }, [loading, sessionId]);
+
+  useEffect(() => {
+    if (!accessInfo?.canManageShare) return;
+    let cancelled = false;
+    void (async () => {
+      const [guests, collaborators] = await Promise.all([
+        fetch(`/api/sessions/${sessionId}/guest-invites`, { cache: "no-store" }),
+        fetch(`/api/sessions/${sessionId}/collaborator-invites`, {
+          cache: "no-store",
+        }),
+      ]);
+      if (cancelled) return;
+      if (guests.ok) {
+        const data = (await guests.json()) as {
+          invites?: { id: string; role: string; redeemed?: boolean }[];
+        };
+        setOpenGuestInvites(
+          (data.invites ?? [])
+            .filter((row) => !row.redeemed)
+            .map((row) => ({ id: row.id, role: row.role }))
+        );
+      }
+      if (collaborators.ok) {
+        const data = (await collaborators.json()) as {
+          invites?: { id: string; email: string; accepted?: boolean }[];
+        };
+        setOpenCollaboratorInvites(
+          (data.invites ?? [])
+            .filter((row) => !row.accepted)
+            .map((row) => ({ id: row.id, email: row.email }))
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessInfo?.canManageShare, sessionId, members]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -2146,6 +2197,82 @@ export default function SessionViewClient({
       );
     } finally {
       setInvitingCollaborator(false);
+    }
+  }
+
+  async function confirmRemoveMember(member: SessionMember) {
+    setRemovingUserId(member.userId);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/members/${member.userId}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        members?: SessionMember[];
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not remove this person", { tone: "error" });
+        return;
+      }
+      if (data?.members) setMembers(data.members);
+      setConfirmRemoveUserId(null);
+      toast(`Removed ${memberDisplayName(member)}`);
+    } finally {
+      setRemovingUserId(null);
+    }
+  }
+
+  async function confirmLeaveSession() {
+    setLeaving(true);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/leave`, {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not leave this session", { tone: "error" });
+        return;
+      }
+      window.location.assign("/sessions");
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  async function confirmRevokeInvite(
+    kind: "guest" | "collaborator",
+    inviteId: string
+  ) {
+    setRevokingId(inviteId);
+    try {
+      const path =
+        kind === "guest" ? "guest-invites" : "collaborator-invites";
+      const res = await fetch(
+        `/api/sessions/${sessionId}/${path}/${inviteId}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not revoke this invite", { tone: "error" });
+        return;
+      }
+      setConfirmRevokeId(null);
+      if (kind === "guest") {
+        setOpenGuestInvites((rows) => rows.filter((row) => row.id !== inviteId));
+      } else {
+        setOpenCollaboratorInvites((rows) =>
+          rows.filter((row) => row.id !== inviteId)
+        );
+      }
+      toast("Invite revoked");
+      void refreshMembership();
+    } finally {
+      setRevokingId(null);
     }
   }
 
@@ -3436,6 +3563,49 @@ export default function SessionViewClient({
                             </span>
                           ) : null}
                         </div>
+                        {accessInfo?.canManageShare &&
+                        member.role !== "owner" &&
+                        member.userId !== membership?.userId ? (
+                          confirmRemoveUserId === member.userId ? (
+                            <div
+                              data-testid="confirm-remove-session-member"
+                              className="mt-1 rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                            >
+                              <p className="text-xs text-[#141414]">
+                                Remove {display} from this session?
+                              </p>
+                              <div className="mt-1 flex gap-2">
+                                <button
+                                  type="button"
+                                  className="text-xs text-[#5C5A55]"
+                                  onClick={() => setConfirmRemoveUserId(null)}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid="confirm-remove-session-member-button"
+                                  disabled={removingUserId === member.userId}
+                                  onClick={() => void confirmRemoveMember(member)}
+                                  className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  {removingUserId === member.userId
+                                    ? "Removing…"
+                                    : "Remove"}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid="remove-session-member"
+                              onClick={() => setConfirmRemoveUserId(member.userId)}
+                              className="mt-1 rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                            >
+                              Remove
+                            </button>
+                          )
+                        ) : null}
                       </div>
                     </li>
                   );
@@ -3446,6 +3616,137 @@ export default function SessionViewClient({
                 No members loaded.
               </p>
             )}
+            {accessInfo?.source === "member" || accessInfo?.source === "guest" ? (
+              <div className="pt-1">
+                {leaveConfirm ? (
+                  <div
+                    data-testid="confirm-leave-session"
+                    className="rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                  >
+                    <p className="text-xs text-[#141414]">Leave this session?</p>
+                    <div className="mt-1 flex gap-2">
+                      <button
+                        type="button"
+                        className="text-xs text-[#5C5A55]"
+                        onClick={() => setLeaveConfirm(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="confirm-leave-session-button"
+                        disabled={leaving}
+                        onClick={() => void confirmLeaveSession()}
+                        className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {leaving ? "Leaving…" : "Leave session"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="leave-session"
+                    onClick={() => setLeaveConfirm(true)}
+                    className="rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                  >
+                    Leave session
+                  </button>
+                )}
+              </div>
+            ) : null}
+            {openGuestInvites.length > 0 || openCollaboratorInvites.length > 0 ? (
+              <ul className="space-y-1 pt-1" data-testid="open-invites">
+                {openGuestInvites.map((invite) => (
+                  <li key={invite.id} className="text-xs text-[#5C5A55]">
+                    {confirmRevokeId === invite.id ? (
+                      <div
+                        data-testid="confirm-revoke-invite"
+                        className="rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                      >
+                        <p className="text-[#141414]">Revoke this guest link?</p>
+                        <div className="mt-1 flex gap-2">
+                          <button
+                            type="button"
+                            className="text-[#5C5A55]"
+                            onClick={() => setConfirmRevokeId(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="confirm-revoke-guest-invite"
+                            disabled={revokingId === invite.id}
+                            onClick={() =>
+                              void confirmRevokeInvite("guest", invite.id)
+                            }
+                            className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="flex items-center justify-between gap-2">
+                        <span>Guest link · {invite.role.replaceAll("_", " ")}</span>
+                        <button
+                          type="button"
+                          data-testid="revoke-guest-invite"
+                          onClick={() => setConfirmRevokeId(invite.id)}
+                          className="rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                        >
+                          Revoke
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+                {openCollaboratorInvites.map((invite) => (
+                  <li key={invite.id} className="text-xs text-[#5C5A55]">
+                    {confirmRevokeId === invite.id ? (
+                      <div
+                        data-testid="confirm-revoke-invite"
+                        className="rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                      >
+                        <p className="text-[#141414]">Revoke this invite?</p>
+                        <div className="mt-1 flex gap-2">
+                          <button
+                            type="button"
+                            className="text-[#5C5A55]"
+                            onClick={() => setConfirmRevokeId(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="confirm-revoke-collaborator-invite"
+                            disabled={revokingId === invite.id}
+                            onClick={() =>
+                              void confirmRevokeInvite("collaborator", invite.id)
+                            }
+                            className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate">{invite.email}</span>
+                        <button
+                          type="button"
+                          data-testid="revoke-collaborator-invite"
+                          onClick={() => setConfirmRevokeId(invite.id)}
+                          className="rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                        >
+                          Revoke
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {workspace?.kind === "team" ? (
               <p
                 className="text-xs text-[var(--muted-foreground)]"

@@ -5,6 +5,8 @@ import {
   listCollaboratorInvitesForSession,
 } from "@/lib/collaborator-invites";
 import { requireSessionPermission } from "@/lib/rbac";
+import { canManageShare } from "@/lib/sessions/session-access";
+import { requireSessionAccess } from "@/lib/sessions/sessions";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -18,7 +20,10 @@ export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireAppUser();
     const { id: sessionId } = await context.params;
-    await requireSessionPermission(user, sessionId, "members.manage");
+    const { access } = await requireSessionAccess(user, sessionId);
+    if (!canManageShare(access)) {
+      throw new AuthError("Forbidden", 403);
+    }
     const invites = await listCollaboratorInvitesForSession(sessionId);
     return Response.json({
       invites: invites.map((i) => ({
