@@ -58,7 +58,9 @@ function signPayload(payload: GuestCookiePayload): string {
   return `${body}.${sig}`;
 }
 
-function verifySigned(token: string): GuestCookiePayload | null {
+function verifySigned(
+  token: string
+): { payload: GuestCookiePayload; cookieExpired: boolean } | null {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [body, sig] = parts;
@@ -79,8 +81,7 @@ function verifySigned(token: string): GuestCookiePayload | null {
     if (parsed.v !== 1 || !parsed.inviteId || !parsed.userId || !parsed.sessionId) {
       return null;
     }
-    if (Date.now() > parsed.exp) return null;
-    return parsed;
+    return { payload: parsed, cookieExpired: Date.now() > parsed.exp };
   } catch {
     return null;
   }
@@ -314,45 +315,105 @@ export async function readGuestCookiePayload(): Promise<GuestCookiePayload | nul
   const jar = await cookies();
   const raw = jar.get(GUEST_COOKIE_NAME)?.value;
   if (!raw) return null;
-  return verifySigned(raw);
+  const verified = verifySigned(raw);
+  if (!verified || verified.cookieExpired) return null;
+  return verified.payload;
 }
+
+export type ResolvedGuest =
+  | {
+      status: "active";
+      user: GuestUser;
+      sessionId: string;
+      inviteId: string;
+    }
+  | { status: "expired" }
+  | { status: "none" };
 
 /**
  * Resolve guest AppUser from cookie. Re-validates invite expiry + session
- * visibility on every call.
+ * visibility on every call. A signed cookie whose invite is past expires_at,
+ * already past the cookie exp, or whose row is gone is `expired` — guest
+ * invites have no separate revoked column.
  */
-export async function resolveGuestUser(): Promise<{
-  user: GuestUser;
-  sessionId: string;
-  inviteId: string;
-} | null> {
-  const payload = await readGuestCookiePayload();
-  if (!payload) return null;
+export async function resolveGuestUser(): Promise<ResolvedGuest> {
+  const jar = await cookies();
+  const raw = jar.get(GUEST_COOKIE_NAME)?.value;
+  if (!raw) return { status: "none" };
+  const verified = verifySigned(raw);
+  if (!verified) return { status: "none" };
+  const payload = verified.payload;
 
   const [invite] = await db
     .select()
     .from(guestInvites)
     .where(eq(guestInvites.id, payload.inviteId))
     .limit(1);
-  if (!invite) return null;
-  if (invite.expiresAt.getTime() <= Date.now()) return null;
-  if (invite.sessionId !== payload.sessionId) return null;
+  if (verified.cookieExpired || !invite) return { status: "expired" };
+  if (invite.expiresAt.getTime() <= Date.now()) return { status: "expired" };
+  if (invite.sessionId !== payload.sessionId) return { status: "none" };
 
   const [session] = await db
     .select()
     .from(sessions)
     .where(eq(sessions.id, payload.sessionId))
     .limit(1);
-  if (!session || session.visibility === "internal_only") return null;
+  if (!session || session.visibility === "internal_only") return { status: "none" };
 
   const [user] = await db
     .select()
     .from(users)
     .where(eq(users.id, payload.userId))
     .limit(1);
-  if (!user || !isGuestClerkId(user.clerkId)) return null;
+  if (!user || !isGuestClerkId(user.clerkId)) return { status: "none" };
 
-  return { user, sessionId: payload.sessionId, inviteId: invite.id };
+  return {
+    status: "active",
+    user,
+    sessionId: payload.sessionId,
+    inviteId: invite.id,
+  };
+}
+
+/**
+ * Invite bound to a guest who already redeemed. Used by the live stream,
+ * which keeps the actor from connect time and does not re-read the cookie.
+ * There is no revoked flag; a deleted row is `missing`.
+ */
+export async function readRedeemedGuestInvite(opts: {
+  userId: string;
+  clerkId: string;
+  sessionId: string;
+}): Promise<
+  | { ok: true; expiresAt: Date }
+  | { ok: false; reason: "expired" | "missing" }
+> {
+  const inviteId = opts.clerkId.startsWith("guest:")
+    ? opts.clerkId.slice("guest:".length)
+    : null;
+  if (!inviteId) return { ok: false, reason: "missing" };
+
+  const [invite] = await db
+    .select({
+      expiresAt: guestInvites.expiresAt,
+      sessionId: guestInvites.sessionId,
+      redeemedUserId: guestInvites.redeemedUserId,
+    })
+    .from(guestInvites)
+    .where(eq(guestInvites.id, inviteId))
+    .limit(1);
+
+  if (
+    !invite ||
+    invite.sessionId !== opts.sessionId ||
+    (invite.redeemedUserId != null && invite.redeemedUserId !== opts.userId)
+  ) {
+    return { ok: false, reason: "missing" };
+  }
+  if (invite.expiresAt.getTime() <= Date.now()) {
+    return { ok: false, reason: "expired" };
+  }
+  return { ok: true, expiresAt: invite.expiresAt };
 }
 
 /** Guest may only touch the single session bound to their invite cookie. */

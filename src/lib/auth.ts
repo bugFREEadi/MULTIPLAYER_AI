@@ -226,7 +226,10 @@ export async function requireActor(opts?: {
   }
 
   const guest = await resolveGuestUser();
-  if (!guest) {
+  if (guest.status === "expired") {
+    throw new AuthError("This link has expired", 401, { code: "guest_expired" });
+  }
+  if (guest.status !== "active") {
     throw new AuthError("Unauthorized", 401);
   }
 

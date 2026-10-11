@@ -1,4 +1,5 @@
 import { jsonError, requireActor } from "@/lib/auth";
+import { readRedeemedGuestInvite } from "@/lib/guest-auth";
 import {
   createRedisSubscriber,
   readSessionAccessGeneration,
@@ -176,6 +177,21 @@ export async function GET(request: Request, context: RouteContext) {
       verifiedGen = genAfter;
     }
 
+    let guestExpiresAtMs: number | null = null;
+    let guestBlocked = false;
+    if (actor.guestSessionId) {
+      const invite = await withTimeout(
+        readRedeemedGuestInvite({
+          userId: actor.user.id,
+          clerkId: actor.user.clerkId,
+          sessionId,
+        }),
+        ACCESS_READ_TIMEOUT_MS
+      );
+      if (!invite.ok) guestBlocked = true;
+      else guestExpiresAtMs = invite.expiresAt.getTime();
+    }
+
     if (overflow) {
       cleanup();
       return errorStream("access_queue_overflow");
@@ -187,6 +203,9 @@ export async function GET(request: Request, context: RouteContext) {
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     let forceRead = false;
     let pumpRunning = false;
+    /** setTimeout cannot schedule past 2^31-1 ms (~24.8 days). */
+    const MAX_TIMER_MS = 2_147_483_647;
+    let clearExpiryTimer = () => {};
 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -210,11 +229,22 @@ export async function GET(request: Request, context: RouteContext) {
           return;
         }
 
+        let orgName = access.orgName;
+        let expiryTimerInner: ReturnType<typeof setTimeout> | null = null;
+        let armedExpiryMs = 0;
+        const clearExpiry = () => {
+          if (expiryTimerInner) clearTimeout(expiryTimerInner);
+          expiryTimerInner = null;
+          armedExpiryMs = 0;
+        };
+        clearExpiryTimer = clearExpiry;
+
         const abort = () => {
           if (closed) return;
           closed = true;
           accept = null;
           if (heartbeat) clearInterval(heartbeat);
+          clearExpiry();
           request.signal.removeEventListener("abort", abort);
           cleanup();
           try {
@@ -230,16 +260,68 @@ export async function GET(request: Request, context: RouteContext) {
           abort();
         };
 
-        const revoke = (orgName: string | null, reason: string) => {
+        const revoke = (revokedOrgName: string | null, reason: string) => {
           if (closed || revoked) return;
           revoked = true;
           queue.length = 0;
           send("access_revoked", {
             reason,
             session_id: sessionId,
-            org_name: orgName,
+            org_name: revokedOrgName,
           });
           abort();
+        };
+
+        const readGuestInvite = () =>
+          withTimeout(
+            readRedeemedGuestInvite({
+              userId: actor.user.id,
+              clerkId: actor.user.clerkId,
+              sessionId,
+            }),
+            ACCESS_READ_TIMEOUT_MS
+          );
+
+        /**
+         * Close at the invite's expires_at instead of waiting for the next
+         * heartbeat. A wait longer than setTimeout allows is chained. The
+         * callback re-reads the row so an extended invite stays open.
+         */
+        const armExpiry = (expiresAtMs: number) => {
+          if (closed || revoked) return;
+          if (expiryTimerInner && armedExpiryMs === expiresAtMs) return;
+          if (expiryTimerInner) clearTimeout(expiryTimerInner);
+          expiryTimerInner = null;
+          armedExpiryMs = expiresAtMs;
+          const delay = expiresAtMs - Date.now();
+          if (delay <= 0) {
+            revoke(orgName, "guest_expired");
+            return;
+          }
+          expiryTimerInner = setTimeout(() => {
+            expiryTimerInner = null;
+            if (closed || revoked) return;
+            const target = armedExpiryMs;
+            if (Date.now() + 50 < target) {
+              armedExpiryMs = 0;
+              armExpiry(target);
+              return;
+            }
+            void (async () => {
+              try {
+                const invite = await readGuestInvite();
+                if (closed || revoked) return;
+                if (!invite.ok || invite.expiresAt.getTime() <= Date.now()) {
+                  revoke(orgName, "guest_expired");
+                  return;
+                }
+                armedExpiryMs = 0;
+                armExpiry(invite.expiresAt.getTime());
+              } catch {
+                fail("access_read_timeout");
+              }
+            })();
+          }, Math.min(delay, MAX_TIMER_MS));
         };
 
         const targetsViewer = (notice: LiveNotice) =>
@@ -292,9 +374,10 @@ export async function GET(request: Request, context: RouteContext) {
                   getSessionAccess(actor.user, sessionId, actor.guestSessionId),
                   ACCESS_READ_TIMEOUT_MS
                 );
+                orgName = current.orgName;
                 if (!current.canView) {
                   queue.length = 0;
-                  revoke(current.orgName, "removed_from_org");
+                  revoke(orgName, "removed_from_org");
                   return;
                 }
                 const genAfter = await withTimeout(
@@ -321,6 +404,15 @@ export async function GET(request: Request, context: RouteContext) {
                 } catch (error) {
                   console.error("[live] last-seen update failed", error);
                 }
+              }
+              if (actor.guestSessionId) {
+                const invite = await readGuestInvite();
+                if (!invite.ok) {
+                  queue.length = 0;
+                  revoke(orgName, "guest_expired");
+                  return;
+                }
+                armExpiry(invite.expiresAt.getTime());
               }
               const stopAt = signalAt === -1 ? batch.length : signalAt;
               // Generation matched, so this prefix was published before the
@@ -349,8 +441,11 @@ export async function GET(request: Request, context: RouteContext) {
           }
         };
 
-        if (!access.canView) {
-          revoke(access.orgName, "removed_from_org");
+        if (!access.canView || guestBlocked) {
+          revoke(
+            access.orgName,
+            guestBlocked ? "guest_expired" : "removed_from_org"
+          );
           return;
         }
 
@@ -366,6 +461,7 @@ export async function GET(request: Request, context: RouteContext) {
           void pump();
         };
 
+        if (guestExpiresAtMs != null) armExpiry(guestExpiresAtMs);
         forceRead = true;
         void pump();
         heartbeat = setInterval(() => {
@@ -380,6 +476,7 @@ export async function GET(request: Request, context: RouteContext) {
         closed = true;
         accept = null;
         if (heartbeat) clearInterval(heartbeat);
+        clearExpiryTimer();
         cleanup();
       },
     });

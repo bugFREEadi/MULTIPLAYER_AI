@@ -653,9 +653,18 @@ function streamingFetch(
 export default function SessionViewClient({
   sessionId,
   expectedTemplate,
+  onLiveAccessRevoked,
 }: {
   sessionId: string;
   expectedTemplate?: SessionTemplateId;
+  /**
+   * Return true to handle the revocation in the caller. The guest page uses
+   * this for an expired magic link so it can stay on the page.
+   */
+  onLiveAccessRevoked?: (payload: {
+    reason?: string;
+    org_name?: string;
+  }) => boolean;
 }) {
   const { getToken } = useAuth();
   const leavingWorkspaceRef = useRef(false);
@@ -1078,6 +1087,7 @@ export default function SessionViewClient({
       },
       onDisconnect: () => setStreamReady(false),
       onAccessRevoked: (payload) => {
+        if (onLiveAccessRevoked?.(payload)) return;
         const orgLabel =
           typeof payload?.org_name === "string" && payload.org_name.trim()
             ? payload.org_name.trim()
