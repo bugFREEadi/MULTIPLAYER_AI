@@ -72,6 +72,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { MessageText } from "@/components/message-text";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
 import { useSessionControl } from "@/hooks/use-session-control";
+import {
+  composerDraftKey,
+  readComposerDraft,
+  writeComposerDraft,
+} from "@/lib/composer-draft";
 import { composerShortcut } from "@/lib/composer-format";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
 import {
@@ -866,6 +871,17 @@ export default function SessionViewClient({
   const completionLogRef = useRef("");
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingSelectionRef = useRef<[number, number] | null>(null);
+  const draftKey =
+    membership?.userId && !membership.isGuest
+      ? composerDraftKey(membership.userId, sessionId)
+      : null;
+  const draftKeyRef = useRef<string | null>(null);
+  draftKeyRef.current = draftKey;
+  /** Skip the persist that would otherwise wipe storage before hydration. */
+  const skipDraftPersistRef = useRef(true);
+  const sendInFlightRef = useRef(false);
+  const sendAcceptedRef = useRef(false);
+  const pendingDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
     eventsRef.current = events;
@@ -884,7 +900,23 @@ export default function SessionViewClient({
       pendingSelectionRef.current = null;
       el.setSelectionRange(selection[0], selection[1]);
     }
-  }, [draft]); 
+  }, [draft]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    skipDraftPersistRef.current = true;
+    setDraft(readComposerDraft(draftKey));
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    if (skipDraftPersistRef.current) {
+      skipDraftPersistRef.current = false;
+      return;
+    }
+    if (sendInFlightRef.current) return;
+    writeComposerDraft(draftKey, draft);
+  }, [draft, draftKey]); 
 
   useEffect(() => {
     const userId = membership?.userId;
@@ -1251,8 +1283,8 @@ export default function SessionViewClient({
   } = useCompletion({
     api: `/api/sessions/${sessionId}/stream`,
     streamProtocol: "text",
-    fetch: async (input, init) =>
-      streamingFetch(
+    fetch: async (input, init) => {
+      const res = await streamingFetch(
         input,
         await withClerkRequestInit(getToken, init),
         (_piece, accumulated) => {
@@ -1261,8 +1293,27 @@ export default function SessionViewClient({
             setStreamText(accumulated);
           });
         }
-      ),
+      );
+      // Clear the stored draft once the message is accepted. A checkpoint
+      // pause is 409 after the user_message row exists. Other failures keep it.
+      let accepted = res.ok;
+      if (!accepted && res.status === 409) {
+        const data = (await res.clone().json().catch(() => null)) as {
+          paused?: boolean;
+        } | null;
+        accepted = Boolean(data?.paused);
+      }
+      if (accepted) {
+        sendAcceptedRef.current = true;
+        const key = draftKeyRef.current;
+        if (key) writeComposerDraft(key, "");
+      }
+      return res;
+    },
     onFinish: async () => {
+      sendInFlightRef.current = false;
+      pendingDraftRef.current = null;
+      sendAcceptedRef.current = false;
       try {
         const lastSeq = eventsRef.current.reduce(
           (max, e) => Math.max(max, e.sequenceNumber),
@@ -1281,6 +1332,12 @@ export default function SessionViewClient({
       }
     },
     onError: async (err) => {
+      const pending = pendingDraftRef.current;
+      const accepted = sendAcceptedRef.current;
+      pendingDraftRef.current = null;
+      sendInFlightRef.current = false;
+      sendAcceptedRef.current = false;
+      if (pending && !accepted) setDraft(pending);
       setPendingUser(null);
       setStreamText("");
       streamTextRef.current = "";
@@ -1582,6 +1639,9 @@ export default function SessionViewClient({
     if (!content || isStreaming || !inputEnabled) return;
 
     setError(null);
+    pendingDraftRef.current = draft;
+    sendInFlightRef.current = true;
+    sendAcceptedRef.current = false;
     setDraft("");
 
     if (inputMode === "suggest") {
@@ -1597,14 +1657,22 @@ export default function SessionViewClient({
         if (!res.ok) {
           throw new Error(data?.error ?? `Suggest failed (${res.status})`);
         }
+        const key = draftKeyRef.current;
+        if (key) writeComposerDraft(key, "");
+        pendingDraftRef.current = null;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to post suggestion");
-        setDraft(content);
+        setDraft(draft);
+      } finally {
+        sendInFlightRef.current = false;
       }
       return;
     }
 
     if (inputMode !== "message") {
+      sendInFlightRef.current = false;
+      pendingDraftRef.current = null;
+      setDraft(draft);
       setError("Your role cannot post messages in this session");
       return;
     }
