@@ -1252,6 +1252,7 @@ export default function SessionViewClient({
       },
       onDisconnect: () => setStreamReady(false),
       onAccessRevoked: (payload) => {
+        if (draftKeyRef.current) writeComposerDraft(draftKeyRef.current, "");
         if (onLiveAccessRevoked?.(payload)) return;
         const orgLabel =
           typeof payload?.org_name === "string" && payload.org_name.trim()

@@ -13,6 +13,7 @@ import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
 import { publishAccessRevoked, signalSessionAccess } from "@/lib/realtime";
 import { appendSessionEvent } from "@/lib/sessions/events";
+import { deleteSessionReadMarker } from "@/lib/sessions/read-marker";
 import { canManageShare, getSessionAccess } from "@/lib/sessions/session-access";
 import { listSessionMembers } from "@/lib/sessions/sessions";
 
@@ -65,6 +66,9 @@ async function dropSeat(sessionId: string, userId: string) {
       )
     )
     .returning({ userId: sessionMembers.userId });
+  if (deleted.length > 0) {
+    await deleteSessionReadMarker(sessionId, userId);
+  }
   return deleted.length > 0;
 }
 

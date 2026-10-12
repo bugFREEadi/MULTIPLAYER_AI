@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { clearComposerDraftsForSignedInUser } from "@/lib/composer-draft";
 import { cn } from "@/lib/utils";
 
 function initials(name: string) {
@@ -85,6 +86,7 @@ export function UserAccountMenu() {
     if (signingOut) return;
     setSigningOut(true);
     try {
+      await clearComposerDraftsForSignedInUser();
       await signOut({ redirectUrl: "/sign-in" });
     } catch {
       setSigningOut(false);

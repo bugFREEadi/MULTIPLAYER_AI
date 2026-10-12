@@ -312,34 +312,47 @@ export async function listSessionsForActor(actor: ActorContext) {
     return true;
   });
 
+  const described = visible.map((session) => {
+    const known = accessById.get(session.id);
+    const member = metaBySession.get(session.id);
+    const source =
+      known?.source ??
+      (member?.isGuest ? "guest" : member ? "member" : "team");
+    const role = known?.role ?? member?.role ?? "observer";
+    const generalAccess = known?.generalAccess || session.generalAccess;
+    return {
+      session,
+      source,
+      role,
+      generalAccess,
+      explicitMember: known?.explicitMember ?? Boolean(member && !member.isGuest),
+      ownerName: known?.ownerName ?? null,
+      lastActivity: known?.lastActivity ?? null,
+    };
+  });
+
   const unreadCounts = await unreadCountsForUser(
     actor.user.id,
-    visible.map((session) => session.id)
+    described
+      .filter((row) => row.source === "member")
+      .map((row) => row.session.id)
   );
 
   return {
-    sessions: visible.map((session) => {
-      const known = accessById.get(session.id);
-      const member = metaBySession.get(session.id);
-      const source =
-        known?.source ??
-        (member?.isGuest ? "guest" : member ? "member" : "team");
-      const role = known?.role ?? member?.role ?? "observer";
-      const generalAccess = known?.generalAccess || session.generalAccess;
-      return {
-        ...session,
-        generalAccess,
-        access: {
-          source,
-          role,
-          generalAccess,
-          explicitMember: known?.explicitMember ?? Boolean(member && !member.isGuest),
-          ownerName: known?.ownerName ?? null,
-          lastActivity: known?.lastActivity ?? null,
-        },
-        unreadCount: unreadCounts.get(session.id) ?? 0,
-      };
-    }),
+    sessions: described.map((row) => ({
+      ...row.session,
+      generalAccess: row.generalAccess,
+      access: {
+        source: row.source,
+        role: row.role,
+        generalAccess: row.generalAccess,
+        explicitMember: row.explicitMember,
+        ownerName: row.ownerName,
+        lastActivity: row.lastActivity,
+      },
+      unreadCount:
+        row.source === "member" ? (unreadCounts.get(row.session.id) ?? 0) : 0,
+    })),
     workspace: {
       id: org.id,
       name: org.name,

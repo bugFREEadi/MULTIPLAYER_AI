@@ -36,6 +36,14 @@ function sqlRows<T>(result: unknown): T[] {
   return Array.isArray(rows) ? (rows as T[]) : [];
 }
 
+export async function deleteSessionReadMarker(sessionId: string, userId: string) {
+  await db.execute(sql`
+    delete from session_read_markers
+    where session_id = ${sessionId}::uuid
+      and user_id = ${userId}::uuid
+  `);
+}
+
 export async function getLastReadSeq(
   sessionId: string,
   userId: string

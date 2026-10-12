@@ -115,8 +115,12 @@ export async function searchVisibleEvents(
 
   const listed = await listSessionsForActor(actor);
   const sessionIds = (
-    listed.sessions as Array<{ id?: string }>
+    listed.sessions as Array<{ id?: string; access?: { source?: string } }>
   )
+    .filter((session) => {
+      const source = session.access?.source;
+      return source === "member" || source === "team";
+    })
     .map((session) => session.id)
     .filter((id): id is string => Boolean(id));
   if (sessionIds.length === 0) return [];

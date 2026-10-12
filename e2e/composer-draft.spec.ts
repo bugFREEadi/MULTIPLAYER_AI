@@ -275,3 +275,60 @@ test("a completed session stays blocked and does not send the draft", async () =
   await expect(box).toHaveValue(privateSentence);
   expect(await userMessageCount(sessionId)).toBe(before);
 });
+
+test("a draft longer than 20,000 characters is stored at 20,000", async () => {
+  await owner.goto(`/sessions/${sessionId}`);
+  const box = composer(owner);
+  await expect(box).toBeEditable({ timeout: 25000 });
+  const before = await userMessageCount(sessionId);
+  const long = `${"a".repeat(20_000)}b`;
+  await box.fill(long);
+  await expect.poll(() => storedDraft(owner, ownerUserId, sessionId)).toHaveLength(20_000);
+
+  await owner.reload();
+  await expect(box).toBeEditable({ timeout: 25000 });
+  await expect(box).toHaveValue("a".repeat(20_000));
+  expect(await userMessageCount(sessionId)).toBe(before);
+});
+
+test("access revoked clears that session's draft", async () => {
+  await sql`
+    update sessions set controller_user_id = ${mateUserId}::uuid
+    where id = ${sessionId}::uuid
+  `;
+  await mate.goto(`/sessions/${sessionId}`);
+  await expect(mate.getByTestId("session-live-status")).toHaveAttribute("data-state", "live", {
+    timeout: 20000,
+  });
+  const box = composer(mate);
+  await expect(box).toBeEditable({ timeout: 25000 });
+  const leaving = `Leaving draft ${stamp}`;
+  await box.fill(leaving);
+  await expect.poll(() => storedDraft(mate, mateUserId, sessionId)).toBe(leaving);
+
+  const before = await eventCount(sessionId);
+  const removed = await owner.request.delete(`/api/sessions/${sessionId}/members/${mateUserId}`);
+  expect(removed.ok(), await removed.text()).toBeTruthy();
+  await expect(mate).toHaveURL(/\/sessions\?.*removed=/, { timeout: 20000 });
+  expect(await storedDraft(mate, mateUserId, sessionId)).toBeNull();
+  expect(await eventCount(sessionId)).toBe(before + 1);
+});
+
+test("sign-out clears this user's draft keys", async () => {
+  const otherUser = "00000000-0000-4000-8000-0000000000aa";
+  await owner.goto("/sessions");
+  await owner.evaluate(
+    ({ ownerUserId: uid, other }) => {
+      window.localStorage.setItem(`mp-composer-draft:${uid}:extra-session`, "owner extra");
+      window.localStorage.setItem(`mp-composer-draft:${other}:extra-session`, "other account");
+    },
+    { ownerUserId, other: otherUser }
+  );
+  await owner.getByTestId("account-switcher").click();
+  await owner.getByTestId("account-menu-sign-out").click();
+  await expect(owner).toHaveURL(/sign-in/, { timeout: 20000 });
+  const keys = await owner.evaluate(() =>
+    Object.keys(window.localStorage).filter((key) => key.startsWith("mp-composer-draft:"))
+  );
+  expect(keys).toEqual([`mp-composer-draft:${otherUser}:extra-session`]);
+});

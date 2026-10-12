@@ -20,6 +20,7 @@ import {
 import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
 import { appendSessionEvent } from "@/lib/sessions/events";
+import { deleteSessionReadMarker } from "@/lib/sessions/read-marker";
 import {
   createOrgInvite,
   listOrgInvites,
@@ -519,6 +520,7 @@ export async function removeOrgMember(opts: {
           eq(sessionMembers.userId, opts.targetUserId)
         )
       );
+    await deleteSessionReadMarker(row.sessionId, opts.targetUserId);
   }
 
   await db

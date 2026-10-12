@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuth, useClerk, useUser } from "@clerk/nextjs";
+import { clearComposerDraftsForSignedInUser } from "@/lib/composer-draft";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -145,6 +146,7 @@ export default function OrgInviteClient({ token }: { token: string }) {
   async function onSignOutForInvite() {
     setSigningOut(true);
     try {
+      await clearComposerDraftsForSignedInUser();
       await signOut({ redirectUrl });
     } catch {
       setSigningOut(false);

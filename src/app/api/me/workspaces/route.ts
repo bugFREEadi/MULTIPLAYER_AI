@@ -13,6 +13,7 @@ export async function GET() {
     const workspaces = await listUserWorkspaces(user.id, active.org.id);
     return Response.json(
       {
+        userId: user.id,
         activeOrgId: active.org.id,
         workspaces,
       },
