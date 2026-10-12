@@ -1,9 +1,16 @@
 "use client";
 
-import { ArrowUpRight, MessagesSquare, Plus } from "lucide-react";
+import { ArrowUpRight, MessagesSquare, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { PageHeader } from "@/components/page-header";
 import { useToast } from "@/components/app-toast";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +72,24 @@ type CustomTemplateInfo = {
 };
 
 type ListFilter = "all" | "private" | "team" | "mine" | "unread";
+
+type EventSearchHit = {
+  eventId: string;
+  sessionId: string;
+  sessionTitle: string;
+  author: string;
+  createdAt: string;
+  snippet: string;
+};
+
+function formatSearchTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
 
 function sessionInView(
   session: SessionRow,
@@ -161,6 +186,12 @@ export default function SessionsPageClient() {
   const [workspace, setWorkspace] = useState<WorkspaceMeta>(null);
   const [listTab, setListTab] = useState<"shared" | "all">("all");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
+  const [searchText, setSearchText] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<EventSearchHit[] | null>(
+    null
+  );
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [whoCanSee, setWhoCanSee] = useState<"private" | "team">("team");
   const teamList = workspace?.kind === "team";
   const unreadSessionCount = useMemo(
@@ -177,6 +208,38 @@ export default function SessionsPageClient() {
     if (listFilter !== "unread") return filtered;
     return [...filtered].sort((a, b) => activityTime(b) - activityTime(a));
   }, [sessions, listTab, listFilter, teamList]);
+
+  async function onSearch(event: FormEvent) {
+    event.preventDefault();
+    const q = searchText.trim();
+    if (!q) {
+      setSearchResults(null);
+      setSearchError(null);
+      return;
+    }
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const res = await fetch(`/api/sessions/search?q=${encodeURIComponent(q)}`, {
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => null)) as {
+        results?: EventSearchHit[];
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setSearchResults(null);
+        setSearchError(data?.error ?? `Search failed (${res.status})`);
+        return;
+      }
+      setSearchResults(data?.results ?? []);
+    } catch {
+      setSearchResults(null);
+      setSearchError("Search failed");
+    } finally {
+      setSearching(false);
+    }
+  }
 
   const loadSessions = useCallback(async () => {
     setError(null);
@@ -719,6 +782,78 @@ export default function SessionsPageClient() {
         {!loading &&
         (workspace?.kind === "team" || workspace?.kind === "personal") ? (
           <div className="space-y-3">
+            <form onSubmit={onSearch} className="flex flex-wrap items-center gap-2">
+              <label className="relative min-w-[16rem] flex-1">
+                <span className="sr-only">Search messages</span>
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#5C5A55]"
+                />
+                <input
+                  data-testid="event-search"
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  placeholder="Search messages"
+                  className="h-10 w-full rounded-[6px] border border-[#E6E2D9] bg-white pr-3 pl-9 text-sm text-[#141414] outline-none placeholder:text-[#8A8780]"
+                />
+              </label>
+              <button
+                type="submit"
+                data-testid="event-search-submit"
+                disabled={searching}
+                className="rounded-[6px] border border-transparent bg-[#EFEBE3] px-3 py-1.5 text-sm font-medium text-[#141414] disabled:opacity-60"
+              >
+                {searching ? "Searching…" : "Search"}
+              </button>
+            </form>
+            {searchError ? (
+              <p className="text-sm text-[#B42318]" data-testid="event-search-error">
+                {searchError}
+              </p>
+            ) : null}
+            {searchResults ? (
+              searchResults.length === 0 ? (
+                <p className="text-sm text-[#5C5A55]" data-testid="event-search-empty">
+                  No matching events.
+                </p>
+              ) : (
+                <ul className="space-y-2" data-testid="event-search-results">
+                  {searchResults.map((hit) => (
+                    <li key={hit.eventId}>
+                      <Link
+                        href={`/sessions/${hit.sessionId}`}
+                        data-testid="event-search-row"
+                        className="app-card block px-4 py-3"
+                      >
+                        <span className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium text-[#141414]">
+                            {hit.sessionTitle}
+                          </span>
+                          <span
+                            className="text-xs text-[#5C5A55]"
+                            data-testid="event-search-time"
+                          >
+                            {formatSearchTime(hit.createdAt)}
+                          </span>
+                        </span>
+                        <span
+                          className="mt-1 block text-xs text-[#5C5A55]"
+                          data-testid="event-search-author"
+                        >
+                          {hit.author}
+                        </span>
+                        <span
+                          className="mt-1 block text-sm text-[#141414]"
+                          data-testid="event-search-snippet"
+                        >
+                          {hit.snippet}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : null}
             {workspace.kind === "team" ? (
               <>
                 <p className="text-sm text-[#5C5A55]" data-testid="session-access-note">
