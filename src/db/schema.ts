@@ -672,3 +672,28 @@ export const adminSessionViews = pgTable(
       .notNull(),
   }
 );
+
+/**
+ * Per-user read cursor. A missing row means no unread badge.
+ * Not session_events, and not included in the session audit CSV.
+ * The check and cascade FKs live in drizzle/0020_session_read_markers.sql.
+ */
+export const sessionReadMarkers = pgTable(
+  "session_read_markers",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    lastReadSeq: integer("last_read_seq").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sessionId, table.userId] }),
+    index("session_read_markers_user_id_idx").on(table.userId),
+  ]
+);

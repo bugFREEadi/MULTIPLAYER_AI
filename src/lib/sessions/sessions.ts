@@ -8,6 +8,7 @@ import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
 import { seedRelatedContextEvent } from "@/lib/context-spine";
 import { signalSessionAccess } from "@/lib/realtime";
 import { appendSessionEvent } from "@/lib/sessions/events";
+import { unreadCountsForUser } from "@/lib/sessions/read-marker";
 import { isGuestClerkId } from "@/lib/guest-auth";
 import {
   getOrgSessionTemplate,
@@ -229,6 +230,7 @@ export async function listSessionsForActor(actor: ActorContext) {
             ownerName: null,
             lastActivity: null,
           },
+          unreadCount: 0,
         },
       ],
     };
@@ -310,6 +312,11 @@ export async function listSessionsForActor(actor: ActorContext) {
     return true;
   });
 
+  const unreadCounts = await unreadCountsForUser(
+    actor.user.id,
+    visible.map((session) => session.id)
+  );
+
   return {
     sessions: visible.map((session) => {
       const known = accessById.get(session.id);
@@ -330,6 +337,7 @@ export async function listSessionsForActor(actor: ActorContext) {
           ownerName: known?.ownerName ?? null,
           lastActivity: known?.lastActivity ?? null,
         },
+        unreadCount: unreadCounts.get(session.id) ?? 0,
       };
     }),
     workspace: {

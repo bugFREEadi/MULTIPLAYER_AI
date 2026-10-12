@@ -6,6 +6,7 @@ import {
   maybeRecordTeamAdminView,
 } from "@/lib/sessions/admin-access-log";
 import { canManageShare } from "@/lib/sessions/session-access";
+import { getLastReadSeq } from "@/lib/sessions/read-marker";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 import { db } from "@/db";
 import { orgs } from "@/db/schema";
@@ -43,6 +44,10 @@ export async function GET(request: Request, context: RouteContext) {
       isGuestMembership: Boolean(membership.isGuest),
       isExternalMembership: Boolean(membership.isExternal),
     });
+    const readMarker =
+      access.source === "member" && access.explicit && !access.explicit.isGuest
+        ? { lastReadSeq: await getLastReadSeq(id, actor.user.id) }
+        : null;
 
     return Response.json({
       session,
@@ -61,6 +66,7 @@ export async function GET(request: Request, context: RouteContext) {
         : null,
       actorKind: actor.guestSessionId ? "guest" : "member",
       showFirstSessionHint,
+      readMarker,
       access: {
         source: access.source,
         role: access.role,

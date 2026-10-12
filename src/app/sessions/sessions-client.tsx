@@ -40,6 +40,7 @@ type SessionRow = {
   visibility?: string | null;
   generalAccess?: string | null;
   createdAt: string | null;
+  unreadCount?: number;
   access?: SessionAccessMeta;
 };
 
@@ -822,6 +823,14 @@ export default function SessionsPageClient() {
                           : "🔒"}
                       </span>
                       <StatusBadge status={session.status} />
+                      {session.unreadCount && session.unreadCount > 0 ? (
+                        <span
+                          data-testid="unread-count"
+                          className="rounded-[4px] border border-[#E6E2D9] bg-[#F7F5F0] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[#141414]"
+                        >
+                          {session.unreadCount}
+                        </span>
+                      ) : null}
                       <MetaPill tone="muted">
                         <span data-testid="my-access">
                           {myAccessLabel(session.access?.source, session.access?.role)}

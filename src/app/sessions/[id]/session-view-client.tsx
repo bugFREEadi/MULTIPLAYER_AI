@@ -235,6 +235,40 @@ function roleNoticeStorageKey(sessionId: string) {
   return `mp-role-notice:${sessionId}`;
 }
 
+function unreadHoldKey(sessionId: string) {
+  return `mp-unread-hold:${sessionId}`;
+}
+
+function unreadReloadKey(sessionId: string) {
+  return `mp-unread-reload:${sessionId}`;
+}
+
+function hasUnreadHold(sessionId: string) {
+  try {
+    return sessionStorage.getItem(unreadHoldKey(sessionId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setUnreadHold(sessionId: string) {
+  try {
+    sessionStorage.setItem(unreadHoldKey(sessionId), "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearUnreadHold(sessionId: string) {
+  try {
+    sessionStorage.removeItem(unreadHoldKey(sessionId));
+  } catch {
+    /* ignore */
+  }
+}
+
+const unreadMountTokens = new Map<string, symbol>();
+
 function latestRoleChangeForUser(
   events: SessionEvent[],
   userId: string
@@ -255,10 +289,12 @@ function TimelineItem({
   event,
   className,
   children,
+  showNew = false,
 }: {
   event: SessionEvent;
   className?: string;
   children: ReactNode;
+  showNew?: boolean;
 }) {
   const cat = categorizeTimelineEvent({
     eventType: event.eventType,
@@ -277,6 +313,16 @@ function TimelineItem({
       }}
       className={`${className ?? ""} ${cat.system ? "text-[12px]" : ""}`.trim()}
     >
+      {showNew ? (
+        <div
+          data-testid="unread-divider"
+          className="mb-2 flex items-center gap-2 text-[11px] font-medium text-[#5C5A55]"
+        >
+          <span className="h-px flex-1 bg-[#E6E2D9]" />
+          New
+          <span className="h-px flex-1 bg-[#E6E2D9]" />
+        </div>
+      ) : null}
       <span
         data-testid="timeline-category-pill"
         className="mb-1 inline-flex rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium leading-none"
@@ -700,6 +746,7 @@ export default function SessionViewClient({
   const [permissions, setPermissions] = useState<Permissions | null>(null);
   const [members, setMembers] = useState<SessionMember[]>([]);
   const [events, setEvents] = useState<SessionEvent[]>([]);
+  const [lastReadSeq, setLastReadSeq] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveReady, setLiveReady] = useState(false);
   /** True only after the live route sends `ready`, not when history has loaded. */
@@ -904,6 +951,7 @@ export default function SessionViewClient({
       permissions?: Permissions;
       members?: SessionMember[];
       showFirstSessionHint?: boolean;
+      readMarker?: { lastReadSeq: number | null } | null;
       access?: SessionAccessInfo;
       workspace?: SessionWorkspace | null;
       error?: string;
@@ -936,6 +984,12 @@ export default function SessionViewClient({
     setAccessInfo(detailData.access ?? null);
     setWorkspace(detailData.workspace ?? null);
     setShowFirstSessionHint(Boolean(detailData.showFirstSessionHint));
+    if (
+      detailData.access?.source === "member" &&
+      hasUnreadHold(sessionId)
+    ) {
+      setLastReadSeq(detailData.readMarker?.lastReadSeq ?? null);
+    }
 
     const branchesRes = await fetch(`/api/sessions/${sessionId}/branches`);
     if (branchesRes.ok) {
@@ -944,6 +998,64 @@ export default function SessionViewClient({
       };
       setChildBranches(branchesData.branches ?? []);
     }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (accessInfo?.source !== "member") return;
+    if (hasUnreadHold(sessionId)) return;
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch(`/api/sessions/${sessionId}/read-marker`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "read" }),
+      });
+      if (!res.ok || cancelled || hasUnreadHold(sessionId)) return;
+      const data = (await res.json().catch(() => null)) as {
+        lastReadSeq?: number;
+      } | null;
+      if (cancelled || hasUnreadHold(sessionId)) return;
+      if (typeof data?.lastReadSeq === "number") {
+        setLastReadSeq(data.lastReadSeq);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessInfo?.source, sessionId]);
+
+  useEffect(() => {
+    const token = Symbol();
+    unreadMountTokens.set(sessionId, token);
+    const reloadKey = unreadReloadKey(sessionId);
+    try {
+      sessionStorage.removeItem(reloadKey);
+    } catch {
+      /* ignore */
+    }
+    const onBeforeUnload = () => {
+      try {
+        sessionStorage.setItem(reloadKey, "1");
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      queueMicrotask(() => {
+        if (unreadMountTokens.get(sessionId) !== token) return;
+        try {
+          if (sessionStorage.getItem(reloadKey) === "1") {
+            sessionStorage.removeItem(reloadKey);
+            return;
+          }
+          sessionStorage.removeItem(unreadHoldKey(sessionId));
+        } catch {
+          /* ignore */
+        }
+      });
+    };
   }, [sessionId]);
 
   const loadEvents = useCallback(
@@ -1406,6 +1518,13 @@ export default function SessionViewClient({
     () => filterVisibleTimelineEvents(displayEvents),
     [displayEvents]
   );
+  const unreadDividerSeq = useMemo(() => {
+    if (lastReadSeq == null) return null;
+    return (
+      visibleEvents.find((event) => event.sequenceNumber > lastReadSeq)
+        ?.sequenceNumber ?? null
+    );
+  }, [lastReadSeq, visibleEvents]);
 
   const replayPendingDecisions = useMemo(
     () => pendingCheckpointsFromEvents(displayEvents),
@@ -2200,6 +2319,35 @@ export default function SessionViewClient({
     }
   }
 
+  async function markUnreadFrom(sequenceNumber: number) {
+    setUnreadHold(sessionId);
+    setLastReadSeq(sequenceNumber - 1);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/read-marker`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "unread", sequenceNumber }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        lastReadSeq?: number;
+      } | null;
+      if (!res.ok) {
+        clearUnreadHold(sessionId);
+        setLastReadSeq(null);
+        toast(data?.error ?? "Could not mark this unread", { tone: "error" });
+        return;
+      }
+      if (typeof data?.lastReadSeq === "number") {
+        setLastReadSeq(data.lastReadSeq);
+      }
+    } catch {
+      clearUnreadHold(sessionId);
+      setLastReadSeq(null);
+      toast("Could not mark this unread", { tone: "error" });
+    }
+  }
+
   async function confirmRemoveMember(member: SessionMember) {
     setRemovingUserId(member.userId);
     try {
@@ -2930,7 +3078,7 @@ export default function SessionViewClient({
                     event.eventType.startsWith("control_")
                   ) {
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col items-center gap-1 py-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col items-center gap-1 py-1">
                         <p
                           data-testid={
                             event.eventType.startsWith("control_")
@@ -2961,7 +3109,7 @@ export default function SessionViewClient({
                     const brief = mockDisplay(eventContent(event));
 
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="handoff-brief-card"
                           className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2995,7 +3143,7 @@ export default function SessionViewClient({
                       ? event.payload.recalled_facts
                       : [];
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="manager-brief-card"
                           className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -3035,7 +3183,7 @@ export default function SessionViewClient({
                   if (event.eventType === "delegation_synthesis") {
                     const synth = mockDisplay(eventContent(event));
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="delegation-synthesis-card"
                           className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -3073,7 +3221,7 @@ export default function SessionViewClient({
                         : "Policy";
 
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="checkpoint-card"
                           className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-5 py-4 text-sm text-[var(--foreground)]"
@@ -3132,7 +3280,7 @@ export default function SessionViewClient({
 
                   if (event.eventType === "suggestion") {
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-dashed border-[var(--warn-border)] bg-[var(--warn-bg)] px-5 py-3.5 text-sm text-[var(--foreground)]">
                           <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
                             Suggestion · #{event.sequenceNumber}
@@ -3186,7 +3334,7 @@ export default function SessionViewClient({
                       })()
                     : "AI";
                   return (
-                    <TimelineItem key={event.id} event={event} className="group list-none">
+                    <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="group list-none">
                       <ChatBubble variant={bubbleVariant}>
                         <ChatBubbleAvatar
                           fallback={avatarFallback}
@@ -3219,6 +3367,20 @@ export default function SessionViewClient({
                               <span className="text-[10px] text-[var(--text-tertiary)]">
                                 mock
                               </span>
+                            ) : null}
+                            {(event.eventType === "user_message" ||
+                              event.eventType === "agent_message") &&
+                            accessInfo?.source === "member" ? (
+                              <button
+                                type="button"
+                                data-testid={`mark-unread-${event.sequenceNumber}`}
+                                onClick={() =>
+                                  void markUnreadFrom(event.sequenceNumber)
+                                }
+                                className="ml-0.5 rounded px-1 py-px opacity-0 transition-opacity group-hover:opacity-100 hover:text-[var(--foreground)]"
+                              >
+                                Mark unread
+                              </button>
                             ) : null}
                             {canBranch ? (
                               <button
