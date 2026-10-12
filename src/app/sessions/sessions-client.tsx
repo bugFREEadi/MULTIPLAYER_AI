@@ -64,19 +64,29 @@ type CustomTemplateInfo = {
   slug: string;
 };
 
+type ListFilter = "all" | "private" | "team" | "mine" | "unread";
+
 function sessionInView(
   session: SessionRow,
   listTab: "shared" | "all",
-  listFilter: "all" | "private" | "team" | "mine",
+  listFilter: ListFilter,
   team: boolean
 ) {
-  if (!team) return true;
+  const unread = (session.unreadCount ?? 0) > 0;
+  if (!team) return listFilter === "unread" ? unread : true;
   if (listTab === "shared" && session.access?.source !== "member") return false;
+  if (listFilter === "unread") return unread;
   const general = session.access?.generalAccess;
   if (listFilter === "private" && general !== "private") return false;
   if (listFilter === "team" && general !== "team") return false;
   if (listFilter === "mine" && session.access?.role !== "owner") return false;
   return true;
+}
+
+function activityTime(session: SessionRow) {
+  const raw = session.access?.lastActivity ?? session.createdAt;
+  const time = raw ? new Date(raw).getTime() : 0;
+  return Number.isFinite(time) ? time : 0;
 }
 
 function listControlClass(active: boolean) {
@@ -150,18 +160,23 @@ export default function SessionsPageClient() {
   );
   const [workspace, setWorkspace] = useState<WorkspaceMeta>(null);
   const [listTab, setListTab] = useState<"shared" | "all">("all");
-  const [listFilter, setListFilter] = useState<"all" | "private" | "team" | "mine">(
-    "all"
-  );
+  const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [whoCanSee, setWhoCanSee] = useState<"private" | "team">("team");
   const teamList = workspace?.kind === "team";
-  const visibleSessions = useMemo(
+  const unreadSessionCount = useMemo(
     () =>
       sessions.filter((session) =>
-        sessionInView(session, listTab, listFilter, teamList)
-      ),
-    [sessions, listTab, listFilter, teamList]
+        sessionInView(session, listTab, "unread", teamList)
+      ).length,
+    [sessions, listTab, teamList]
   );
+  const visibleSessions = useMemo(() => {
+    const filtered = sessions.filter((session) =>
+      sessionInView(session, listTab, listFilter, teamList)
+    );
+    if (listFilter !== "unread") return filtered;
+    return [...filtered].sort((a, b) => activityTime(b) - activityTime(a));
+  }, [sessions, listTab, listFilter, teamList]);
 
   const loadSessions = useCallback(async () => {
     setError(null);
@@ -701,54 +716,71 @@ export default function SessionsPageClient() {
           </div>
         ) : null}
 
-        {!loading && workspace?.kind === "team" ? (
+        {!loading &&
+        (workspace?.kind === "team" || workspace?.kind === "personal") ? (
           <div className="space-y-3">
-            <p className="text-sm text-[#5C5A55]" data-testid="session-access-note">
-              {SESSION_LIST_ACCESS_NOTE}
-            </p>
-            <div className="flex flex-wrap gap-2" data-testid="session-list-tabs">
-              <button
-                type="button"
-                data-testid="tab-shared-with-me"
-                className={listControlClass(listTab === "shared")}
-                data-active={listTab === "shared"}
-                aria-pressed={listTab === "shared"}
-                onClick={() => setListTab("shared")}
-              >
-                Shared with me
-              </button>
-              <button
-                type="button"
-                data-testid="tab-all-team-sessions"
-                className={listControlClass(listTab === "all")}
-                data-active={listTab === "all"}
-                aria-pressed={listTab === "all"}
-                onClick={() => setListTab("all")}
-              >
-                All team sessions
-              </button>
-            </div>
+            {workspace.kind === "team" ? (
+              <>
+                <p className="text-sm text-[#5C5A55]" data-testid="session-access-note">
+                  {SESSION_LIST_ACCESS_NOTE}
+                </p>
+                <div className="flex flex-wrap gap-2" data-testid="session-list-tabs">
+                  <button
+                    type="button"
+                    data-testid="tab-shared-with-me"
+                    className={listControlClass(listTab === "shared")}
+                    data-active={listTab === "shared"}
+                    aria-pressed={listTab === "shared"}
+                    onClick={() => setListTab("shared")}
+                  >
+                    Shared with me
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tab-all-team-sessions"
+                    className={listControlClass(listTab === "all")}
+                    data-active={listTab === "all"}
+                    aria-pressed={listTab === "all"}
+                    onClick={() => setListTab("all")}
+                  >
+                    All team sessions
+                  </button>
+                </div>
+              </>
+            ) : null}
             <div className="flex flex-wrap gap-2" data-testid="session-list-filters">
-              {(
-                [
-                  ["all", "All"],
-                  ["private", "Private"],
-                  ["team", "Team"],
-                  ["mine", "Mine"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`filter-${id}`}
-                  className={listControlClass(listFilter === id)}
-                  data-active={listFilter === id}
-                  aria-pressed={listFilter === id}
-                  onClick={() => setListFilter(id)}
-                >
-                  {label}
-                </button>
-              ))}
+              {workspace.kind === "team"
+                ? (
+                    [
+                      ["all", "All"],
+                      ["private", "Private"],
+                      ["team", "Team"],
+                      ["mine", "Mine"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`filter-${id}`}
+                      className={listControlClass(listFilter === id)}
+                      data-active={listFilter === id}
+                      aria-pressed={listFilter === id}
+                      onClick={() => setListFilter(id)}
+                    >
+                      {label}
+                    </button>
+                  ))
+                : null}
+              <button
+                type="button"
+                data-testid="filter-unread"
+                className={listControlClass(listFilter === "unread")}
+                data-active={listFilter === "unread"}
+                aria-pressed={listFilter === "unread"}
+                onClick={() => setListFilter("unread")}
+              >
+                Unread {unreadSessionCount}
+              </button>
             </div>
           </div>
         ) : null}
@@ -802,7 +834,11 @@ export default function SessionsPageClient() {
               className="app-card border-dashed border-[var(--border)] px-6 py-16 text-center"
               data-testid="sessions-filter-empty"
             >
-              <p className="text-sm text-[#5C5A55]">No sessions in this view</p>
+              <p className="text-sm text-[#5C5A55]">
+                {listFilter === "unread"
+                  ? "No unread sessions."
+                  : "No sessions in this view"}
+              </p>
             </div>
           ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -823,7 +859,9 @@ export default function SessionsPageClient() {
                           : "🔒"}
                       </span>
                       <StatusBadge status={session.status} />
-                      {session.unreadCount && session.unreadCount > 0 ? (
+                      {session.access?.source !== "guest" &&
+                      session.unreadCount &&
+                      session.unreadCount > 0 ? (
                         <span
                           data-testid="unread-count"
                           className="rounded-[4px] border border-[#E6E2D9] bg-[#F7F5F0] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[#141414]"
