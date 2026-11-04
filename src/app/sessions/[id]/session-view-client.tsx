@@ -979,9 +979,18 @@ export default function SessionViewClient({
 
   const refreshMembership = useCallback(async () => {
     if (leavingWorkspaceRef.current) return;
-    const detailRes = await fetch(`/api/sessions/${sessionId}`, {
+    let detailRes = await fetch(`/api/sessions/${sessionId}`, {
       cache: "no-store",
     });
+    if (detailRes.status === 401) {
+      // Right after a full navigation the browser can still carry a session
+      // cookie that Clerk is about to refresh. One short retry covers that
+      // window instead of leaving the page on "Unauthorized".
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      detailRes = await fetch(`/api/sessions/${sessionId}`, {
+        cache: "no-store",
+      });
+    }
     const detailData = (await detailRes.json().catch(() => null)) as {
       session?: SessionDetail;
       membership?: Membership;
