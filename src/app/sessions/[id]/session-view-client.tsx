@@ -420,6 +420,26 @@ function eventContent(event: SessionEvent): string {
   if (event.eventType === "agent_tool_call") {
     const tool =
       typeof payload.tool_name === "string" ? payload.tool_name : "tool";
+    const result =
+      payload.result && typeof payload.result === "object"
+        ? (payload.result as Record<string, unknown>)
+        : null;
+    if (result) {
+      const issue =
+        result.issue && typeof result.issue === "object"
+          ? (result.issue as Record<string, unknown>)
+          : null;
+      if (result.ok === true && issue && typeof issue.identifier === "string") {
+        const url = typeof issue.url === "string" ? issue.url : "";
+        const title = typeof issue.title === "string" ? issue.title : "";
+        return `Created Linear issue ${issue.identifier}${title ? `: ${title}` : ""}${
+          url ? ` (${url})` : ""
+        }`;
+      }
+      if (result.ok === false && typeof result.error === "string") {
+        return `The ${tool} request was approved but failed: ${result.error}`;
+      }
+    }
     return `[tool_call] ${tool}`;
   }
   if (event.eventType === "role_change") {
@@ -4265,7 +4285,20 @@ export default function SessionViewClient({
                 onToggle={() => togglePanel("template")}
               >
                 {showRelatedContext ? (
-                  <RelatedContextPanel events={displayEvents} />
+                  <RelatedContextPanel
+                    events={displayEvents}
+                    sessionId={sessionId}
+                    sessionTitle={session?.title ?? null}
+                    canRequestIssue={
+                      Boolean(permissions?.canRaiseManualCheckpoint) &&
+                      session?.status !== "completed" &&
+                      !isReplaying
+                    }
+                    paused={sessionPaused}
+                    onRequested={async () => {
+                      await loadEvents(0);
+                    }}
+                  />
                 ) : null}
                 {hasOrgCustomTemplate ? (
                   <CustomTemplatePanels

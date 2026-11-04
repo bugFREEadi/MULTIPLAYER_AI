@@ -6,11 +6,15 @@ import "server-only";
  */
 import { appendSessionEvent } from "@/lib/sessions/events";
 import type { SessionTemplateId } from "@/lib/sessions/session-templates";
-import { getGithubAccessToken } from "@/lib/tool-mesh";
+import { getGithubAccessToken, getToolPermissionForName } from "@/lib/tool-mesh";
+import { ConnectorError } from "@/lib/connectors/core";
+import { searchLinearIssues } from "@/lib/connectors/linear";
+import { searchNotionPages } from "@/lib/connectors/notion";
 import {
   extractSearchKeywords,
   type RelatedContextItem,
   type RelatedContextPayload,
+  type RelatedContextSourceResult,
 } from "@/lib/context-spine-shared";
 
 export type { RelatedContextItem, RelatedContextPayload };
@@ -125,6 +129,7 @@ export async function searchGithubRelatedContext(opts: {
       kind: issue.pull_request ? ("pull_request" as const) : ("issue" as const),
       id: issue.id,
       number: issue.number,
+      identifier: null,
       title: issue.title,
       url: issue.html_url,
       repo: repoFromUrl(issue.repository_url),
@@ -154,6 +159,58 @@ export async function searchGithubRelatedContext(opts: {
 }
 
 /**
+ * Linear / Notion reads at session creation. They run only when the
+ * connector is connected and its Tool Mesh permission is Allowed: a read
+ * cannot wait for a checkpoint while a session is being created.
+ */
+async function searchConnectorRelatedContext(opts: {
+  orgId: string;
+  source: "linear" | "notion";
+  keywords: string[];
+  limit: number;
+}): Promise<{ items: RelatedContextItem[]; result: RelatedContextSourceResult }> {
+  const { tool, permission } = await getToolPermissionForName(opts.orgId, opts.source);
+  if (!tool || tool.status !== "active") {
+    return { items: [], result: { source: opts.source, status: "not_connected" } };
+  }
+  if (permission !== "allowed") {
+    return {
+      items: [],
+      result: {
+        source: opts.source,
+        status: "not_allowed",
+        detail:
+          permission === "restricted"
+            ? "Restricted in Tool Mesh"
+            : "Needs a checkpoint, so it is skipped at creation",
+      },
+    };
+  }
+  try {
+    const items =
+      opts.source === "linear"
+        ? await searchLinearIssues({ orgId: opts.orgId, keywords: opts.keywords, limit: opts.limit })
+        : await searchNotionPages({ orgId: opts.orgId, keywords: opts.keywords, limit: opts.limit });
+    return {
+      items,
+      result: { source: opts.source, status: items.length === 0 ? "empty" : "ok" },
+    };
+  } catch (error) {
+    if (error instanceof ConnectorError && error.kind === "not_connected") {
+      return { items: [], result: { source: opts.source, status: "not_connected" } };
+    }
+    return {
+      items: [],
+      result: {
+        source: opts.source,
+        status: "error",
+        detail: error instanceof Error ? error.message : "Request failed",
+      },
+    };
+  }
+}
+
+/**
  * Fetch-at-creation context spine for templated sessions.
  * Always writes a related_context event (even when empty / not connected)
  * so the UI can show a stable empty state.
@@ -169,15 +226,38 @@ export async function seedRelatedContextEvent(opts: {
     orgId: opts.orgId,
     subject: opts.subject,
   });
+  const keywords = result.keywords;
+  const [linear, notion] = testStub
+    ? [null, null]
+    : await Promise.all([
+        searchConnectorRelatedContext({ orgId: opts.orgId, source: "linear", keywords, limit: 6 }),
+        searchConnectorRelatedContext({ orgId: opts.orgId, source: "notion", keywords, limit: 6 }),
+      ]);
+
+  const sources: RelatedContextSourceResult[] = [
+    { source: "github", status: result.status, detail: result.detail },
+    ...(linear ? [linear.result] : []),
+    ...(notion ? [notion.result] : []),
+  ];
+  const items = [...result.items, ...(linear?.items ?? []), ...(notion?.items ?? [])];
+  const overall: RelatedContextPayload["status"] =
+    items.length > 0
+      ? "ok"
+      : sources.some((s) => s.status === "error")
+        ? "error"
+        : sources.every((s) => s.status === "not_connected")
+          ? "not_connected"
+          : "empty";
 
   const payload: RelatedContextPayload = {
     template: opts.templateId,
     subject: opts.subject,
-    keywords: result.keywords,
+    keywords,
     source: "github",
-    status: result.status,
-    detail: result.detail,
-    items: result.items,
+    status: overall,
+    detail: overall === "not_connected" ? result.detail : undefined,
+    sources,
+    items,
     fetched_at: new Date().toISOString(),
   };
 

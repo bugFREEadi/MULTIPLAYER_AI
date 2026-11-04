@@ -158,7 +158,7 @@ export async function generateHandoffBrief(opts: {
     summary = `${MOCK_HANDOFF_PREFIX}\n${summary}`;
   }
 
-  return appendSessionEvent({
+  const brief = await appendSessionEvent({
     sessionId: opts.sessionId,
     eventType: "handoff_brief",
     actorId: opts.actorId,
@@ -174,6 +174,29 @@ export async function generateHandoffBrief(opts: {
     tokenUsage,
     costUsd,
   });
+  await notifySlackHandoffReady(opts.sessionId);
+  return brief;
+}
+
+/** Outbound Slack notice (connector #16). Never throws. */
+async function notifySlackHandoffReady(sessionId: string) {
+  try {
+    const [row] = await db
+      .select({ orgId: sessions.orgId, title: sessions.title })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .limit(1);
+    if (!row?.orgId) return;
+    const { sendSlackNotification } = await import("@/lib/connectors/slack");
+    await sendSlackNotification({
+      orgId: row.orgId,
+      kind: "handoff_ready",
+      sessionId,
+      sessionTitle: row.title,
+    });
+  } catch {
+    // A failed notice never blocks the brief.
+  }
 }
 
 /** Active sessions eligible for scheduled handoffs. */

@@ -181,7 +181,7 @@ export async function raiseCheckpoint(opts: {
   sourceEventId?: string | null;
 }): Promise<SessionEventRow> {
   const { match } = opts;
-  return appendSessionEvent({
+  const event = await appendSessionEvent({
     sessionId: opts.sessionId,
     eventType: "checkpoint_raised",
     actorId: opts.actorId,
@@ -197,6 +197,32 @@ export async function raiseCheckpoint(opts: {
       status: "pending",
     },
   });
+  await notifySlackCheckpointWaiting(opts.sessionId);
+  return event;
+}
+
+/**
+ * Outbound Slack notice (connector #16). Loaded lazily to keep the
+ * connectors → tool mesh → checkpoints import chain acyclic. Never throws.
+ */
+async function notifySlackCheckpointWaiting(sessionId: string) {
+  try {
+    const [row] = await db
+      .select({ orgId: sessions.orgId, title: sessions.title })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .limit(1);
+    if (!row?.orgId) return;
+    const { sendSlackNotification } = await import("@/lib/connectors/slack");
+    await sendSlackNotification({
+      orgId: row.orgId,
+      kind: "checkpoint_waiting",
+      sessionId,
+      sessionTitle: row.title,
+    });
+  } catch {
+    // Notification failures never block a checkpoint.
+  }
 }
 
 /**
@@ -319,7 +345,7 @@ export async function resolveCheckpoint(opts: {
   approvedToolEvent: SessionEventRow | null;
 }> {
   const [session] = await db
-    .select({ status: sessions.status })
+    .select({ status: sessions.status, orgId: sessions.orgId })
     .from(sessions)
     .where(eq(sessions.id, opts.sessionId))
     .limit(1);
@@ -396,6 +422,19 @@ export async function resolveCheckpoint(opts: {
       typeof detail.tool_name === "string"
         ? detail.tool_name
         : "tool";
+    // Connector writes carry the pending action; run it now that a human said yes.
+    let connectorResult: Record<string, unknown> | null = null;
+    let connectorArgs: Record<string, unknown> = {};
+    const action = detail.connector_action;
+    if (action && typeof action === "object" && !Array.isArray(action) && session?.orgId) {
+      const { runConnectorAction } = await import("@/lib/connectors/actions");
+      const outcome = await runConnectorAction({
+        orgId: session.orgId,
+        action: action as Record<string, unknown>,
+      });
+      connectorResult = outcome.result;
+      connectorArgs = outcome.args;
+    }
     approvedToolEvent = await appendSessionEvent({
       sessionId: opts.sessionId,
       eventType: "agent_tool_call",
@@ -404,8 +443,9 @@ export async function resolveCheckpoint(opts: {
       payload: {
         tool_call_id: `approved_tool_${Date.now()}`,
         tool_name: toolName,
-        arguments: { approved_via_checkpoint: true },
+        arguments: { approved_via_checkpoint: true, ...connectorArgs },
         checkpoint_event_id: pending.id,
+        ...(connectorResult ? { result: connectorResult } : {}),
       },
     });
   }

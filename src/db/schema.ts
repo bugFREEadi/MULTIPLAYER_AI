@@ -316,6 +316,13 @@ export const connectedTools = pgTable(
     authConfig: jsonb("auth_config").notNull(),
     status: text("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    /** Non-secret connector configuration (migration 0028). */
+    settings: jsonb("settings").notNull().default({}),
+    grantedScopes: text("granted_scopes").array(),
+    lastError: text("last_error"),
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    rateLimitedUntil: timestamp("rate_limited_until", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [
     unique("connected_tools_org_id_tool_name_unique").on(
