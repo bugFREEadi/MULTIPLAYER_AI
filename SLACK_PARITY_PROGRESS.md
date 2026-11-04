@@ -8,7 +8,7 @@ every commit: item, status, commit hash, spec name, notes.
 
 - Branch: `feature/power-user-phase-a` (tracks `origin/feature/power-user-phase-a`).
 - Current phase: **Phase 2 approved and applied locally (2026-11-04).
-  Phase 3 in progress.**
+  Phase 3 built (#19, #2, #16) and reported; waiting on review.**
 - Last commit on the branch: see the commit table below.
 - Backup push done on 2026-11-04: `586d02b..d3eb37f`.
 
@@ -201,7 +201,22 @@ session access rule anywhere; seat filtering happens in the app through
 |---|---|---|---|---|
 | #19 Activity inbox | BUILT | `4b12440` | `activity-inbox` (6/6) | `/activity` page + sidebar item with count. One function `getActivityInbox` (`src/lib/activity/inbox.ts`): session ids from `listSessionsForActor` filtered to `member`/`team`, then four fixed queries (unresolved checkpoints, open suggestions, pending access requests, open task nodes assigned to me) and unread from the same list. Rows: checkpoint (exact `required_role` match, never Observer/Auditor), suggestion (`suggestion.resolve` roles), access request (seat with `members.invite`), task; completed sessions keep unread, lose actions. No message text in any row; excerpts are not stored or returned. Deep link `/sessions/:id#event-<id>` (new `id` on timeline items; bottom-follow pauses once for the anchor). Seatless admin and team member without view get nothing from a private session; guest 403. `GET /api/activity` and `?summary=1`. |
 | #2 Ask | BUILT (MOCK-VERIFIED ONLY for the answer path) | `defe69d` | `ask` (6/6) | `/ask` page + sidebar/palette entry, `POST /api/ask`. One function `askAcrossSessions` (`src/lib/ask/ask.ts`): sessions from `listSessionsForActor` filtered to `member`/`team` (the shared rule; an unseated org admin is `team_admin` on every session, so, as with search, they get no message content); events `user_message`/`agent_message`/`handoff_brief` matched by word, plus `memory_facts` with `status = 'curated'` only (company/team scope of the active workspace, project scope only for readable sessions, personal only for the caller). Sources numbered `[1..n]`, each with session, date, excerpt (via `MessageText`), link to `/sessions/:id#event-<id>` (facts link to the session only). Mock mode: `mode: "demo"`, `answer: null`, note "Answer summaries need a live model.", card headed "Demo response". Live path (`MOCK_AI_RESPONSES=false`, LIVE-UNVERIFIED): soft-lock check via `assertOrgBudgetAllowsNewWork`, one `generateText` call, every sentence must end with `[n]`, otherwise answer dropped to results-only. Per-user limit 20/min (Redis, in-memory fallback) → 429. Questions 3–300 chars → else 400. Guest 403. No `session_events` rows written (spec asserts the count). **Open question**: live cost is returned in the response but has nowhere to persist (budget sums `session_events.cost_usd`, which Ask must not write) — needs a decision, see Phase 3 report. |
-| #16 Connectors (Linear, Slack, Notion) | NOT STARTED | | | |
+| #16 Connectors (Linear, Slack, Notion) | BUILT, **LIVE-UNVERIFIED** (stubbed HTTP + recorded fixtures) | `5d7d6c0` | `connectors` (8/8) | Common interface in `src/lib/connectors/` (`types.ts` registry with scopes/reads/writes, `core.ts` connection lookup + the one HTTP path that records 429 → `rate_limited_until`, 401/403 → `revoked_at`, other failures → `last_error`; `oauth.ts` Linear/Notion sign-in; `linear.ts`, `slack.ts`, `notion.ts`; `actions.ts` checkpointed writes). All three go through `connected_tools` (encrypted `auth_config`, the 0028 columns now mirrored in `schema.ts`) and `agent_tool_permissions`: Restricted turns a tool off everywhere, reads at session creation run only when Allowed, and **writes always raise a checkpoint** (`authorizeToolInvocation({ write: true })`), executed from `resolveCheckpoint` on approve only. **Linear**: issues for related context in the two templates (`incident_response`, `architecture_decision`), create issue from the session panel behind a checkpoint; team key setting. **Slack**: incoming webhook (scope `incoming-webhook`), outbound only, fires on `checkpoint_raised` and `handoff_brief`; default text has no title (toggle off by default) and always a link; per-event toggles; test message. **Notion**: read-only `/v1/search` of pages shared with the integration, for related context. Connect/settings/disconnect/revoke are Owner/Admin only (new routes); revoke calls Linear's revoke endpoint when live. Demo connections (mock mode only) replay fixtures in `src/lib/connectors/fixtures/`; the spec's Slack target is a local webhook receiver. Marketing copy untouched. |
+
+### Connectors: going live (LIVE-UNVERIFIED until these exist)
+
+| Connector | Env vars | Redirect URL to register | Notes |
+| --- | --- | --- | --- |
+| Linear | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | `{APP_URL}/api/org/tools/linear/callback` | Scopes requested: `read`, `issues:create`. Revoke uses `POST https://api.linear.app/oauth/revoke`. |
+| Notion | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` | `{APP_URL}/api/org/tools/notion/callback` | Public integration, `owner=user`. Notion has no revoke endpoint; the user removes the integration in Notion. |
+| Slack | none (per-workspace incoming webhook URL, pasted in Settings → Tools) | — | Create a Slack app with the `incoming-webhook` scope, add it to the target channel, paste the `https://hooks.slack.com/…` URL. Outside production, `localhost` / `127.0.0.1` webhook targets are also accepted so the spec can host a receiver. |
+
+`APP_URL` (or `NEXT_PUBLIC_APP_URL`) decides the redirect host and the link in Slack messages; default `http://localhost:3000`.
+
+### Phase 3 open questions (stop conditions raised, not resolved)
+
+1. **Ask live-model cost has nowhere to persist.** `getOrgMonthlySpend` sums `session_events.cost_usd`; Ask must not write `session_events`. The live path checks the soft-lock and returns the cost in the response, but it does not count toward the budget. Options: a small `org_usage_events` table (new table → needs your approval), or accept "soft-lock checked, cost not counted" for Ask.
+2. **Pre-existing gap, unchanged:** `GET/POST /api/org/tools` and `PATCH /api/org/tools/:id` (permission) have no Owner/Admin check; any member can toggle permissions. The new connection/settings/revoke/test routes require Owner/Admin. Tightening the old routes is a behaviour change I left alone.
 
 ## Phase 4 (deferred items)
 
@@ -225,6 +240,9 @@ Not started.
 Not started. Neon commands only with explicit confirmation in chat.
 
 ## Commits on this branch (newest first, beyond origin/main)
+
+- `5d7d6c0` Add Linear, Slack, and Notion connectors behind the Tool Mesh with stubbed HTTP and checkpointed writes
+- `e80710f` docs: record Ask (#2) status, spec, and the cost-persistence question
 
 - `defe69d` Add Ask: cited retrieval across seated sessions and curated memory, results-only in demo mode
 
