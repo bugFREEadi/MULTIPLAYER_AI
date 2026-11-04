@@ -535,3 +535,11 @@ Verified (`e2e/join-banner.spec.ts`, 2 tests):
 - Role matrix in the spec: Reviewer sees the reviewer checkpoint; Owner and Observer do not; Owner sees the suggestion and access request; Reviewer and Observer do not; seatless team admin and a team member without view get nothing from the private session; guest 403.
 - Completed session: the unread row stays, the action rows go. Reading the inbox adds no `session_events` rows.
 - Deep link: rows point at `/sessions/:id#event-<id>`; timeline items now carry that id and the page scrolls to it once instead of to the bottom.
+
+### Slack-parity Phase 3 — #2 Ask (2026-11-04)
+**MOCK-VERIFIED ONLY** for retrieval and the demo card; **LIVE-UNVERIFIED** for the model answer. Commit `defe69d`, spec `e2e/ask.spec.ts` (6 tests).
+
+- `/ask` (sidebar and palette entry) and `POST /api/ask`. Sources are events the caller can already read (sessions from `listSessionsForActor`, `member`/`team` sources only), handoff briefs, and curated memory facts (never pending or rejected; personal facts only for their owner). Every source carries a `[n]` citation, session title, date, excerpt rendered through `MessageText`, and a link to the event.
+- Mock mode (`MOCK_AI_RESPONSES` not `"false"`): no generated prose. The card is headed "Demo response" with the note "Answer summaries need a live model." and the ranked sources. The spec asserts `answer` is null.
+- Live mode (not run): one `generateText` call over the retrieved passages; the answer is accepted only when every sentence ends with a citation that exists, otherwise the response falls back to results only. The org soft-lock check runs before the call. Cost is returned to the caller but not persisted (no table for it; raised as a Phase 3 question).
+- Role matrix in the spec: Owner sees both sessions, the curated fact and their personal fact; a seat Observer sees the private session's text but not the Owner's personal fact; a seatless team admin gets no message content from any session (same rule as search) and does see curated company facts; guest 403. Short or over-long questions 400; 21st question in a minute 429 for that user only; no `session_events` rows added.

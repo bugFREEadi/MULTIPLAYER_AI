@@ -200,7 +200,7 @@ session access rule anywhere; seat filtering happens in the app through
 | Item | Status | Commit | Spec | Notes |
 |---|---|---|---|---|
 | #19 Activity inbox | BUILT | `4b12440` | `activity-inbox` (6/6) | `/activity` page + sidebar item with count. One function `getActivityInbox` (`src/lib/activity/inbox.ts`): session ids from `listSessionsForActor` filtered to `member`/`team`, then four fixed queries (unresolved checkpoints, open suggestions, pending access requests, open task nodes assigned to me) and unread from the same list. Rows: checkpoint (exact `required_role` match, never Observer/Auditor), suggestion (`suggestion.resolve` roles), access request (seat with `members.invite`), task; completed sessions keep unread, lose actions. No message text in any row; excerpts are not stored or returned. Deep link `/sessions/:id#event-<id>` (new `id` on timeline items; bottom-follow pauses once for the anchor). Seatless admin and team member without view get nothing from a private session; guest 403. `GET /api/activity` and `?summary=1`. |
-| #2 Ask | NOT STARTED | | | |
+| #2 Ask | BUILT (MOCK-VERIFIED ONLY for the answer path) | `defe69d` | `ask` (6/6) | `/ask` page + sidebar/palette entry, `POST /api/ask`. One function `askAcrossSessions` (`src/lib/ask/ask.ts`): sessions from `listSessionsForActor` filtered to `member`/`team` (the shared rule; an unseated org admin is `team_admin` on every session, so, as with search, they get no message content); events `user_message`/`agent_message`/`handoff_brief` matched by word, plus `memory_facts` with `status = 'curated'` only (company/team scope of the active workspace, project scope only for readable sessions, personal only for the caller). Sources numbered `[1..n]`, each with session, date, excerpt (via `MessageText`), link to `/sessions/:id#event-<id>` (facts link to the session only). Mock mode: `mode: "demo"`, `answer: null`, note "Answer summaries need a live model.", card headed "Demo response". Live path (`MOCK_AI_RESPONSES=false`, LIVE-UNVERIFIED): soft-lock check via `assertOrgBudgetAllowsNewWork`, one `generateText` call, every sentence must end with `[n]`, otherwise answer dropped to results-only. Per-user limit 20/min (Redis, in-memory fallback) → 429. Questions 3–300 chars → else 400. Guest 403. No `session_events` rows written (spec asserts the count). **Open question**: live cost is returned in the response but has nowhere to persist (budget sums `session_events.cost_usd`, which Ask must not write) — needs a decision, see Phase 3 report. |
 | #16 Connectors (Linear, Slack, Notion) | NOT STARTED | | | |
 
 ## Phase 4 (deferred items)
@@ -225,6 +225,8 @@ Not started.
 Not started. Neon commands only with explicit confirmation in chat.
 
 ## Commits on this branch (newest first, beyond origin/main)
+
+- `defe69d` Add Ask: cited retrieval across seated sessions and curated memory, results-only in demo mode
 
 | Hash | What |
 |---|---|
