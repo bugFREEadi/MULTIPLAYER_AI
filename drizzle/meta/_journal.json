@@ -148,6 +148,13 @@
       "when": 1789900000000,
       "tag": "0020_session_read_markers",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1790000000000,
+      "tag": "0021_message_search_trgm",
+      "breakpoints": true
     }
   ]
 }
