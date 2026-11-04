@@ -902,11 +902,16 @@ export default function SessionViewClient({
     }
   }, [draft]);
 
+  // A completed session keeps the stored draft out of the composer. The text
+  // stays in storage and comes back when the session is reopened.
+  const sessionLoaded = session !== null;
+  const draftHeld = session?.status === "completed";
+
   useEffect(() => {
-    if (!draftKey) return;
+    if (!draftKey || !sessionLoaded) return;
     skipDraftPersistRef.current = true;
-    setDraft(readComposerDraft(draftKey));
-  }, [draftKey]);
+    setDraft(draftHeld ? "" : readComposerDraft(draftKey));
+  }, [draftKey, sessionLoaded, draftHeld]);
 
   useEffect(() => {
     if (!draftKey) return;
@@ -914,9 +919,9 @@ export default function SessionViewClient({
       skipDraftPersistRef.current = false;
       return;
     }
-    if (sendInFlightRef.current) return;
+    if (sendInFlightRef.current || draftHeld) return;
     writeComposerDraft(draftKey, draft);
-  }, [draft, draftKey]); 
+  }, [draft, draftKey, draftHeld]);
 
   useEffect(() => {
     const userId = membership?.userId;

@@ -259,7 +259,8 @@ test("a completed session stays blocked and does not send the draft", async () =
 
   await owner.reload();
   await expect(box).toBeDisabled({ timeout: 25000 });
-  await expect(box).toHaveValue(privateSentence);
+  await expect(box).toHaveValue("");
+  await expect(owner.getByText(privateSentence)).toHaveCount(0);
   expect(await storedDraft(owner, ownerUserId, sessionId)).toBe(privateSentence);
 
   const denied = await owner.request.post(`/api/sessions/${sessionId}/events`, {
