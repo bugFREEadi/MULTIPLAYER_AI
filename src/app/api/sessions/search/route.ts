@@ -22,8 +22,8 @@ export async function GET(request: Request) {
     if ("error" in parsed) {
       return Response.json({ error: parsed.error }, { status: 400 });
     }
-    const results = await searchVisibleEvents(actor, parsed);
-    return Response.json({ results });
+    const { results, hasMore } = await searchVisibleEvents(actor, parsed);
+    return Response.json({ results, hasMore });
   } catch (error) {
     return jsonError(error);
   }

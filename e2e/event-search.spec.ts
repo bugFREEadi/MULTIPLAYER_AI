@@ -329,3 +329,48 @@ test("a guest request is refused and the search box stays hidden", async ({ brow
   await expect(guest.getByTestId("event-search")).toHaveCount(0);
   await context.close();
 });
+
+test("a long query is refused, a backslash matches literally, and the 51st match is signalled", async () => {
+  const tooLong = await search(owner, "a".repeat(201));
+  expect(tooLong.status()).toBe(400);
+  const justRight = await search(owner, "a".repeat(200));
+  expect(justRight.ok(), await justRight.text()).toBeTruthy();
+
+  const slashBody = `path C:\\temp\\share${stamp}`;
+  const slashPost = await owner.request.post(`/api/sessions/${meadowId}/events`, {
+    data: { event_type: "user_message", payload: { content: slashBody } },
+  });
+  expect(slashPost.ok(), await slashPost.text()).toBeTruthy();
+  const slashHits = await hits(owner, `\\temp\\share${stamp}`);
+  expect(slashHits.some((hit) => hit.snippet.includes(`C:\\temp\\share${stamp}`))).toBe(true);
+  expect(await hits(owner, `temp_share${stamp}`)).toEqual([]);
+
+  const manyWord = `many${stamp}`;
+  const onlyWord = `onlyone${stamp}`;
+  for (let i = 0; i < 51; i += 1) {
+    const posted = await owner.request.post(`/api/sessions/${meadowId}/events`, {
+      data: {
+        event_type: "user_message",
+        payload: { content: `${manyWord} ${i === 0 ? onlyWord : "again"}` },
+      },
+    });
+    expect(posted.ok(), await posted.text()).toBeTruthy();
+  }
+  const res = await search(owner, manyWord);
+  expect(res.ok(), await res.text()).toBeTruthy();
+  const body = (await res.json()) as { results: Hit[]; hasMore: boolean };
+  expect(body.results).toHaveLength(50);
+  expect(body.hasMore).toBe(true);
+
+  // The mock agent echoes each message, so from: narrows to the human row.
+  const one = await search(owner, `${manyWord} ${onlyWord} from:Ada`);
+  const oneBody = (await one.json()) as { results: Hit[]; hasMore: boolean };
+  expect(oneBody.results).toHaveLength(1);
+  expect(oneBody.hasMore).toBe(false);
+
+  await owner.goto("/sessions");
+  await owner.getByTestId("event-search").fill(manyWord);
+  await owner.getByTestId("event-search-submit").click();
+  await expect(owner.getByTestId("event-search-more")).toContainText("first 50 matches");
+  await expect(owner.getByTestId("event-search-row")).toHaveCount(50);
+});

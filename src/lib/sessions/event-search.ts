@@ -18,9 +18,15 @@ export type ParsedEventSearch = {
 
 const FILTER = /^(from|in|before|after):(.*)$/i;
 
+export const SEARCH_QUERY_LIMIT = 200;
+export const SEARCH_RESULT_LIMIT = 50;
+
 export function parseEventSearch(
   raw: string
 ): ParsedEventSearch | { error: string } {
+  if (raw.length > SEARCH_QUERY_LIMIT) {
+    return { error: `Search is limited to ${SEARCH_QUERY_LIMIT} characters` };
+  }
   const words: string[] = [];
   const from: string[] = [];
   const titles: string[] = [];
@@ -58,8 +64,9 @@ function isUtcDay(value: string) {
   );
 }
 
+/** `!` is the escape character; `%`, `_`, `\` and `!` itself match literally. */
 function likePattern(value: string) {
-  return `%${value.replace(/[!%_]/g, (char) => `!${char}`)}%`;
+  return `%${value.replace(/[!%_\\]/g, (char) => `!${char}`)}%`;
 }
 
 function sqlRows<T>(result: unknown): T[] {
@@ -101,17 +108,24 @@ export type EventSearchHit = {
   snippet: string;
 };
 
+export type EventSearchResult = {
+  results: EventSearchHit[];
+  /** True when more than SEARCH_RESULT_LIMIT events matched. */
+  hasMore: boolean;
+};
+
 export async function searchVisibleEvents(
   actor: ActorContext,
   query: ParsedEventSearch
-): Promise<EventSearchHit[]> {
+): Promise<EventSearchResult> {
+  const none: EventSearchResult = { results: [], hasMore: false };
   const hasFilter =
     query.words.length > 0 ||
     query.from.length > 0 ||
     query.in.length > 0 ||
     query.before.length > 0 ||
     query.after.length > 0;
-  if (!hasFilter) return [];
+  if (!hasFilter) return none;
 
   const listed = await listSessionsForActor(actor);
   const sessionIds = (
@@ -123,7 +137,7 @@ export async function searchVisibleEvents(
     })
     .map((session) => session.id)
     .filter((id): id is string => Boolean(id));
-  if (sessionIds.length === 0) return [];
+  if (sessionIds.length === 0) return none;
 
   const idList = sql.join(
     sessionIds.map((id) => sql`${id}::uuid`),
@@ -178,10 +192,10 @@ export async function searchVisibleEvents(
     left join users u on u.id = e.actor_id
     where ${where}
     order by e.created_at desc, e.sequence_number desc
-    limit 50
+    limit ${SEARCH_RESULT_LIMIT + 1}
   `);
 
-  return sqlRows<{
+  const rows = sqlRows<{
     id: string;
     session_id: string;
     title: string | null;
@@ -189,7 +203,9 @@ export async function searchVisibleEvents(
     event_type: string;
     content: string | null;
     created_at: Date | string;
-  }>(result).map((row) => {
+  }>(result);
+  const hasMore = rows.length > SEARCH_RESULT_LIMIT;
+  const results = rows.slice(0, SEARCH_RESULT_LIMIT).map((row) => {
     const created =
       row.created_at instanceof Date
         ? row.created_at
@@ -205,4 +221,5 @@ export async function searchVisibleEvents(
       snippet: snippet(row.content ?? "", query.words),
     };
   });
+  return { results, hasMore };
 }

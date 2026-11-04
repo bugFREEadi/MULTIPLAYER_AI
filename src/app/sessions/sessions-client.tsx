@@ -192,6 +192,7 @@ export default function SessionsPageClient() {
     null
   );
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchHasMore, setSearchHasMore] = useState(false);
   const [whoCanSee, setWhoCanSee] = useState<"private" | "team">("team");
   const teamList = workspace?.kind === "team";
   const unreadSessionCount = useMemo(
@@ -215,6 +216,7 @@ export default function SessionsPageClient() {
     if (!q) {
       setSearchResults(null);
       setSearchError(null);
+      setSearchHasMore(false);
       return;
     }
     setSearching(true);
@@ -225,16 +227,20 @@ export default function SessionsPageClient() {
       });
       const data = (await res.json().catch(() => null)) as {
         results?: EventSearchHit[];
+        hasMore?: boolean;
         error?: string;
       } | null;
       if (!res.ok) {
         setSearchResults(null);
+        setSearchHasMore(false);
         setSearchError(data?.error ?? `Search failed (${res.status})`);
         return;
       }
       setSearchResults(data?.results ?? []);
+      setSearchHasMore(Boolean(data?.hasMore));
     } catch {
       setSearchResults(null);
+      setSearchHasMore(false);
       setSearchError("Search failed");
     } finally {
       setSearching(false);
@@ -791,6 +797,7 @@ export default function SessionsPageClient() {
                 />
                 <input
                   data-testid="event-search"
+                  maxLength={200}
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   placeholder="Search messages"
@@ -817,6 +824,13 @@ export default function SessionsPageClient() {
                   No matching events.
                 </p>
               ) : (
+                <>
+                {searchHasMore ? (
+                  <p className="text-sm text-[#5C5A55]" data-testid="event-search-more">
+                    Showing the first {searchResults.length} matches. Add a word or a
+                    filter to narrow the search.
+                  </p>
+                ) : null}
                 <ul className="space-y-2" data-testid="event-search-results">
                   {searchResults.map((hit) => (
                     <li key={hit.eventId}>
@@ -852,6 +866,7 @@ export default function SessionsPageClient() {
                     </li>
                   ))}
                 </ul>
+                </>
               )
             ) : null}
             {workspace.kind === "team" ? (
