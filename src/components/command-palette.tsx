@@ -22,6 +22,7 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
+import { paletteRecentsKey as recentKey } from "@/lib/palette-recents";
 
 export type PalettePage = {
   href: string;
@@ -43,10 +44,6 @@ type RecentEntry = { href: string; at: number };
 const RECENT_LIMIT = 10;
 const RECENT_SHOWN = 5;
 const SESSION_PATH = /^\/sessions\/([0-9a-f-]{36})$/i;
-
-function recentKey(userId: string) {
-  return `mp-recent-items:${userId}`;
-}
 
 function readRecents(userId: string): RecentEntry[] {
   try {

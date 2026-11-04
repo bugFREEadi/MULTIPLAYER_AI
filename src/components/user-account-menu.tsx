@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { clearComposerDraftsForSignedInUser } from "@/lib/composer-draft";
+import { clearPaletteRecents } from "@/lib/palette-recents";
 import { cn } from "@/lib/utils";
 
 function initials(name: string) {
@@ -86,6 +87,7 @@ export function UserAccountMenu() {
     if (signingOut) return;
     setSigningOut(true);
     try {
+      clearPaletteRecents(user?.id);
       await clearComposerDraftsForSignedInUser();
       await signOut({ redirectUrl: "/sign-in" });
     } catch {

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { clearComposerDraftsForSignedInUser } from "@/lib/composer-draft";
+import { clearPaletteRecents } from "@/lib/palette-recents";
 import { Button } from "@/components/ui/button";
 
 function initials(name: string) {
@@ -28,6 +29,7 @@ export default function SettingsClient() {
     if (signingOut) return;
     setSigningOut(true);
     try {
+      clearPaletteRecents(user?.id);
       await clearComposerDraftsForSignedInUser();
       await signOut({ redirectUrl: "/sign-in" });
     } catch {

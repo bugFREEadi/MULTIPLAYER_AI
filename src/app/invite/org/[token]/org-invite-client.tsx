@@ -2,6 +2,7 @@
 
 import { useAuth, useClerk, useUser } from "@clerk/nextjs";
 import { clearComposerDraftsForSignedInUser } from "@/lib/composer-draft";
+import { clearPaletteRecents } from "@/lib/palette-recents";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -146,6 +147,7 @@ export default function OrgInviteClient({ token }: { token: string }) {
   async function onSignOutForInvite() {
     setSigningOut(true);
     try {
+      clearPaletteRecents(user?.id);
       await clearComposerDraftsForSignedInUser();
       await signOut({ redirectUrl });
     } catch {
