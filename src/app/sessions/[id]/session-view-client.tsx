@@ -308,6 +308,7 @@ function TimelineItem({
   });
   return (
     <li
+      id={`event-${event.id}`}
       data-timeline-category={cat.id}
       data-timeline-color={cat.color}
       style={{
@@ -1550,7 +1551,26 @@ export default function SessionViewClient({
     window.location.assign("/sessions");
   }, [error]);
 
+  // A deep link such as /sessions/:id#event-<id> (Activity, search) lands on
+  // that event once, then normal follow-the-bottom behaviour resumes.
+  const anchorHandledRef = useRef(false);
   useEffect(() => {
+    if (anchorHandledRef.current) return;
+    const hash = window.location.hash;
+    if (!hash.startsWith("#event-")) {
+      anchorHandledRef.current = true;
+      return;
+    }
+    if (events.length === 0) return;
+    anchorHandledRef.current = true;
+    const target = document.getElementById(hash.slice(1));
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.setAttribute("data-anchored", "true");
+  }, [events]);
+
+  useEffect(() => {
+    if (!anchorHandledRef.current) return;
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [events, streamText, pendingUser]);
 
