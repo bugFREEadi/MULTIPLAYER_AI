@@ -212,6 +212,11 @@ test("share, join, request, list labels, and personal guests", async ({
   });
   await expect(member.locator("header").getByText(/co pilot/i).first()).toBeVisible();
 
+  // Leave the team session page first. Opening a team session (and every
+  // poll the page makes while open) switches the active workspace back to
+  // that team, which would put the "personal" session in the team org.
+  await owner.goto("/sessions");
+  await expect(owner.getByTestId("tab-all-team-sessions")).toBeVisible({ timeout: 15000 });
   const personal = await owner.evaluate(async () => {
     const ws = await fetch("/api/me/workspaces").then((r) => r.json());
     const personal = (ws.workspaces ?? []).find(
