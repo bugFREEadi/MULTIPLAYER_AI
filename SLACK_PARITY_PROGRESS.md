@@ -7,8 +7,10 @@ every commit: item, status, commit hash, spec name, notes.
 ## Where we are
 
 - Branch: `feature/power-user-phase-a` (tracks `origin/feature/power-user-phase-a`).
-- Current phase: **Phase 0 complete, awaiting go for Phase 1.**
-- Last commit on the branch: `d3eb37f`.
+- Current phase: **Phase 1 done except item 4 (search index), which is
+  waiting for approval of migration `0021` before it is applied.** Phase 2
+  not started.
+- Last commit on the branch: see the commit table below.
 - Backup push done on 2026-11-04: `586d02b..d3eb37f`.
 
 ## Hard rules (summary; the full prompt is authoritative)
@@ -123,7 +125,52 @@ items to check or decide.
 
 ## Phase 1 (final check of BUILT items)
 
-Not started. Results table goes here (item, result, fixes, commit).
+Locked decisions came from the user on 2026-11-04; they are recorded in the
+notes column so they are not re-asked.
+
+| # | Item | Result | Fixes | Commit | Spec |
+|---|---|---|---|---|---|
+| 1 | #20 Completed drafts | DONE | Draft text stays in `localStorage` but is not placed in the composer while the session is `completed`; writes are held too, so the stored text survives. Reopen restores it. Guests still store nothing. | `1bd1044` | `composer-draft` (5/5) |
+| 2 | #11 Palette recents | DONE | `mp-recent-items:<Clerk id>` is removed on the three sign-out paths (account menu, settings, org-invite), next to the draft clear. Key stays on the Clerk id; recents stay hrefs only. New `src/lib/palette-recents.ts`. | `ad4303d` | `command-palette` (new last test) |
+| 3 | #12 Search caps | DONE | Query over 200 characters → 400 (`SEARCH_QUERY_LIMIT`); input `maxLength=200`. Limit 50 kept, fetch 51 → `hasMore`; UI note "Showing the first 50 matches…". ILIKE escape now covers `!`, `%`, `_`, `\`. Content only; seat filter unchanged (`member`/`team`). | `be2937a` | `event-search` (8/8), `search-seat` |
+| 4 | Search performance | MEASURED, INDEX AWAITING APPROVAL | ~500k synthetic events seeded in a rolled-back transaction on local Postgres (nothing kept). Without index: p95 284 ms and 419 ms over two runs (max 761 ms), parallel seq scan. With `pg_trgm` GIN partial index: p95 88 ms (rare 7, medium 40, common 104, no-match 0.5). Migration `drizzle/0021_message_search_trgm.sql` written (extension + one index, `IF NOT EXISTS`), **not applied, not committed**. | — | bench in `/tmp` (not in repo) |
+| 5 | #22 Unread multi-tab | DOCUMENTED | See "Unread hold across tabs" below. No code or copy change. | this file | `session-unread`, `unread-filter` |
+| 6 | #25 XSS | VERIFIED, NO FIX NEEDED | `react-markdown` is imported only in `src/components/message-text.tsx`; no `innerHTML`, `srcDoc`, `rehype-raw`, or sanitizer anywhere in `src`. Message bodies on the session page (6 places) and compare page go through `MessageText`. Search snippets, memory facts, and the timeline label are React text nodes (inert). | — | `message-markdown` (5/5), `composer-format` (3/3) |
+| 7 | #9 Live revocation | VERIFIED | `guest-live-expiry` 5/5, `session-remove` 7/7, `live-stream` 7/7, `admin-access-log` 7/7, `join-banner` 2/2. Product fix found on the way: the session detail fetch returned 401 ("Clerk session missing") on the first request after a hard navigation and the page stayed on Unauthorized; one 800 ms retry fixes it. | `d8b215a` | as listed |
+| 7 | #10 Branching + compare | VERIFIED, SPEC ADDED | There was no e2e spec. New `e2e/branching.spec.ts`: fork at an event (branch starts with 0 events, parent count unchanged), branch-only message never reaches the parent, Observer and outsider refused (403), parent seat does not carry over, compare page renders both sides through `MessageText`, merge recorded in `branch_merges` with no `session_events` row, Observer cannot merge. | `c6cfff6` | `branching` (4/4) |
+| 7 | `session-access` share-dialog failure | EXPLAINED, SPEC FIXED | Evidence: the "Personal share" session landed in the team org (`orgs.kind = team`, `general_access = team`), so the dialog correctly showed team controls. Cause: the owner tab was still on a team session, and `requireSessionAccess` auto-switches `users.active_org_id` back to that org on every poll (`maybeAutoSwitchWorkspaceForSession`); the API workspace switch in the spec was undone within 2 s. Timing in the spec, not a product bug; the spec now leaves the session page first. Access rules untouched. | `c6cfff6` | `session-access` (1/1) |
+| 7 | `session-access` join-banner failure | NOT REPRODUCED | Passed on both runs this phase. Earlier failures ("Unauthorized" page under the banner) match the first-request 401 fixed in `d8b215a`. | `d8b215a` | `session-access` |
+
+### Unread hold across tabs (item 5, documentation only)
+
+- When a user marks a session unread, the session page in that tab sets
+  `sessionStorage["mp-unread-hold:<session id>"] = "1"`.
+- While that key is set, that tab does not write a read marker for the
+  session, so the unread state survives the tab staying open on the session.
+- `sessionStorage` is per tab. A second tab on the same session has no hold
+  and marks the session read on its next focus or load; the first tab's
+  hold is then stale until it is cleared (navigating away or reopening the
+  session from the list).
+- Nothing is sent to the server for the hold. The read marker itself lives
+  in `session_read_markers` (per user, per session).
+- Decision: keep as is. No user-facing help copy for this.
+
+### Item 4: proposed migration (NOT applied)
+
+`drizzle/0021_message_search_trgm.sql`, journal entry `idx 21`. Contents:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX IF NOT EXISTS "session_events_message_content_trgm_idx"
+  ON "session_events"
+  USING gin ((payload->>'content') gin_trgm_ops)
+  WHERE event_type IN ('user_message', 'agent_message');
+```
+
+Additive and idempotent. No table, column, or data changes. On approval:
+`npm run db:migrate` (local only), re-run `event-search` and `search-seat`,
+then commit the two drizzle files.
 
 ## Phase 2 (schema, single approval gate)
 
@@ -162,6 +209,12 @@ Not started. Neon commands only with explicit confirmation in chat.
 
 | Hash | What |
 |---|---|
+| `c6cfff6` | Branching spec; session-access leaves the session page before the personal-workspace step |
+| `d8b215a` | Retry the session detail fetch once on a first-request 401 |
+| `be2937a` | Search: 200-character cap, backslash escape, "more than 50" signal |
+| `ad4303d` | Clear palette recents for the signing-out account on every sign-out path |
+| `1bd1044` | Completed session keeps its draft out of the composer until reopened |
+| `7161d62` | `SLACK_PARITY_PROGRESS.md` (Phase 0) |
 | `d3eb37f` | Seatless admins cannot search private message text; drafts dropped on seat loss and sign-out |
 | `089bcf4` | Message search on the sessions list (B4) |
 | `be58f13` | Browser composer drafts (A4) |
@@ -176,11 +229,14 @@ Not started. Neon commands only with explicit confirmation in chat.
 
 ## Known test-suite flakes (do not "fix" without a proven product bug)
 
-- `session-access` "share, join, request…": join banner still present 5 s
-  after Join session, and a share-dialog race when Share is clicked
-  before the personal session heading is visible. The prompt for Phase 5
-  treats join-banner and share-dialog failures as product bugs until
-  evidence says otherwise.
+- `session-access` "share, join, request…": both earlier failure modes are
+  explained in the Phase 1 table (first-request 401 → `d8b215a`; workspace
+  auto-switch undoing the API switch → spec fixed in `c6cfff6`). If the
+  join banner stays after Join again, check the dev log for a 401 on
+  `GET /api/sessions/:id` first.
+- Clerk first-request 401 ("[auth] ensureAppUserRow: no identity") still
+  shows up on list/org polls right after a hard navigation; those callers
+  recover on their next poll. Only the session detail fetch has a retry.
 - `admin-access-log` and `live-stream` `beforeAll` sometimes exceed 30 s
   during Clerk sign-in (no `testInfo.setTimeout` in those hooks).
 - Clerk `Too Many Requests` under a full suite; cite the captured error.
