@@ -7,8 +7,8 @@ every commit: item, status, commit hash, spec name, notes.
 ## Where we are
 
 - Branch: `feature/power-user-phase-a` (tracks `origin/feature/power-user-phase-a`).
-- Current phase: **Phase 1 complete and accepted (2026-11-04). Migration
-  `0021` applied locally.** Phase 2 not started.
+- Current phase: **Phase 2 approved and applied locally (2026-11-04).
+  Phase 3 in progress.**
 - Last commit on the branch: see the commit table below.
 - Backup push done on 2026-11-04: `586d02b..d3eb37f`.
 
@@ -174,8 +174,26 @@ Phase 6 only, with the same file.
 
 ## Phase 2 (schema, single approval gate)
 
-Not started. `0021` (search index) was approved and applied in Phase 1;
-Phase 2 migrations start at `0022`.
+**Approved 2026-11-04 as written** (including `user_notification_mutes`,
+`org_standup_runs`, the `kind` CHECK, no excerpt column, `schema.ts` to be
+added with the first code that reads each table). Applied locally with
+`npm run db:migrate` the same day; a second run was a no-op (29 journal rows
+before and after). Commit `2835279`. Neon untouched until Phase 6.
+
+| File | Adds | Caps |
+|---|---|---|
+| `0022_user_notifications.sql` | `user_notifications` (mention / keyword / connector; no message text; `dedupe_key` unique) | 100 unread per user: app, oldest marked read; 10-minute keyword dedupe: DB |
+| `0023_user_notification_keywords.sql` | `user_notification_keywords` (slot 1..20), `user_notification_mutes` | 20 per user: DB |
+| `0024_org_user_groups.sql` | `org_user_groups`, `org_user_group_members` (composite FKs to group+org and to `org_memberships`) | 50 per org, 200 per group: app |
+| `0025_user_saved_items.sql` | `user_saved_items` (`remind_at` UTC, `reminder_dismissed_at`; one per user+event) | 500 per user: app |
+| `0026_session_pins.sql` | `session_pins` (slot 1..5; one per event) | 5 per session: DB |
+| `0027_org_standup_schedules.sql` | `org_standup_schedules` (default off, `run_time`, `timezone`, `killed_at`), `org_standup_runs` (`UNIQUE (org_id, run_on)`, org FK RESTRICT) | one run per org per day: DB |
+| `0028_connected_tools_connector_state.sql` | six columns on `connected_tools`: `settings` jsonb, `granted_scopes`, `last_error`, `last_error_at`, `rate_limited_until`, `revoked_at` | `last_error` ≤ 1000: DB |
+
+FK rule used: view-state and user-preference rows CASCADE with their parent;
+`org_standup_runs` (audit-like) RESTRICT on the org. No SQL copy of the
+session access rule anywhere; seat filtering happens in the app through
+`getSessionAccess` / `listAccessibleSessions`.
 
 ## Phase 3 (finish PARTIAL items)
 
@@ -210,6 +228,8 @@ Not started. Neon commands only with explicit confirmation in chat.
 
 | Hash | What |
 |---|---|
+| `2835279` | Phase 2 schema `0022`–`0028` (applied locally) |
+| `6547434` | Docs: applied search index and p95 |
 | `8a70579` | Trigram index for message search (`0021`, applied locally) |
 | `2ba28a9` | Phase 1 results in this file and `VERIFICATION_STATUS.md` |
 | `c6cfff6` | Branching spec; session-access leaves the session page before the personal-workspace step |
