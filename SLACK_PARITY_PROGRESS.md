@@ -7,9 +7,8 @@ every commit: item, status, commit hash, spec name, notes.
 ## Where we are
 
 - Branch: `feature/power-user-phase-a` (tracks `origin/feature/power-user-phase-a`).
-- Current phase: **Phase 1 done except item 4 (search index), which is
-  waiting for approval of migration `0021` before it is applied.** Phase 2
-  not started.
+- Current phase: **Phase 1 complete and accepted (2026-11-04). Migration
+  `0021` applied locally.** Phase 2 not started.
 - Last commit on the branch: see the commit table below.
 - Backup push done on 2026-11-04: `586d02b..d3eb37f`.
 
@@ -133,7 +132,7 @@ notes column so they are not re-asked.
 | 1 | #20 Completed drafts | DONE | Draft text stays in `localStorage` but is not placed in the composer while the session is `completed`; writes are held too, so the stored text survives. Reopen restores it. Guests still store nothing. | `1bd1044` | `composer-draft` (5/5) |
 | 2 | #11 Palette recents | DONE | `mp-recent-items:<Clerk id>` is removed on the three sign-out paths (account menu, settings, org-invite), next to the draft clear. Key stays on the Clerk id; recents stay hrefs only. New `src/lib/palette-recents.ts`. | `ad4303d` | `command-palette` (new last test) |
 | 3 | #12 Search caps | DONE | Query over 200 characters → 400 (`SEARCH_QUERY_LIMIT`); input `maxLength=200`. Limit 50 kept, fetch 51 → `hasMore`; UI note "Showing the first 50 matches…". ILIKE escape now covers `!`, `%`, `_`, `\`. Content only; seat filter unchanged (`member`/`team`). | `be2937a` | `event-search` (8/8), `search-seat` |
-| 4 | Search performance | MEASURED, INDEX AWAITING APPROVAL | ~500k synthetic events seeded in a rolled-back transaction on local Postgres (nothing kept). Without index: p95 284 ms and 419 ms over two runs (max 761 ms), parallel seq scan. With `pg_trgm` GIN partial index: p95 88 ms (rare 7, medium 40, common 104, no-match 0.5). Migration `drizzle/0021_message_search_trgm.sql` written (extension + one index, `IF NOT EXISTS`), **not applied, not committed**. | — | bench in `/tmp` (not in repo) |
+| 4 | Search performance | DONE, INDEX APPLIED LOCALLY | ~500k synthetic events seeded in a rolled-back transaction on local Postgres (nothing kept). **Before:** p95 284 ms and 419 ms over two runs (max 761 ms), parallel seq scan. **After** (`pg_trgm` GIN partial index): p95 88 ms (rare word 7, medium 40, common 104, no-match 0.5), bitmap index scan, build ~15 s on 500k rows. Migration `drizzle/0021_message_search_trgm.sql` approved and applied with `npm run db:migrate` on `localhost:5432/multiplayer_ai` on 2026-11-04; Neon untouched. `event-search` 8/8 and `search-seat` 4/4 after applying. | `8a70579` | `event-search`, `search-seat`; bench in `/tmp` (not in repo) |
 | 5 | #22 Unread multi-tab | DOCUMENTED | See "Unread hold across tabs" below. No code or copy change. | this file | `session-unread`, `unread-filter` |
 | 6 | #25 XSS | VERIFIED, NO FIX NEEDED | `react-markdown` is imported only in `src/components/message-text.tsx`; no `innerHTML`, `srcDoc`, `rehype-raw`, or sanitizer anywhere in `src`. Message bodies on the session page (6 places) and compare page go through `MessageText`. Search snippets, memory facts, and the timeline label are React text nodes (inert). | — | `message-markdown` (5/5), `composer-format` (3/3) |
 | 7 | #9 Live revocation | VERIFIED | `guest-live-expiry` 5/5, `session-remove` 7/7, `live-stream` 7/7, `admin-access-log` 7/7, `join-banner` 2/2. Product fix found on the way: the session detail fetch returned 401 ("Clerk session missing") on the first request after a hard navigation and the page stayed on Unauthorized; one 800 ms retry fixes it. | `d8b215a` | as listed |
@@ -155,7 +154,7 @@ notes column so they are not re-asked.
   in `session_read_markers` (per user, per session).
 - Decision: keep as is. No user-facing help copy for this.
 
-### Item 4: proposed migration (NOT applied)
+### Item 4: migration `0021` (applied locally, commit `8a70579`)
 
 `drizzle/0021_message_search_trgm.sql`, journal entry `idx 21`. Contents:
 
@@ -168,13 +167,15 @@ CREATE INDEX IF NOT EXISTS "session_events_message_content_trgm_idx"
   WHERE event_type IN ('user_message', 'agent_message');
 ```
 
-Additive and idempotent. No table, column, or data changes. On approval:
-`npm run db:migrate` (local only), re-run `event-search` and `search-seat`,
-then commit the two drizzle files.
+Additive and idempotent. No table, column, or data changes. Approved and
+applied locally on 2026-11-04 (`npm run db:migrate`); `pg_trgm 1.6` and the
+index confirmed in `pg_extension` / `pg_indexes`. Still to run on Neon in
+Phase 6 only, with the same file.
 
 ## Phase 2 (schema, single approval gate)
 
-Not started. Migrations `0021+` go here with the approval date.
+Not started. `0021` (search index) was approved and applied in Phase 1;
+Phase 2 migrations start at `0022`.
 
 ## Phase 3 (finish PARTIAL items)
 
@@ -209,6 +210,8 @@ Not started. Neon commands only with explicit confirmation in chat.
 
 | Hash | What |
 |---|---|
+| `8a70579` | Trigram index for message search (`0021`, applied locally) |
+| `2ba28a9` | Phase 1 results in this file and `VERIFICATION_STATUS.md` |
 | `c6cfff6` | Branching spec; session-access leaves the session page before the personal-workspace step |
 | `d8b215a` | Retry the session detail fetch once on a first-request 401 |
 | `be2937a` | Search: 200-character cap, backslash escape, "more than 50" signal |
