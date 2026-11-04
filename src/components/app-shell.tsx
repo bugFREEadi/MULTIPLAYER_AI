@@ -5,6 +5,7 @@ import {
   Brain,
   ChartColumn,
   Inbox,
+  MessageCircleQuestion,
   CircleHelp,
   CircleUser,
   LayoutTemplate,
@@ -64,6 +65,13 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         section: "sessions",
         icon: Inbox,
         match: (p) => p === "/activity" || p.startsWith("/activity/"),
+      },
+      {
+        href: "/ask",
+        label: "Ask",
+        section: "sessions",
+        icon: MessageCircleQuestion,
+        match: (p) => p === "/ask" || p.startsWith("/ask/"),
       },
       {
         href: "/settings/analytics",
