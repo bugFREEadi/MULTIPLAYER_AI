@@ -199,7 +199,7 @@ session access rule anywhere; seat filtering happens in the app through
 
 | Item | Status | Commit | Spec | Notes |
 |---|---|---|---|---|
-| #19 Activity inbox | NOT STARTED | | | |
+| #19 Activity inbox | BUILT | `4b12440` | `activity-inbox` (6/6) | `/activity` page + sidebar item with count. One function `getActivityInbox` (`src/lib/activity/inbox.ts`): session ids from `listSessionsForActor` filtered to `member`/`team`, then four fixed queries (unresolved checkpoints, open suggestions, pending access requests, open task nodes assigned to me) and unread from the same list. Rows: checkpoint (exact `required_role` match, never Observer/Auditor), suggestion (`suggestion.resolve` roles), access request (seat with `members.invite`), task; completed sessions keep unread, lose actions. No message text in any row; excerpts are not stored or returned. Deep link `/sessions/:id#event-<id>` (new `id` on timeline items; bottom-follow pauses once for the anchor). Seatless admin and team member without view get nothing from a private session; guest 403. `GET /api/activity` and `?summary=1`. |
 | #2 Ask | NOT STARTED | | | |
 | #16 Connectors (Linear, Slack, Notion) | NOT STARTED | | | |
 
