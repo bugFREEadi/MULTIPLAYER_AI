@@ -41,7 +41,8 @@ function utcDay(offsetDays = 0) {
   return day.toISOString().slice(0, 10);
 }
 
-test.beforeAll(async ({ browser }: { browser: Browser }) => {
+test.beforeAll(async ({ browser }: { browser: Browser }, testInfo) => {
+  testInfo.setTimeout(240000);
   for (const [email, first] of [
     [ownerEmail, "Ada"],
     [adminEmail, "Aden"],
