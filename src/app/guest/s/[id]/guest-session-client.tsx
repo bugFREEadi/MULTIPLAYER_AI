@@ -15,16 +15,23 @@ export default function GuestSessionClient({
 }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [linkExpired, setLinkExpired] = useState(false);
   const [role, setRole] = useState<string | null>(null);
 
   const probe = useCallback(async () => {
     const res = await fetch(`/api/sessions/${sessionId}`);
     const data = (await res.json().catch(() => null)) as {
       error?: string;
+      code?: string;
       membership?: { role?: string };
       actorKind?: string;
     } | null;
     if (!res.ok) {
+      if (data?.code === "guest_expired") {
+        setLinkExpired(true);
+        setReady(false);
+        return;
+      }
       setError(data?.error ?? `Access denied (${res.status})`);
       setReady(false);
       return;
@@ -43,6 +50,25 @@ export default function GuestSessionClient({
   useEffect(() => {
     void probe();
   }, [probe]);
+
+  if (linkExpired) {
+    return (
+      <main className="mx-auto max-w-lg px-6 py-16">
+        <p className="text-sm font-medium uppercase tracking-wide text-amber-800">
+          Guest access
+        </p>
+        <h1
+          className="mt-3 text-lg font-semibold text-[#141414]"
+          data-testid="guest-link-expired"
+        >
+          This link has expired
+        </h1>
+        <p className="mt-3 text-sm text-neutral-600">
+          Ask the session owner for a new guest link.
+        </p>
+      </main>
+    );
+  }
 
   if (error) {
     return (
@@ -79,7 +105,14 @@ export default function GuestSessionClient({
           Team sign-in
         </Link>
       </div>
-      <SessionViewClient sessionId={sessionId} />
+      <SessionViewClient
+        sessionId={sessionId}
+        onLiveAccessRevoked={(payload) => {
+          if (payload.reason !== "guest_expired") return false;
+          setLinkExpired(true);
+          return true;
+        }}
+      />
     </div>
   );
 }

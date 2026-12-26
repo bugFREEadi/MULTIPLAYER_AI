@@ -4,6 +4,8 @@ import {
   Bot,
   Brain,
   ChartColumn,
+  Inbox,
+  MessageCircleQuestion,
   CircleHelp,
   CircleUser,
   LayoutTemplate,
@@ -56,6 +58,20 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         section: "sessions",
         icon: MessagesSquare,
         match: (p) => p === "/sessions" || p.startsWith("/sessions/"),
+      },
+      {
+        href: "/activity",
+        label: "Activity",
+        section: "sessions",
+        icon: Inbox,
+        match: (p) => p === "/activity" || p.startsWith("/activity/"),
+      },
+      {
+        href: "/ask",
+        label: "Ask",
+        section: "sessions",
+        icon: MessageCircleQuestion,
+        match: (p) => p === "/ask" || p.startsWith("/ask/"),
       },
       {
         href: "/settings/analytics",
@@ -137,6 +153,37 @@ function clampSidebar(width: number) {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)));
 }
 
+const ACTIVITY_POLL_MS = 30000;
+
+/** Sidebar badge for /activity. Counts only; rows load on the page. */
+function useActivityCount(pathname: string) {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/activity?summary=1", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { counts?: { total?: number } };
+        if (!cancelled) setCount(data.counts?.total ?? 0);
+      } catch {
+        // Keep the last known count on a transient network error.
+      }
+    }
+    void load();
+    const timer = window.setInterval(() => void load(), ACTIVITY_POLL_MS);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+    // Re-fetch on navigation so a resolved item drops the badge promptly.
+  }, [pathname]);
+  return count;
+}
+
 function navActive(
   pathname: string,
   href: string,
@@ -158,6 +205,7 @@ export function AppShell({
   userId: string;
 }) {
   const pathname = usePathname() || "";
+  const activityCount = useActivityCount(pathname);
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
   const [sidebarDragging, setSidebarDragging] = useState(false);
   const sidebarReady = useRef(false);
@@ -302,6 +350,14 @@ export function AppShell({
                           strokeWidth={1.75}
                         />
                         {item.label}
+                        {item.href === "/activity" && activityCount ? (
+                          <span
+                            data-testid="nav-activity-count"
+                            className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-semibold leading-5 text-white"
+                          >
+                            {activityCount > 99 ? "99+" : activityCount}
+                          </span>
+                        ) : null}
                       </Link>
                     </li>
                   );

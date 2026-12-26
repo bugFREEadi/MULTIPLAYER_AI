@@ -6,6 +6,12 @@ import {
   setToolPermission,
   listOrgTools,
 } from "@/lib/tool-mesh";
+import { requireWorkspaceAdmin } from "@/lib/connectors/admin";
+import { updateConnectorSettings } from "@/lib/connectors/core";
+import { readLinearSettings, readSlackSettings } from "@/lib/connectors/types";
+import { db } from "@/db";
+import { connectedTools } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -13,6 +19,7 @@ type RouteContext = {
 
 /**
  * PATCH /api/org/tools/:id — set permission (allowed|restricted|requires_checkpoint)
+ *   or, with { settings }, update connector settings (Owner/Admin).
  * DELETE — disconnect (clear encrypted credentials, status=disconnected)
  */
 export async function PATCH(request: Request, context: RouteContext) {
@@ -25,7 +32,30 @@ export async function PATCH(request: Request, context: RouteContext) {
     const body = (await request.json().catch(() => null)) as {
       permission?: unknown;
       agent_id?: unknown;
+      settings?: unknown;
     } | null;
+
+    if (body && body.settings !== undefined && body.permission === undefined) {
+      await requireWorkspaceAdmin(user);
+      if (!body.settings || typeof body.settings !== "object" || Array.isArray(body.settings)) {
+        return Response.json({ error: "settings must be an object" }, { status: 400 });
+      }
+      const [tool] = await db
+        .select()
+        .from(connectedTools)
+        .where(and(eq(connectedTools.id, toolId), eq(connectedTools.orgId, orgId)))
+        .limit(1);
+      if (!tool) throw new AuthError("Tool not found", 404);
+      const settings =
+        tool.toolName === "slack"
+          ? readSlackSettings(body.settings)
+          : tool.toolName === "linear"
+            ? readLinearSettings(body.settings)
+            : {};
+      await updateConnectorSettings({ orgId, toolId, settings });
+      const tools = await listOrgTools(orgId);
+      return Response.json({ tools });
+    }
 
     if (
       !body ||

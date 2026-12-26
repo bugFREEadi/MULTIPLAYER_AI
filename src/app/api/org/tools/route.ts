@@ -7,6 +7,9 @@ import {
   SUPPORTED_TOOLS,
 } from "@/lib/tool-mesh";
 import { githubOAuthConfigured } from "@/lib/github-oauth";
+import { oauthConfigured } from "@/lib/connectors/oauth";
+import { CONNECTORS } from "@/lib/connectors/types";
+import { isMockAiEnabled } from "@/lib/mock-ai";
 
 /**
  * GET /api/org/tools — connected tools + available connectors.
@@ -15,15 +18,26 @@ import { githubOAuthConfigured } from "@/lib/github-oauth";
 export async function GET() {
   try {
     const user = await requireAppUser();
-    const { org } = await getActiveWorkspace(user);
+    const { org, membership } = await getActiveWorkspace(user);
     const orgId = org.id;
 
     const tools = await listOrgTools(orgId);
     return Response.json({
       tools,
+      canManage: membership.orgRole === "owner" || membership.orgRole === "admin",
       available: SUPPORTED_TOOLS.map((name) => ({
         toolName: name,
-        oauthConfigured: name === "github" ? githubOAuthConfigured() : false,
+        auth: CONNECTORS[name].auth,
+        oauthConfigured:
+          name === "github"
+            ? githubOAuthConfigured()
+            : name === "linear" || name === "notion"
+              ? oauthConfigured(name)
+              : false,
+        demoAvailable: name !== "slack" && isMockAiEnabled(),
+        scopes: CONNECTORS[name].scopes,
+        reads: CONNECTORS[name].reads,
+        writes: CONNECTORS[name].writes,
       })),
     });
   } catch (error) {
@@ -43,7 +57,7 @@ export async function POST(request: Request) {
 
     if (!body || typeof body.tool_name !== "string" || !isSupportedToolName(body.tool_name)) {
       return Response.json(
-        { error: 'tool_name must be a supported tool (currently "github")' },
+        { error: "tool_name must be one of github, linear, slack, notion" },
         { status: 400 }
       );
     }

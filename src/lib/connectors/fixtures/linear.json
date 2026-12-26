@@ -1,0 +1,61 @@
+{
+  "_note": "Recorded shapes from the Linear GraphQL API (api.linear.app/graphql). Used by demo connections only.",
+  "searchIssues": {
+    "data": {
+      "searchIssues": {
+        "nodes": [
+          {
+            "id": "7e5a2d4c-0d3e-4f1a-9b2c-1a2b3c4d5e01",
+            "identifier": "OPS-142",
+            "title": "Payment latency spikes above 800ms during checkout",
+            "url": "https://linear.app/demo/issue/OPS-142/payment-latency-spikes",
+            "state": { "name": "In Progress" },
+            "team": { "key": "OPS" },
+            "updatedAt": "2026-10-28T14:02:11.000Z"
+          },
+          {
+            "id": "7e5a2d4c-0d3e-4f1a-9b2c-1a2b3c4d5e02",
+            "identifier": "OPS-131",
+            "title": "Database failover runbook is out of date",
+            "url": "https://linear.app/demo/issue/OPS-131/database-failover-runbook",
+            "state": { "name": "Todo" },
+            "team": { "key": "OPS" },
+            "updatedAt": "2026-10-21T09:45:00.000Z"
+          },
+          {
+            "id": "7e5a2d4c-0d3e-4f1a-9b2c-1a2b3c4d5e03",
+            "identifier": "WEB-77",
+            "title": "Login timeout on slow networks",
+            "url": "https://linear.app/demo/issue/WEB-77/login-timeout",
+            "state": { "name": "Backlog" },
+            "team": { "key": "WEB" },
+            "updatedAt": "2026-10-19T17:12:40.000Z"
+          }
+        ]
+      }
+    }
+  },
+  "teams": {
+    "data": {
+      "teams": {
+        "nodes": [
+          { "id": "3c1f9d2a-6b7e-4a8d-9f10-aaaaaaaaaa01", "key": "OPS", "name": "Operations" },
+          { "id": "3c1f9d2a-6b7e-4a8d-9f10-aaaaaaaaaa02", "key": "WEB", "name": "Web" }
+        ]
+      }
+    }
+  },
+  "issueCreate": {
+    "data": {
+      "issueCreate": {
+        "success": true,
+        "issue": {
+          "id": "9b8c7d6e-5f4a-4b3c-8d2e-bbbbbbbbbb01",
+          "identifier": "OPS-201",
+          "title": "(replaced with the requested title)",
+          "url": "https://linear.app/demo/issue/OPS-201"
+        }
+      }
+    }
+  }
+}

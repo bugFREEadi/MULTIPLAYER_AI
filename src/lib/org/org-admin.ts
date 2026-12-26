@@ -20,6 +20,7 @@ import {
 import type { AppUser } from "@/lib/auth";
 import { AuthError } from "@/lib/auth-error";
 import { appendSessionEvent } from "@/lib/sessions/events";
+import { deleteSessionReadMarker } from "@/lib/sessions/read-marker";
 import {
   createOrgInvite,
   listOrgInvites,
@@ -30,7 +31,7 @@ import {
   type OrgRole,
   type OrgRow,
 } from "@/lib/org/workspace";
-import { publishAccessRevoked } from "@/lib/realtime";
+import { publishAccessRevoked, signalSessionAccess } from "@/lib/realtime";
 
 export type OrgAuditAction =
   | "org_renamed"
@@ -218,6 +219,15 @@ function assertCanChangeRole(
   throw new AuthError("Forbidden", 403);
 }
 
+/** Every session in the org. Implicit viewers have no seat row to target. */
+async function signalOrgSessions(orgId: string) {
+  const rows = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(eq(sessions.orgId, orgId));
+  await Promise.all(rows.map((row) => signalSessionAccess(row.id)));
+}
+
 export async function changeOrgMemberRole(opts: {
   actor: AppUser;
   orgId: string;
@@ -256,6 +266,7 @@ export async function changeOrgMemberRole(opts: {
     targetUserId: opts.targetUserId,
     payload: { from: target.orgRole, to: opts.orgRole },
   });
+  await signalOrgSessions(opts.orgId);
   return updated;
 }
 
@@ -499,7 +510,8 @@ export async function removeOrgMember(opts: {
       });
     }
 
-    // Delete their session_members row (after ownership transfer)
+    // Seat removal. The org-wide signal below runs only after this delete
+    // and the membership delete have both committed.
     await db
       .delete(sessionMembers)
       .where(
@@ -508,6 +520,7 @@ export async function removeOrgMember(opts: {
           eq(sessionMembers.userId, opts.targetUserId)
         )
       );
+    await deleteSessionReadMarker(row.sessionId, opts.targetUserId);
   }
 
   await db
@@ -544,7 +557,9 @@ export async function removeOrgMember(opts: {
     },
   });
 
-  // Instant kick — don't wait for the 15s SSE heartbeat
+  // After the membership delete commits. Generation first, then the
+  // targeted kick. Implicit viewers (no seat) only get the generation.
+  await signalOrgSessions(opts.orgId);
   await Promise.all(
     memberSessions.map((row) =>
       publishAccessRevoked({
@@ -611,6 +626,7 @@ export async function transferOwnership(opts: {
     targetUserId: opts.newOwnerUserId,
     payload: { previous_owner_user_id: opts.actor.id },
   });
+  await signalOrgSessions(opts.orgId);
 
   return { org };
 }

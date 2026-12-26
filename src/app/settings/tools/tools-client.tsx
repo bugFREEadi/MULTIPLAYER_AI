@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, KeyRound, Plug, Plus, Unplug } from "lucide-react";
 import {
   ConnectorCard,
@@ -17,47 +17,44 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import {
+  ConnectorPanel,
+  PERMISSIONS,
+  PRIMARY_BUTTON,
+  type Available,
+  type PublicTool,
+} from "./connector-panel";
 
-type PublicTool = {
-  id: string;
-  toolName: string;
-  status: string;
-  permission: "allowed" | "restricted" | "requires_checkpoint";
-  agentPermissions?: Array<{
-    agentId: string;
-    permission: "allowed" | "restricted" | "requires_checkpoint";
-  }>;
-  connected: boolean;
-  accountLogin: string | null;
+const TOOL_LABELS: Record<string, string> = {
+  github: "GitHub",
+  linear: "Linear",
+  slack: "Slack",
+  notion: "Notion",
 };
 
-type Available = {
-  toolName: string;
-  oauthConfigured: boolean;
-};
+function LinearMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden className={cn("size-6 fill-current", className)}>
+      <path d="M1.2 61.6a50 50 0 0 0 37.2 37.2L1.2 61.6Zm-1.1-13.4 51.7 51.7a50 50 0 0 0 11.4-2.2L2.3 36.8a50 50 0 0 0-2.2 11.4Zm5.4-21.3 67.6 67.6a50 50 0 0 0 8.3-5.3L10.8 18.6a50 50 0 0 0-5.3 8.3Zm11-15.1a50 50 0 0 1 70.7 70.7L16.5 11.8Z" />
+    </svg>
+  );
+}
 
-const PERMISSIONS = [
-  {
-    value: "allowed" as const,
-    label: "Allowed",
-    hint: "Agents may invoke this tool freely.",
-  },
-  {
-    value: "restricted" as const,
-    label: "Restricted",
-    hint: "Invocation is limited by org policy.",
-  },
-  {
-    value: "requires_checkpoint" as const,
-    label: "Requires checkpoint",
-    hint: "A human must approve before the tool runs.",
-  },
-];
+function SlackMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-6 fill-current", className)}>
+      <path d="M5.04 15.16a2.52 2.52 0 1 1-2.52-2.52h2.52v2.52Zm1.27 0a2.52 2.52 0 0 1 5.04 0v6.32a2.52 2.52 0 0 1-5.04 0v-6.32ZM8.83 5.04a2.52 2.52 0 1 1 2.52-2.52v2.52H8.83Zm0 1.27a2.52 2.52 0 0 1 0 5.04H2.52a2.52 2.52 0 0 1 0-5.04h6.31Zm10.13 2.52a2.52 2.52 0 1 1 2.52 2.52h-2.52V8.83Zm-1.27 0a2.52 2.52 0 0 1-5.04 0V2.52a2.52 2.52 0 0 1 5.04 0v6.31Zm-2.52 10.13a2.52 2.52 0 1 1-2.52 2.52v-2.52h2.52Zm0-1.27a2.52 2.52 0 0 1 0-5.04h6.31a2.52 2.52 0 0 1 0 5.04h-6.31Z" />
+    </svg>
+  );
+}
 
-const TOOL_LABELS: Record<string, string> = { github: "GitHub" };
-
-const PRIMARY_BUTTON =
-  "h-9 gap-1.5 rounded-[var(--radius)] border-transparent bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mp-accent-hover)] hover:text-white disabled:opacity-80";
+function NotionMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-6 fill-current", className)}>
+      <path d="M4.46 3.1c.7.57 1 .53 2.33.44l12.7-.76c.27 0 .05-.27-.04-.31l-2.1-1.53c-.41-.31-.95-.67-1.98-.58L3.03 1.26c-.45.04-.54.27-.36.44l1.79 1.4ZM5.2 6v13.4c0 .72.36 .99 1.17.95l13.95-.81c.81-.04.9-.54.9-1.12V5.1c0-.58-.22-.9-.72-.85L5.92 5.1c-.54.05-.72.32-.72.9Zm13.78.72c.09.4 0 .81-.4.86l-.68.13v9.9c-.58.31-1.12.49-1.57.49-.72 0-.9-.22-1.44-.9l-4.4-6.92v6.7l1.4.31s0 .81-1.12.81l-3.1.18c-.1-.18 0-.63.31-.72l.81-.22V8.5l-1.12-.09c-.09-.4.13-.99.76-1.03l3.33-.22 4.58 7.02V8.01l-1.17-.13c-.09-.5.27-.86.72-.9l3.1-.26Z" />
+    </svg>
+  );
+}
 
 function GitHubMark({ className }: { className?: string }) {
   return (
@@ -82,6 +79,7 @@ export default function ToolsClient({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [canManage, setCanManage] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -89,6 +87,7 @@ export default function ToolsClient({
     const data = (await res.json().catch(() => null)) as {
       tools?: PublicTool[];
       available?: Available[];
+      canManage?: boolean;
       error?: string;
     } | null;
     if (!res.ok) {
@@ -98,6 +97,7 @@ export default function ToolsClient({
     }
     setTools(data?.tools ?? []);
     setAvailable(data?.available ?? []);
+    setCanManage(Boolean(data?.canManage));
     setLoading(false);
   }, []);
 
@@ -114,7 +114,11 @@ export default function ToolsClient({
     const login = params.get("login");
     const err = params.get("error");
     if (connected && login) {
-      setBanner(`Connected ${TOOL_LABELS[connected] ?? connected} as @${login}`);
+      setBanner(
+        connected === "github"
+          ? `Connected ${TOOL_LABELS[connected]} as @${login}`
+          : `Connected ${TOOL_LABELS[connected] ?? connected} to ${login}`
+      );
     } else if (err) {
       setError(err);
     }
@@ -198,6 +202,115 @@ export default function ToolsClient({
     } finally {
       setBusyId(null);
     }
+  }
+
+  /** Shared request path for the connector panels. */
+  async function connectorRequest(
+    busyKey: string,
+    url: string,
+    init: RequestInit,
+    successBanner?: string
+  ) {
+    setBusyId(busyKey);
+    setError(null);
+    try {
+      const res = await fetch(url, {
+        ...init,
+        headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+      });
+      const data = (await res.json().catch(() => null)) as {
+        tools?: PublicTool[];
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(data?.error ?? `Request failed (error ${res.status}).`);
+      }
+      if (data?.tools) setTools(data.tools);
+      if (successBanner) setBanner(successBanner);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function panelFor(name: "linear" | "slack" | "notion", logo: ReactNode) {
+    const tool = tools.find((t) => t.toolName === name);
+    const label = TOOL_LABELS[name];
+    return (
+      <ConnectorPanel
+        key={name}
+        name={name}
+        logo={logo}
+        tool={tool}
+        available={available.find((a) => a.toolName === name)}
+        mockAiEnabled={mockAiEnabled}
+        canManage={canManage}
+        busy={busyId === name || (tool ? busyId === tool.id : false)}
+        onAdd={() =>
+          connectorRequest(name, "/api/org/tools", {
+            method: "POST",
+            body: JSON.stringify({ tool_name: name }),
+          })
+        }
+        onPermission={(permission) =>
+          tool
+            ? connectorRequest(tool.id, `/api/org/tools/${tool.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ permission }),
+              })
+            : Promise.resolve()
+        }
+        onConnection={(body) =>
+          tool
+            ? connectorRequest(
+                tool.id,
+                `/api/org/tools/${tool.id}/connection`,
+                { method: "POST", body: JSON.stringify(body) },
+                `${label} connected`
+              )
+            : Promise.resolve()
+        }
+        onSettings={(settings) =>
+          tool
+            ? connectorRequest(tool.id, `/api/org/tools/${tool.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ settings }),
+              })
+            : Promise.resolve()
+        }
+        onDisconnect={() =>
+          tool
+            ? connectorRequest(
+                tool.id,
+                `/api/org/tools/${tool.id}`,
+                { method: "DELETE" },
+                `${label} disconnected`
+              )
+            : Promise.resolve()
+        }
+        onRevoke={() =>
+          tool
+            ? connectorRequest(
+                tool.id,
+                `/api/org/tools/${tool.id}/revoke`,
+                { method: "POST" },
+                `${label} access revoked`
+              )
+            : Promise.resolve()
+        }
+        onTest={() =>
+          tool
+            ? connectorRequest(
+                tool.id,
+                `/api/org/tools/${tool.id}/test`,
+                { method: "POST" },
+                "Test message sent"
+              )
+            : Promise.resolve()
+        }
+      />
+    );
   }
 
   const github = tools.find((t) => t.toolName === "github");
@@ -378,16 +491,12 @@ export default function ToolsClient({
                   </div>
                 )}
               </ConnectorCard>
+              {panelFor("linear", <LinearMark />)}
+              {panelFor("slack", <SlackMark />)}
+              {panelFor("notion", <NotionMark />)}
             </div>
           )}
         </section>
-
-        <EmptyState
-          icon={Plug}
-          title="More connectors on the way"
-          description="Notion, Linear, and Slack will appear here as they ship. Only GitHub is available in this release."
-          className="py-6"
-        />
       </div>
     </main>
   );

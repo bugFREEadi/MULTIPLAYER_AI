@@ -15,6 +15,7 @@ import {
 } from "@/lib/checkpoints/checkpoints";
 import type { SessionEventRow } from "@/lib/sessions/events";
 import { encryptJson, decryptJson, isEncryptedEnvelope } from "@/lib/crypto-secrets";
+import { CONNECTOR_NAMES, type ConnectorName } from "@/lib/connectors/types";
 
 export const TOOL_PERMISSIONS = [
   "allowed",
@@ -24,8 +25,8 @@ export const TOOL_PERMISSIONS = [
 
 export type ToolPermission = (typeof TOOL_PERMISSIONS)[number];
 
-export const SUPPORTED_TOOLS = ["github"] as const;
-export type SupportedToolName = (typeof SUPPORTED_TOOLS)[number];
+export const SUPPORTED_TOOLS = CONNECTOR_NAMES;
+export type SupportedToolName = ConnectorName;
 
 export function isToolPermission(value: string): value is ToolPermission {
   return (TOOL_PERMISSIONS as readonly string[]).includes(value);
@@ -53,7 +54,20 @@ export type PublicConnectedTool = {
   }>;
   connected: boolean;
   accountLogin: string | null;
+  /** Demo connections replay recorded fixtures instead of calling out. */
+  demo: boolean;
+  settings: Record<string, unknown>;
+  grantedScopes: string[];
+  lastError: string | null;
+  lastErrorAt: string | null;
+  rateLimitedUntil: string | null;
+  revokedAt: string | null;
 };
+
+function isoOrNull(value: Date | string | null | undefined) {
+  if (!value) return null;
+  return value instanceof Date ? value.toISOString() : String(value);
+}
 
 function emptyEncryptedAuth() {
   return encryptJson({ placeholder: true });
@@ -82,6 +96,7 @@ export async function listOrgTools(orgId: string): Promise<PublicConnectedTool[]
 
     let accountLogin: string | null = null;
     let connected = tool.status === "active";
+    let demo = false;
     try {
       if (isEncryptedEnvelope(tool.authConfig)) {
         const auth = decryptJson(tool.authConfig);
@@ -91,7 +106,10 @@ export async function listOrgTools(orgId: string): Promise<PublicConnectedTool[]
           accountLogin = auth.login;
         } else if (typeof auth.account_login === "string") {
           accountLogin = auth.account_login;
+        } else if (typeof auth.account_label === "string") {
+          accountLogin = auth.account_label;
         }
+        demo = auth.demo === true;
       }
     } catch {
       connected = false;
@@ -112,6 +130,16 @@ export async function listOrgTools(orgId: string): Promise<PublicConnectedTool[]
       agentPermissions,
       connected,
       accountLogin,
+      demo,
+      settings:
+        tool.settings && typeof tool.settings === "object"
+          ? (tool.settings as Record<string, unknown>)
+          : {},
+      grantedScopes: tool.grantedScopes ?? [],
+      lastError: tool.lastError ?? null,
+      lastErrorAt: isoOrNull(tool.lastErrorAt),
+      rateLimitedUntil: isoOrNull(tool.rateLimitedUntil),
+      revokedAt: isoOrNull(tool.revokedAt),
     };
   });
 }
@@ -286,7 +314,8 @@ export async function getToolPermissionForName(
 }
 
 function syntheticToolCheckpointMatch(
-  toolName: string
+  toolName: string,
+  detail: Record<string, unknown> = {}
 ): PolicyMatch {
   return {
     policy: {
@@ -300,7 +329,7 @@ function syntheticToolCheckpointMatch(
       createdAt: new Date(),
     },
     reason: `Tool "${toolName}" requires checkpoint (Tool Mesh permission)`,
-    detail: { tool_name: toolName, source: "agent_tool_permissions" },
+    detail: { tool_name: toolName, source: "agent_tool_permissions", ...detail },
   };
 }
 
@@ -319,7 +348,7 @@ export type ToolAuthorizationResult =
  * Permission gate before any tool invocation (mock or real).
  * - restricted → block
  * - requires_checkpoint → Step 10 evaluatePolicies(tool_call) + raise/pause
- * - allowed → proceed
+ * - allowed → proceed (connector writes still raise a checkpoint)
  * - no tool row yet → allow (legacy mock tools without mesh config)
  */
 export async function authorizeToolInvocation(opts: {
@@ -328,6 +357,10 @@ export async function authorizeToolInvocation(opts: {
   toolName: string;
   actorId?: string | null;
   agentId?: string | null;
+  /** Connector writes always wait for a checkpoint when not restricted. */
+  write?: boolean;
+  /** Extra detail carried on the checkpoint (e.g. the pending connector action). */
+  detail?: Record<string, unknown>;
 }): Promise<ToolAuthorizationResult> {
   if (!opts.orgId) {
     return { decision: "allow" };
@@ -356,13 +389,17 @@ export async function authorizeToolInvocation(opts: {
     };
   }
 
-  if (permission === "requires_checkpoint") {
+  if (permission === "requires_checkpoint" || opts.write) {
     const matches = await evaluatePolicies({
       orgId: opts.orgId,
       sessionId: opts.sessionId,
       trigger: { type: "tool_call", toolName: opts.toolName },
     });
-    const match = matches[0] ?? syntheticToolCheckpointMatch(opts.toolName);
+    const detail = opts.detail ?? {};
+    const policyMatch = matches[0];
+    const match: PolicyMatch = policyMatch
+      ? { ...policyMatch, detail: { ...(policyMatch.detail ?? {}), ...detail } }
+      : syntheticToolCheckpointMatch(opts.toolName, detail);
     const checkpoint = await raiseCheckpoint({
       sessionId: opts.sessionId,
       actorId: opts.actorId ?? null,

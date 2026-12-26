@@ -138,6 +138,84 @@ async function privateSessionWithMember(title: string) {
   return sessionId;
 }
 
+async function publishAccessRevoked(sessionId: string, userId: string) {
+  const redis = new Redis(process.env.REDIS_URL ?? "redis://127.0.0.1:6379");
+  try {
+    await redis.publish(
+      `session:${sessionId}`,
+      JSON.stringify({
+        type: "access_revoked",
+        session_id: sessionId,
+        target_user_id: userId,
+        reason: "removed_from_org",
+        org_name: "Live",
+      })
+    );
+  } finally {
+    await redis.quit();
+  }
+}
+
+async function armCollector(page: Page, sessionId: string) {
+  await page.evaluate(async (id) => {
+    const w = window as unknown as {
+      __live: Array<{ event: string; data: string }>;
+    };
+    w.__live = [];
+    const res = await fetch(`/api/sessions/${id}/live`, {
+      headers: { Accept: "text/event-stream" },
+      credentials: "include",
+    });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    void (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            w.__live.push({ event: "eof", data: "" });
+            return;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          for (;;) {
+            const sep = buffer.indexOf("\n\n");
+            if (sep < 0) break;
+            const raw = buffer.slice(0, sep);
+            buffer = buffer.slice(sep + 2);
+            let eventName = "message";
+            let data = "";
+            for (const line of raw.split("\n")) {
+              if (line.startsWith("event:")) eventName = line.slice(6).trim();
+              else if (line.startsWith("data:")) data += line.slice(5).trim();
+            }
+            w.__live.push({ event: eventName, data });
+          }
+        }
+      } catch (err) {
+        w.__live.push({ event: "error", data: String(err) });
+      }
+    })();
+  }, sessionId);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { __live: Array<{ event: string }> }).__live.some(
+          (e) => e.event === "ready"
+        )
+      )
+    )
+    .toBe(true);
+}
+
+async function readCollector(page: Page) {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __live: Array<{ event: string; data: string }> })
+        .__live
+  );
+}
+
 test("aborting open streams returns Redis to its baseline", async () => {
   const sessionId = await privateSessionWithMember(`Live redis ${stamp}`);
   const baseline = await connectedClients();
@@ -177,6 +255,131 @@ test("after ready, the next event is delivered", async () => {
   const sessionId = await privateSessionWithMember(`Live deliver ${stamp}`);
   const marker = `live-marker-${stamp}`;
 
+  const posted = await owner.request.post(`/api/sessions/${sessionId}/events`, {
+    data: { event_type: "user_message", payload: { content: marker } },
+  });
+  expect(posted.ok()).toBeTruthy();
+  await expect(member.getByText(marker).first()).toBeVisible({ timeout: 10000 });
+});
+
+test("after ready, a normal event and access_revoked are both handled", async () => {
+  const sessionId = await privateSessionWithMember(`Live both ${stamp}`);
+  const userId = await memberUserId();
+  expect(userId).toBeTruthy();
+  const marker = `live-both-${stamp}`;
+  const probe = await member.context().newPage();
+  await probe.goto("/sessions");
+  await armCollector(probe, sessionId);
+
+  const posted = await owner.request.post(`/api/sessions/${sessionId}/events`, {
+    data: { event_type: "user_message", payload: { content: marker } },
+  });
+  expect(posted.ok()).toBeTruthy();
+  await publishAccessRevoked(sessionId, userId!);
+
+  await expect
+    .poll(() =>
+      probe.evaluate(() => {
+        const live = (window as unknown as { __live: Array<{ event: string }> })
+          .__live;
+        return (
+          live.some((e) => e.event === "session_event") &&
+          live.some((e) => e.event === "access_revoked")
+        );
+      })
+    )
+    .toBe(true);
+  const events = await readCollector(probe);
+  expect(
+    events.some((e) => e.event === "session_event" && e.data.includes(marker))
+  ).toBe(true);
+  expect(events.some((e) => e.event === "access_revoked")).toBe(true);
+  await expect(member).toHaveURL(/\/sessions\/?(\?|$)/, { timeout: 10000 });
+  await probe.close();
+});
+
+test("a downgrade that removes view delivers nothing and redirects", async () => {
+  const userId = await memberUserId();
+  expect(userId).toBeTruthy();
+  const promoted = await owner.request.patch(
+    `/api/orgs/${orgId}/members/${userId}`,
+    { data: { orgRole: "admin" } }
+  );
+  expect(promoted.ok()).toBeTruthy();
+
+  const sessionId = await owner.evaluate(async () => {
+    const sess = await fetch("/api/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: `Live downgrade ${Date.now()}`,
+        general_access: "private",
+      }),
+    }).then((r) => r.json());
+    return sess.session.id as string;
+  });
+  await member.goto(`/sessions/${sessionId}`);
+  await expect(member.getByTestId("session-live-status")).toHaveAttribute(
+    "data-state",
+    "live",
+    { timeout: 20000 }
+  );
+
+  const probe = await member.context().newPage();
+  await probe.goto("/sessions");
+  await armCollector(probe, sessionId);
+
+  const secret = `after-downgrade-${stamp}`;
+  const demoted = await owner.request.patch(
+    `/api/orgs/${orgId}/members/${userId}`,
+    { data: { orgRole: "member" } }
+  );
+  expect(demoted.ok()).toBeTruthy();
+  const posted = await owner.request.post(`/api/sessions/${sessionId}/events`, {
+    data: { event_type: "user_message", payload: { content: secret } },
+  });
+  expect(posted.ok()).toBeTruthy();
+
+  await expect
+    .poll(
+      () =>
+        probe.evaluate(() => {
+          const live = (
+            window as unknown as { __live: Array<{ event: string }> }
+          ).__live;
+          return live.some(
+            (e) =>
+              e.event === "access_revoked" || e.event === "eof" || e.event === "error"
+          );
+        }),
+      { timeout: 8000 }
+    )
+    .toBe(true);
+  const events = await readCollector(probe);
+  expect(events.some((e) => e.data.includes(secret))).toBe(false);
+  await expect(member).toHaveURL(/\/sessions\/?(\?|$)/, { timeout: 8000 });
+  await expect(member.getByText(secret)).toHaveCount(0);
+  await probe.close();
+});
+
+test("a downgrade that still allows viewing keeps the stream and updates the role", async () => {
+  const sessionId = await privateSessionWithMember(`Live keep ${stamp}`);
+  await expect(member.locator("header").getByText(/co pilot/i).first()).toBeVisible();
+
+  const changed = await owner.request.post(`/api/sessions/${sessionId}/members`, {
+    data: { email: memberEmail, role: "observer" },
+  });
+  expect(changed.ok()).toBeTruthy();
+
+  await expect(member.locator("header").getByText(/observer/i).first()).toBeVisible({
+    timeout: 10000,
+  });
+  await expect(member.getByTestId("session-live-status")).toHaveAttribute(
+    "data-state",
+    "live"
+  );
+
+  const marker = `still-viewing-${stamp}`;
   const posted = await owner.request.post(`/api/sessions/${sessionId}/events`, {
     data: { event_type: "user_message", payload: { content: marker } },
   });

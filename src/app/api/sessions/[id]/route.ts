@@ -1,7 +1,12 @@
 import { jsonError, requireActor } from "@/lib/auth";
 import { shouldShowFirstSessionHint } from "@/lib/first-session-hint";
 import { permissionsForRole } from "@/lib/rbac";
+import {
+  devViewDay,
+  maybeRecordTeamAdminView,
+} from "@/lib/sessions/admin-access-log";
 import { canManageShare } from "@/lib/sessions/session-access";
+import { getLastReadSeq } from "@/lib/sessions/read-marker";
 import { listSessionMembers, requireSessionAccess } from "@/lib/sessions/sessions";
 import { db } from "@/db";
 import { orgs } from "@/db/schema";
@@ -13,7 +18,7 @@ type RouteContext = {
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   try {
     const { id } = await context.params;
     const actor = await requireActor({ sessionId: id });
@@ -22,6 +27,7 @@ export async function GET(_request: Request, context: RouteContext) {
       id,
       actor.guestSessionId
     );
+    await maybeRecordTeamAdminView(access, actor.user, devViewDay(request));
     const members = await listSessionMembers(id);
     const [org] = session.orgId
       ? await db
@@ -38,6 +44,10 @@ export async function GET(_request: Request, context: RouteContext) {
       isGuestMembership: Boolean(membership.isGuest),
       isExternalMembership: Boolean(membership.isExternal),
     });
+    const readMarker =
+      access.source === "member" && access.explicit && !access.explicit.isGuest
+        ? { lastReadSeq: await getLastReadSeq(id, actor.user.id) }
+        : null;
 
     return Response.json({
       session,
@@ -56,6 +66,7 @@ export async function GET(_request: Request, context: RouteContext) {
         : null,
       actorKind: actor.guestSessionId ? "guest" : "member",
       showFirstSessionHint,
+      readMarker,
       access: {
         source: access.source,
         role: access.role,

@@ -6,6 +6,15 @@
 export const SESSION_LIST_ACCESS_NOTE =
   "Team Owners and Admins can see every team session. Members see sessions shared with the team or with them.";
 
+export const TEAM_ADMIN_VIEW_NOTE =
+  "Team Owners and Admins can also view this session.";
+
+export const TEAM_ADMIN_RECORDED_NOTE =
+  "Your views and exports of this session are recorded.";
+
+export const ADMIN_VIEWS_RECORDED =
+  "Team Owner and Admin views of a session are recorded.";
+
 export const PERSONAL_SHARE_NOTE =
   "Personal sessions are just you. Move work into a team to share with members.";
 
@@ -63,6 +72,10 @@ export const ACCESS_FAQ = [
   {
     q: "I'm Team Owner — why can't I drive?",
     a: "You can see everything, but driving needs a session role. Click Join session.",
+  },
+  {
+    q: "Are admin views recorded?",
+    a: "Team Owner and Admin views of a session are recorded.",
   },
   {
     q: "Session Owner vs Team Owner?",

@@ -183,6 +183,15 @@ export default function OrganizationSettingsClient({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [adminAccess, setAdminAccess] = useState<
+    {
+      id: string;
+      viewerName: string;
+      action: string;
+      viewedOn: string;
+      sessionTitle: string | null;
+    }[]
+  >([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [viewingOpen, setViewingOpen] = useState(false);
 
@@ -284,8 +293,20 @@ export default function OrganizationSettingsClient({
   const loadAudit = useCallback(async () => {
     if (personal || !canManage) return;
     const res = await fetch(`/api/orgs/${org.id}/audit`, { cache: "no-store" });
-    const data = (await res.json()) as { events?: AuditEvent[] };
-    if (res.ok) setAudit(data.events ?? []);
+    const data = (await res.json()) as {
+      events?: AuditEvent[];
+      adminAccess?: {
+        id: string;
+        viewerName: string;
+        action: string;
+        viewedOn: string;
+        sessionTitle: string | null;
+      }[];
+    };
+    if (res.ok) {
+      setAudit(data.events ?? []);
+      setAdminAccess(data.adminAccess ?? []);
+    }
   }, [org.id, personal, canManage]);
 
   useEffect(() => {
@@ -1202,6 +1223,31 @@ export default function OrganizationSettingsClient({
                     {audit.length === 0 ? (
                       <li className="text-[13px] text-[#5C5A55]">
                         No activity yet.
+                      </li>
+                    ) : null}
+                  </ul>
+                  <h3 className="mt-5 text-[13px] font-semibold text-[#141414]">
+                    Workspace admin access
+                  </h3>
+                  <ul className="mt-2 space-y-2" data-testid="org-admin-session-access">
+                    {adminAccess.map((row) => (
+                      <li
+                        key={row.id}
+                        data-testid="org-admin-session-access-row"
+                        className="border-b border-[#E6E2D9]/80 py-2 text-[13px] last:border-0"
+                      >
+                        <p className="text-[#141414]">
+                          {row.viewerName} · {row.action === "export" ? "exported" : "viewed"} ·{" "}
+                          {row.viewedOn}
+                        </p>
+                        {row.sessionTitle ? (
+                          <p className="text-[11px] text-[#5C5A55]">{row.sessionTitle}</p>
+                        ) : null}
+                      </li>
+                    ))}
+                    {adminAccess.length === 0 ? (
+                      <li className="text-[13px] text-[#5C5A55]">
+                        No workspace admin access yet.
                       </li>
                     ) : null}
                   </ul>

@@ -85,6 +85,7 @@ export function useSessionLiveChannel(
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
 
+          let reconnect = false;
           while (!abort.signal.aborted) {
             const { done, value } = await reader.read();
             if (done) break;
@@ -109,6 +110,10 @@ export function useSessionLiveChannel(
               if (eventName === "ready") {
                 onReadyRef.current?.();
                 continue;
+              }
+              if (eventName === "error") {
+                reconnect = true;
+                break;
               }
               if (!dataLine || eventName === "ping") {
                 continue;
@@ -135,6 +140,7 @@ export function useSessionLiveChannel(
                 }
               }
             }
+            if (reconnect) break;
           }
 
           if (abort.signal.aborted) return;

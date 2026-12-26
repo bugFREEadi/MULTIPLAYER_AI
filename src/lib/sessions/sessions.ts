@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sessionMembers, sessions, users, orgMemberships } from "@/db/schema";
 import { getOrgAgent } from "@/lib/agents";
@@ -6,7 +6,9 @@ import { AuthError } from "@/lib/auth-error";
 import type { AppUser, ActorContext } from "@/lib/auth";
 import { assertOrgBudgetAllowsNewWork } from "@/lib/budget";
 import { seedRelatedContextEvent } from "@/lib/context-spine";
+import { signalSessionAccess } from "@/lib/realtime";
 import { appendSessionEvent } from "@/lib/sessions/events";
+import { unreadCountsForUser } from "@/lib/sessions/read-marker";
 import { isGuestClerkId } from "@/lib/guest-auth";
 import {
   getOrgSessionTemplate,
@@ -228,6 +230,7 @@ export async function listSessionsForActor(actor: ActorContext) {
             ownerName: null,
             lastActivity: null,
           },
+          unreadCount: 0,
         },
       ],
     };
@@ -309,28 +312,47 @@ export async function listSessionsForActor(actor: ActorContext) {
     return true;
   });
 
+  const described = visible.map((session) => {
+    const known = accessById.get(session.id);
+    const member = metaBySession.get(session.id);
+    const source =
+      known?.source ??
+      (member?.isGuest ? "guest" : member ? "member" : "team");
+    const role = known?.role ?? member?.role ?? "observer";
+    const generalAccess = known?.generalAccess || session.generalAccess;
+    return {
+      session,
+      source,
+      role,
+      generalAccess,
+      explicitMember: known?.explicitMember ?? Boolean(member && !member.isGuest),
+      ownerName: known?.ownerName ?? null,
+      lastActivity: known?.lastActivity ?? null,
+    };
+  });
+
+  const unreadCounts = await unreadCountsForUser(
+    actor.user.id,
+    described
+      .filter((row) => row.source === "member")
+      .map((row) => row.session.id)
+  );
+
   return {
-    sessions: visible.map((session) => {
-      const known = accessById.get(session.id);
-      const member = metaBySession.get(session.id);
-      const source =
-        known?.source ??
-        (member?.isGuest ? "guest" : member ? "member" : "team");
-      const role = known?.role ?? member?.role ?? "observer";
-      const generalAccess = known?.generalAccess || session.generalAccess;
-      return {
-        ...session,
-        generalAccess,
-        access: {
-          source,
-          role,
-          generalAccess,
-          explicitMember: known?.explicitMember ?? Boolean(member && !member.isGuest),
-          ownerName: known?.ownerName ?? null,
-          lastActivity: known?.lastActivity ?? null,
-        },
-      };
-    }),
+    sessions: described.map((row) => ({
+      ...row.session,
+      generalAccess: row.generalAccess,
+      access: {
+        source: row.source,
+        role: row.role,
+        generalAccess: row.generalAccess,
+        explicitMember: row.explicitMember,
+        ownerName: row.ownerName,
+        lastActivity: row.lastActivity,
+      },
+      unreadCount:
+        row.source === "member" ? (unreadCounts.get(row.session.id) ?? 0) : 0,
+    })),
     workspace: {
       id: org.id,
       name: org.name,
@@ -512,6 +534,58 @@ export async function createWorkspaceSession(
 }
 
 /**
+ * Assigning Owner moves that role off anyone else who holds it.
+ * The previous Owner becomes Co-Pilot and can then leave.
+ */
+async function transferSessionOwner(opts: {
+  sessionId: string;
+  nextOwnerUserId: string;
+  actorId: string;
+}) {
+  const others = await db
+    .select({ userId: sessionMembers.userId })
+    .from(sessionMembers)
+    .where(
+      and(
+        eq(sessionMembers.sessionId, opts.sessionId),
+        eq(sessionMembers.role, "owner"),
+        ne(sessionMembers.userId, opts.nextOwnerUserId)
+      )
+    );
+  for (const row of others) {
+    await db
+      .update(sessionMembers)
+      .set({ role: "co_pilot" })
+      .where(
+        and(
+          eq(sessionMembers.sessionId, opts.sessionId),
+          eq(sessionMembers.userId, row.userId)
+        )
+      );
+    await appendSessionEvent({
+      sessionId: opts.sessionId,
+      eventType: "role_change",
+      actorId: opts.actorId,
+      actorType: "human",
+      payload: {
+        target_user_id: row.userId,
+        from_role: "owner",
+        to_role: "co_pilot",
+        via: "owner_transfer",
+      },
+    });
+    const { onMemberRoleChanged } = await import(
+      "@/lib/sessions/session-control"
+    );
+    await onMemberRoleChanged({
+      sessionId: opts.sessionId,
+      targetUserId: row.userId,
+      newRole: "co_pilot",
+    });
+  }
+}
+
+/**
  * Add a workspace teammate to a session, or change their session role.
  * Search stays inside the session's org.
  */
@@ -629,6 +703,13 @@ export async function addOrUpdateSessionMember(opts: {
 
   if (existing) {
     assertCanChangeMemberRole(access, opts.role, existing.role);
+    if (opts.role === "owner" && existing.role !== "owner") {
+      await transferSessionOwner({
+        sessionId: opts.sessionId,
+        nextOwnerUserId: target.id,
+        actorId: opts.user.id,
+      });
+    }
     await db
       .update(sessionMembers)
       .set({ role: opts.role })
@@ -638,6 +719,7 @@ export async function addOrUpdateSessionMember(opts: {
           eq(sessionMembers.userId, target.id)
         )
       );
+    await signalSessionAccess(opts.sessionId);
     const { onMemberRoleChanged } = await import("@/lib/sessions/session-control");
     await onMemberRoleChanged({
       sessionId: opts.sessionId,
@@ -660,6 +742,13 @@ export async function addOrUpdateSessionMember(opts: {
     }
   } else {
     assertCanChangeMemberRole(access, opts.role, null);
+    if (opts.role === "owner") {
+      await transferSessionOwner({
+        sessionId: opts.sessionId,
+        nextOwnerUserId: target.id,
+        actorId: opts.user.id,
+      });
+    }
     await db.insert(sessionMembers).values({
       sessionId: opts.sessionId,
       userId: target.id,

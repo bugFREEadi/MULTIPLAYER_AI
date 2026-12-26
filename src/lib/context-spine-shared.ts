@@ -4,24 +4,47 @@
  */
 import type { SessionTemplateId } from "@/lib/sessions/session-templates";
 
+export type RelatedContextSource = "github" | "linear" | "notion";
+
 export type RelatedContextItem = {
-  source: "github";
-  kind: "issue" | "pull_request";
-  id: number;
-  number: number;
+  source: RelatedContextSource;
+  kind: "issue" | "pull_request" | "page";
+  id: number | string;
+  /** GitHub issue / PR number; null for other sources. */
+  number: number | null;
+  /** Linear identifier such as OPS-142; null for other sources. */
+  identifier?: string | null;
   title: string;
   url: string;
+  /** GitHub repo or Linear team key; null for pages. */
   repo: string | null;
   state: string;
+};
+
+export type RelatedContextStatus =
+  | "ok"
+  | "empty"
+  | "not_connected"
+  | "not_allowed"
+  | "error";
+
+export type RelatedContextSourceResult = {
+  source: RelatedContextSource;
+  status: RelatedContextStatus;
+  detail?: string;
 };
 
 export type RelatedContextPayload = {
   template: SessionTemplateId;
   subject: string;
   keywords: string[];
+  /** Kept for older events; new events always write "github". */
   source: "github";
-  status: "ok" | "empty" | "not_connected" | "error";
+  /** Overall status (ok when any source returned items). */
+  status: RelatedContextStatus;
   detail?: string;
+  /** Per-source outcome. Older events have only GitHub here. */
+  sources: RelatedContextSourceResult[];
   items: RelatedContextItem[];
   fetched_at: string;
 };
@@ -65,6 +88,16 @@ export function extractSearchKeywords(subject: string): string[] {
   return unique.slice(0, 5);
 }
 
+function readStatus(value: unknown): RelatedContextStatus {
+  return value === "ok" ||
+    value === "empty" ||
+    value === "not_connected" ||
+    value === "not_allowed" ||
+    value === "error"
+    ? value
+    : "empty";
+}
+
 export function deriveRelatedContext(
   events: Array<{ eventType: string; payload: Record<string, unknown> }>
 ): RelatedContextPayload | null {
@@ -79,16 +112,38 @@ export function deriveRelatedContext(
         ? p.keywords.filter((k): k is string => typeof k === "string")
         : [],
       source: "github",
-      status:
-        p.status === "ok" ||
-        p.status === "empty" ||
-        p.status === "not_connected" ||
-        p.status === "error"
-          ? p.status
-          : "empty",
+      status: readStatus(p.status),
       detail: typeof p.detail === "string" ? p.detail : undefined,
+      sources: Array.isArray(p.sources)
+        ? (p.sources as RelatedContextSourceResult[])
+        : [
+            {
+              source: "github",
+              status: readStatus(p.status),
+              detail: typeof p.detail === "string" ? p.detail : undefined,
+            },
+          ],
       items: Array.isArray(p.items)
-        ? (p.items as RelatedContextItem[])
+        ? (p.items as Array<Record<string, unknown>>).map((item) => ({
+            source:
+              item.source === "linear" || item.source === "notion"
+                ? item.source
+                : "github",
+            kind:
+              item.kind === "pull_request" || item.kind === "page"
+                ? item.kind
+                : "issue",
+            id: (typeof item.id === "number" || typeof item.id === "string"
+              ? item.id
+              : "") as number | string,
+            number: typeof item.number === "number" ? item.number : null,
+            identifier:
+              typeof item.identifier === "string" ? item.identifier : null,
+            title: typeof item.title === "string" ? item.title : "",
+            url: typeof item.url === "string" ? item.url : "",
+            repo: typeof item.repo === "string" ? item.repo : null,
+            state: typeof item.state === "string" ? item.state : "",
+          }))
         : [],
       fetched_at:
         typeof p.fetched_at === "string"

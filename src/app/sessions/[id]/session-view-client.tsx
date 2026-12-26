@@ -72,6 +72,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { MessageText } from "@/components/message-text";
 import { useSessionLiveChannel } from "@/hooks/use-session-live";
 import { useSessionControl } from "@/hooks/use-session-control";
+import {
+  composerDraftKey,
+  readComposerDraft,
+  writeComposerDraft,
+} from "@/lib/composer-draft";
 import { composerShortcut } from "@/lib/composer-format";
 import type { LiveSessionEventPayload } from "@/lib/realtime-types";
 import {
@@ -103,6 +108,8 @@ import {
   ADD_MEMBER_EMPTY,
   GUEST_HELPER,
   PERSONAL_SESSION_SHARE,
+  TEAM_ADMIN_RECORDED_NOTE,
+  TEAM_ADMIN_VIEW_NOTE,
 } from "@/lib/workspace-help";
 
 /**
@@ -233,6 +240,40 @@ function roleNoticeStorageKey(sessionId: string) {
   return `mp-role-notice:${sessionId}`;
 }
 
+function unreadHoldKey(sessionId: string) {
+  return `mp-unread-hold:${sessionId}`;
+}
+
+function unreadReloadKey(sessionId: string) {
+  return `mp-unread-reload:${sessionId}`;
+}
+
+function hasUnreadHold(sessionId: string) {
+  try {
+    return sessionStorage.getItem(unreadHoldKey(sessionId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setUnreadHold(sessionId: string) {
+  try {
+    sessionStorage.setItem(unreadHoldKey(sessionId), "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearUnreadHold(sessionId: string) {
+  try {
+    sessionStorage.removeItem(unreadHoldKey(sessionId));
+  } catch {
+    /* ignore */
+  }
+}
+
+const unreadMountTokens = new Map<string, symbol>();
+
 function latestRoleChangeForUser(
   events: SessionEvent[],
   userId: string
@@ -253,10 +294,12 @@ function TimelineItem({
   event,
   className,
   children,
+  showNew = false,
 }: {
   event: SessionEvent;
   className?: string;
   children: ReactNode;
+  showNew?: boolean;
 }) {
   const cat = categorizeTimelineEvent({
     eventType: event.eventType,
@@ -265,6 +308,7 @@ function TimelineItem({
   });
   return (
     <li
+      id={`event-${event.id}`}
       data-timeline-category={cat.id}
       data-timeline-color={cat.color}
       style={{
@@ -275,6 +319,16 @@ function TimelineItem({
       }}
       className={`${className ?? ""} ${cat.system ? "text-[12px]" : ""}`.trim()}
     >
+      {showNew ? (
+        <div
+          data-testid="unread-divider"
+          className="mb-2 flex items-center gap-2 text-[11px] font-medium text-[#5C5A55]"
+        >
+          <span className="h-px flex-1 bg-[#E6E2D9]" />
+          New
+          <span className="h-px flex-1 bg-[#E6E2D9]" />
+        </div>
+      ) : null}
       <span
         data-testid="timeline-category-pill"
         className="mb-1 inline-flex rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium leading-none"
@@ -366,6 +420,26 @@ function eventContent(event: SessionEvent): string {
   if (event.eventType === "agent_tool_call") {
     const tool =
       typeof payload.tool_name === "string" ? payload.tool_name : "tool";
+    const result =
+      payload.result && typeof payload.result === "object"
+        ? (payload.result as Record<string, unknown>)
+        : null;
+    if (result) {
+      const issue =
+        result.issue && typeof result.issue === "object"
+          ? (result.issue as Record<string, unknown>)
+          : null;
+      if (result.ok === true && issue && typeof issue.identifier === "string") {
+        const url = typeof issue.url === "string" ? issue.url : "";
+        const title = typeof issue.title === "string" ? issue.title : "";
+        return `Created Linear issue ${issue.identifier}${title ? `: ${title}` : ""}${
+          url ? ` (${url})` : ""
+        }`;
+      }
+      if (result.ok === false && typeof result.error === "string") {
+        return `The ${tool} request was approved but failed: ${result.error}`;
+      }
+    }
     return `[tool_call] ${tool}`;
   }
   if (event.eventType === "role_change") {
@@ -653,9 +727,18 @@ function streamingFetch(
 export default function SessionViewClient({
   sessionId,
   expectedTemplate,
+  onLiveAccessRevoked,
 }: {
   sessionId: string;
   expectedTemplate?: SessionTemplateId;
+  /**
+   * Return true to handle the revocation in the caller. The guest page uses
+   * this for an expired magic link so it can stay on the page.
+   */
+  onLiveAccessRevoked?: (payload: {
+    reason?: string;
+    org_name?: string;
+  }) => boolean;
 }) {
   const { getToken } = useAuth();
   const leavingWorkspaceRef = useRef(false);
@@ -681,9 +764,15 @@ export default function SessionViewClient({
   const [shareOpen, setShareOpen] = useState(false);
   const [requestCount, setRequestCount] = useState(0);
   const [joinRole, setJoinRole] = useState("co_pilot");
+  const [adminJoinRole, setAdminJoinRole] = useState("observer");
+  const [adminAccessRows, setAdminAccessRows] = useState<
+    | { id: string; viewerName: string; action: string; viewedOn: string }[]
+    | null
+  >(null);
   const [permissions, setPermissions] = useState<Permissions | null>(null);
   const [members, setMembers] = useState<SessionMember[]>([]);
   const [events, setEvents] = useState<SessionEvent[]>([]);
+  const [lastReadSeq, setLastReadSeq] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveReady, setLiveReady] = useState(false);
   /** True only after the live route sends `ready`, not when history has loaded. */
@@ -750,6 +839,20 @@ export default function SessionViewClient({
   >("reviewer");
   const [addingMember, setAddingMember] = useState(false);
   const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
+  const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(
+    null
+  );
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [openGuestInvites, setOpenGuestInvites] = useState<
+    { id: string; role: string }[]
+  >([]);
+  const [openCollaboratorInvites, setOpenCollaboratorInvites] = useState<
+    { id: string; email: string }[]
+  >([]);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [completingSession, setCompletingSession] = useState(false);
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [reopeningSession, setReopeningSession] = useState(false);
@@ -789,6 +892,17 @@ export default function SessionViewClient({
   const completionLogRef = useRef("");
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingSelectionRef = useRef<[number, number] | null>(null);
+  const draftKey =
+    membership?.userId && !membership.isGuest
+      ? composerDraftKey(membership.userId, sessionId)
+      : null;
+  const draftKeyRef = useRef<string | null>(null);
+  draftKeyRef.current = draftKey;
+  /** Skip the persist that would otherwise wipe storage before hydration. */
+  const skipDraftPersistRef = useRef(true);
+  const sendInFlightRef = useRef(false);
+  const sendAcceptedRef = useRef(false);
+  const pendingDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
     eventsRef.current = events;
@@ -807,7 +921,28 @@ export default function SessionViewClient({
       pendingSelectionRef.current = null;
       el.setSelectionRange(selection[0], selection[1]);
     }
-  }, [draft]); 
+  }, [draft]);
+
+  // A completed session keeps the stored draft out of the composer. The text
+  // stays in storage and comes back when the session is reopened.
+  const sessionLoaded = session !== null;
+  const draftHeld = session?.status === "completed";
+
+  useEffect(() => {
+    if (!draftKey || !sessionLoaded) return;
+    skipDraftPersistRef.current = true;
+    setDraft(draftHeld ? "" : readComposerDraft(draftKey));
+  }, [draftKey, sessionLoaded, draftHeld]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    if (skipDraftPersistRef.current) {
+      skipDraftPersistRef.current = false;
+      return;
+    }
+    if (sendInFlightRef.current || draftHeld) return;
+    writeComposerDraft(draftKey, draft);
+  }, [draft, draftKey, draftHeld]);
 
   useEffect(() => {
     const userId = membership?.userId;
@@ -865,15 +1000,25 @@ export default function SessionViewClient({
 
   const refreshMembership = useCallback(async () => {
     if (leavingWorkspaceRef.current) return;
-    const detailRes = await fetch(`/api/sessions/${sessionId}`, {
+    let detailRes = await fetch(`/api/sessions/${sessionId}`, {
       cache: "no-store",
     });
+    if (detailRes.status === 401) {
+      // Right after a full navigation the browser can still carry a session
+      // cookie that Clerk is about to refresh. One short retry covers that
+      // window instead of leaving the page on "Unauthorized".
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      detailRes = await fetch(`/api/sessions/${sessionId}`, {
+        cache: "no-store",
+      });
+    }
     const detailData = (await detailRes.json().catch(() => null)) as {
       session?: SessionDetail;
       membership?: Membership;
       permissions?: Permissions;
       members?: SessionMember[];
       showFirstSessionHint?: boolean;
+      readMarker?: { lastReadSeq: number | null } | null;
       access?: SessionAccessInfo;
       workspace?: SessionWorkspace | null;
       error?: string;
@@ -906,6 +1051,12 @@ export default function SessionViewClient({
     setAccessInfo(detailData.access ?? null);
     setWorkspace(detailData.workspace ?? null);
     setShowFirstSessionHint(Boolean(detailData.showFirstSessionHint));
+    if (
+      detailData.access?.source === "member" &&
+      hasUnreadHold(sessionId)
+    ) {
+      setLastReadSeq(detailData.readMarker?.lastReadSeq ?? null);
+    }
 
     const branchesRes = await fetch(`/api/sessions/${sessionId}/branches`);
     if (branchesRes.ok) {
@@ -914,6 +1065,64 @@ export default function SessionViewClient({
       };
       setChildBranches(branchesData.branches ?? []);
     }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (accessInfo?.source !== "member") return;
+    if (hasUnreadHold(sessionId)) return;
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch(`/api/sessions/${sessionId}/read-marker`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "read" }),
+      });
+      if (!res.ok || cancelled || hasUnreadHold(sessionId)) return;
+      const data = (await res.json().catch(() => null)) as {
+        lastReadSeq?: number;
+      } | null;
+      if (cancelled || hasUnreadHold(sessionId)) return;
+      if (typeof data?.lastReadSeq === "number") {
+        setLastReadSeq(data.lastReadSeq);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessInfo?.source, sessionId]);
+
+  useEffect(() => {
+    const token = Symbol();
+    unreadMountTokens.set(sessionId, token);
+    const reloadKey = unreadReloadKey(sessionId);
+    try {
+      sessionStorage.removeItem(reloadKey);
+    } catch {
+      /* ignore */
+    }
+    const onBeforeUnload = () => {
+      try {
+        sessionStorage.setItem(reloadKey, "1");
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      queueMicrotask(() => {
+        if (unreadMountTokens.get(sessionId) !== token) return;
+        try {
+          if (sessionStorage.getItem(reloadKey) === "1") {
+            sessionStorage.removeItem(reloadKey);
+            return;
+          }
+          sessionStorage.removeItem(unreadHoldKey(sessionId));
+        } catch {
+          /* ignore */
+        }
+      });
+    };
   }, [sessionId]);
 
   const loadEvents = useCallback(
@@ -1078,6 +1287,8 @@ export default function SessionViewClient({
       },
       onDisconnect: () => setStreamReady(false),
       onAccessRevoked: (payload) => {
+        if (draftKeyRef.current) writeComposerDraft(draftKeyRef.current, "");
+        if (onLiveAccessRevoked?.(payload)) return;
         const orgLabel =
           typeof payload?.org_name === "string" && payload.org_name.trim()
             ? payload.org_name.trim()
@@ -1108,8 +1319,8 @@ export default function SessionViewClient({
   } = useCompletion({
     api: `/api/sessions/${sessionId}/stream`,
     streamProtocol: "text",
-    fetch: async (input, init) =>
-      streamingFetch(
+    fetch: async (input, init) => {
+      const res = await streamingFetch(
         input,
         await withClerkRequestInit(getToken, init),
         (_piece, accumulated) => {
@@ -1118,8 +1329,27 @@ export default function SessionViewClient({
             setStreamText(accumulated);
           });
         }
-      ),
+      );
+      // Clear the stored draft once the message is accepted. A checkpoint
+      // pause is 409 after the user_message row exists. Other failures keep it.
+      let accepted = res.ok;
+      if (!accepted && res.status === 409) {
+        const data = (await res.clone().json().catch(() => null)) as {
+          paused?: boolean;
+        } | null;
+        accepted = Boolean(data?.paused);
+      }
+      if (accepted) {
+        sendAcceptedRef.current = true;
+        const key = draftKeyRef.current;
+        if (key) writeComposerDraft(key, "");
+      }
+      return res;
+    },
     onFinish: async () => {
+      sendInFlightRef.current = false;
+      pendingDraftRef.current = null;
+      sendAcceptedRef.current = false;
       try {
         const lastSeq = eventsRef.current.reduce(
           (max, e) => Math.max(max, e.sequenceNumber),
@@ -1138,6 +1368,12 @@ export default function SessionViewClient({
       }
     },
     onError: async (err) => {
+      const pending = pendingDraftRef.current;
+      const accepted = sendAcceptedRef.current;
+      pendingDraftRef.current = null;
+      sendInFlightRef.current = false;
+      sendAcceptedRef.current = false;
+      if (pending && !accepted) setDraft(pending);
       setPendingUser(null);
       setStreamText("");
       streamTextRef.current = "";
@@ -1241,6 +1477,66 @@ export default function SessionViewClient({
   }, [loadAll]);
 
   useEffect(() => {
+    if (loading) return;
+    let cancelled = false;
+    void fetch(`/api/sessions/${sessionId}/admin-access`, { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setAdminAccessRows(null);
+          return;
+        }
+        const data = (await res.json()) as {
+          rows?: { id: string; viewerName: string; action: string; viewedOn: string }[];
+        };
+        setAdminAccessRows(data.rows ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setAdminAccessRows(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, sessionId]);
+
+  useEffect(() => {
+    if (!accessInfo?.canManageShare) return;
+    let cancelled = false;
+    void (async () => {
+      const [guests, collaborators] = await Promise.all([
+        fetch(`/api/sessions/${sessionId}/guest-invites`, { cache: "no-store" }),
+        fetch(`/api/sessions/${sessionId}/collaborator-invites`, {
+          cache: "no-store",
+        }),
+      ]);
+      if (cancelled) return;
+      if (guests.ok) {
+        const data = (await guests.json()) as {
+          invites?: { id: string; role: string; redeemed?: boolean }[];
+        };
+        setOpenGuestInvites(
+          (data.invites ?? [])
+            .filter((row) => !row.redeemed)
+            .map((row) => ({ id: row.id, role: row.role }))
+        );
+      }
+      if (collaborators.ok) {
+        const data = (await collaborators.json()) as {
+          invites?: { id: string; email: string; accepted?: boolean }[];
+        };
+        setOpenCollaboratorInvites(
+          (data.invites ?? [])
+            .filter((row) => !row.accepted)
+            .map((row) => ({ id: row.id, email: row.email }))
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessInfo?.canManageShare, sessionId, members]);
+
+  useEffect(() => {
     const id = window.setInterval(() => {
       if (document.visibilityState !== "visible" || leavingWorkspaceRef.current) {
         return;
@@ -1275,7 +1571,26 @@ export default function SessionViewClient({
     window.location.assign("/sessions");
   }, [error]);
 
+  // A deep link such as /sessions/:id#event-<id> (Activity, search) lands on
+  // that event once, then normal follow-the-bottom behaviour resumes.
+  const anchorHandledRef = useRef(false);
   useEffect(() => {
+    if (anchorHandledRef.current) return;
+    const hash = window.location.hash;
+    if (!hash.startsWith("#event-")) {
+      anchorHandledRef.current = true;
+      return;
+    }
+    if (events.length === 0) return;
+    anchorHandledRef.current = true;
+    const target = document.getElementById(hash.slice(1));
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.setAttribute("data-anchored", "true");
+  }, [events]);
+
+  useEffect(() => {
+    if (!anchorHandledRef.current) return;
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [events, streamText, pendingUser]);
 
@@ -1315,6 +1630,13 @@ export default function SessionViewClient({
     () => filterVisibleTimelineEvents(displayEvents),
     [displayEvents]
   );
+  const unreadDividerSeq = useMemo(() => {
+    if (lastReadSeq == null) return null;
+    return (
+      visibleEvents.find((event) => event.sequenceNumber > lastReadSeq)
+        ?.sequenceNumber ?? null
+    );
+  }, [lastReadSeq, visibleEvents]);
 
   const replayPendingDecisions = useMemo(
     () => pendingCheckpointsFromEvents(displayEvents),
@@ -1372,6 +1694,9 @@ export default function SessionViewClient({
     if (!content || isStreaming || !inputEnabled) return;
 
     setError(null);
+    pendingDraftRef.current = draft;
+    sendInFlightRef.current = true;
+    sendAcceptedRef.current = false;
     setDraft("");
 
     if (inputMode === "suggest") {
@@ -1387,14 +1712,22 @@ export default function SessionViewClient({
         if (!res.ok) {
           throw new Error(data?.error ?? `Suggest failed (${res.status})`);
         }
+        const key = draftKeyRef.current;
+        if (key) writeComposerDraft(key, "");
+        pendingDraftRef.current = null;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to post suggestion");
-        setDraft(content);
+        setDraft(draft);
+      } finally {
+        sendInFlightRef.current = false;
       }
       return;
     }
 
     if (inputMode !== "message") {
+      sendInFlightRef.current = false;
+      pendingDraftRef.current = null;
+      setDraft(draft);
       setError("Your role cannot post messages in this session");
       return;
     }
@@ -2109,6 +2442,111 @@ export default function SessionViewClient({
     }
   }
 
+  async function markUnreadFrom(sequenceNumber: number) {
+    setUnreadHold(sessionId);
+    setLastReadSeq(sequenceNumber - 1);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/read-marker`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "unread", sequenceNumber }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        lastReadSeq?: number;
+      } | null;
+      if (!res.ok) {
+        clearUnreadHold(sessionId);
+        setLastReadSeq(null);
+        toast(data?.error ?? "Could not mark this unread", { tone: "error" });
+        return;
+      }
+      if (typeof data?.lastReadSeq === "number") {
+        setLastReadSeq(data.lastReadSeq);
+      }
+    } catch {
+      clearUnreadHold(sessionId);
+      setLastReadSeq(null);
+      toast("Could not mark this unread", { tone: "error" });
+    }
+  }
+
+  async function confirmRemoveMember(member: SessionMember) {
+    setRemovingUserId(member.userId);
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/members/${member.userId}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        members?: SessionMember[];
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not remove this person", { tone: "error" });
+        return;
+      }
+      if (data?.members) setMembers(data.members);
+      setConfirmRemoveUserId(null);
+      toast(`Removed ${memberDisplayName(member)}`);
+    } finally {
+      setRemovingUserId(null);
+    }
+  }
+
+  async function confirmLeaveSession() {
+    setLeaving(true);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/leave`, {
+        method: "POST",
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not leave this session", { tone: "error" });
+        return;
+      }
+      window.location.assign("/sessions");
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  async function confirmRevokeInvite(
+    kind: "guest" | "collaborator",
+    inviteId: string
+  ) {
+    setRevokingId(inviteId);
+    try {
+      const path =
+        kind === "guest" ? "guest-invites" : "collaborator-invites";
+      const res = await fetch(
+        `/api/sessions/${sessionId}/${path}/${inviteId}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        toast(data?.error ?? "Could not revoke this invite", { tone: "error" });
+        return;
+      }
+      setConfirmRevokeId(null);
+      if (kind === "guest") {
+        setOpenGuestInvites((rows) => rows.filter((row) => row.id !== inviteId));
+      } else {
+        setOpenCollaboratorInvites((rows) =>
+          rows.filter((row) => row.id !== inviteId)
+        );
+      }
+      toast("Invite revoked");
+      void refreshMembership();
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
   async function changeSessionRole(member: SessionMember, role: string) {
     if (!member.email || sessionRoleSavingId) return;
     setSessionRoleSavingId(member.userId);
@@ -2340,10 +2778,16 @@ export default function SessionViewClient({
               >
                 You can see every team session as Team Admin/Owner.{" "}
                 <span className="font-medium">Join session</span>
+                <p className="mt-1" data-testid="admin-access-recorded">
+                  {TEAM_ADMIN_RECORDED_NOTE}
+                </p>
                 <div className="mt-2 flex items-center gap-2">
-                  <Select value={joinRole} onValueChange={(value) => setJoinRole(value ?? "co_pilot")}>
+                  <Select
+                    value={adminJoinRole}
+                    onValueChange={(value) => setAdminJoinRole(value ?? "observer")}
+                  >
                     <SelectTrigger data-testid="join-role" className="w-36">
-                      <SelectValue>{joinRole.replaceAll("_", " ")}</SelectValue>
+                      <SelectValue>{adminJoinRole.replaceAll("_", " ")}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="pilot">Pilot</SelectItem>
@@ -2361,7 +2805,7 @@ export default function SessionViewClient({
                       void fetch(`/api/sessions/${sessionId}/join`, {
                         method: "POST",
                         headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ role: joinRole }),
+                        body: JSON.stringify({ role: adminJoinRole }),
                       }).then(async (res) => {
                         if (res.ok) await refreshMembership();
                       });
@@ -2757,7 +3201,7 @@ export default function SessionViewClient({
                     event.eventType.startsWith("control_")
                   ) {
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col items-center gap-1 py-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col items-center gap-1 py-1">
                         <p
                           data-testid={
                             event.eventType.startsWith("control_")
@@ -2788,7 +3232,7 @@ export default function SessionViewClient({
                     const brief = mockDisplay(eventContent(event));
 
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="handoff-brief-card"
                           className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2822,7 +3266,7 @@ export default function SessionViewClient({
                       ? event.payload.recalled_facts
                       : [];
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="manager-brief-card"
                           className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2862,7 +3306,7 @@ export default function SessionViewClient({
                   if (event.eventType === "delegation_synthesis") {
                     const synth = mockDisplay(eventContent(event));
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="delegation-synthesis-card"
                           className="relative w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-4 text-[14px] leading-relaxed text-[var(--foreground)]"
@@ -2900,7 +3344,7 @@ export default function SessionViewClient({
                         : "Policy";
 
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div
                           data-testid="checkpoint-card"
                           className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-5 py-4 text-sm text-[var(--foreground)]"
@@ -2959,7 +3403,7 @@ export default function SessionViewClient({
 
                   if (event.eventType === "suggestion") {
                     return (
-                      <TimelineItem key={event.id} event={event} className="flex flex-col gap-1">
+                      <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="flex flex-col gap-1">
                         <div className="w-full max-w-[90%] rounded-[var(--radius-card)] border border-dashed border-[var(--warn-border)] bg-[var(--warn-bg)] px-5 py-3.5 text-sm text-[var(--foreground)]">
                           <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--warn)]">
                             Suggestion · #{event.sequenceNumber}
@@ -3013,7 +3457,7 @@ export default function SessionViewClient({
                       })()
                     : "AI";
                   return (
-                    <TimelineItem key={event.id} event={event} className="group list-none">
+                    <TimelineItem key={event.id} event={event} showNew={event.sequenceNumber === unreadDividerSeq} className="group list-none">
                       <ChatBubble variant={bubbleVariant}>
                         <ChatBubbleAvatar
                           fallback={avatarFallback}
@@ -3046,6 +3490,20 @@ export default function SessionViewClient({
                               <span className="text-[10px] text-[var(--text-tertiary)]">
                                 mock
                               </span>
+                            ) : null}
+                            {(event.eventType === "user_message" ||
+                              event.eventType === "agent_message") &&
+                            accessInfo?.source === "member" ? (
+                              <button
+                                type="button"
+                                data-testid={`mark-unread-${event.sequenceNumber}`}
+                                onClick={() =>
+                                  void markUnreadFrom(event.sequenceNumber)
+                                }
+                                className="ml-0.5 rounded px-1 py-px opacity-0 transition-opacity group-hover:opacity-100 hover:text-[var(--foreground)]"
+                              >
+                                Mark unread
+                              </button>
                             ) : null}
                             {canBranch ? (
                               <button
@@ -3390,6 +3848,49 @@ export default function SessionViewClient({
                             </span>
                           ) : null}
                         </div>
+                        {accessInfo?.canManageShare &&
+                        member.role !== "owner" &&
+                        member.userId !== membership?.userId ? (
+                          confirmRemoveUserId === member.userId ? (
+                            <div
+                              data-testid="confirm-remove-session-member"
+                              className="mt-1 rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                            >
+                              <p className="text-xs text-[#141414]">
+                                Remove {display} from this session?
+                              </p>
+                              <div className="mt-1 flex gap-2">
+                                <button
+                                  type="button"
+                                  className="text-xs text-[#5C5A55]"
+                                  onClick={() => setConfirmRemoveUserId(null)}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid="confirm-remove-session-member-button"
+                                  disabled={removingUserId === member.userId}
+                                  onClick={() => void confirmRemoveMember(member)}
+                                  className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  {removingUserId === member.userId
+                                    ? "Removing…"
+                                    : "Remove"}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid="remove-session-member"
+                              onClick={() => setConfirmRemoveUserId(member.userId)}
+                              className="mt-1 rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                            >
+                              Remove
+                            </button>
+                          )
+                        ) : null}
                       </div>
                     </li>
                   );
@@ -3400,6 +3901,168 @@ export default function SessionViewClient({
                 No members loaded.
               </p>
             )}
+            {accessInfo?.source === "member" || accessInfo?.source === "guest" ? (
+              <div className="pt-1">
+                {leaveConfirm ? (
+                  <div
+                    data-testid="confirm-leave-session"
+                    className="rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                  >
+                    <p className="text-xs text-[#141414]">Leave this session?</p>
+                    <div className="mt-1 flex gap-2">
+                      <button
+                        type="button"
+                        className="text-xs text-[#5C5A55]"
+                        onClick={() => setLeaveConfirm(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="confirm-leave-session-button"
+                        disabled={leaving}
+                        onClick={() => void confirmLeaveSession()}
+                        className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {leaving ? "Leaving…" : "Leave session"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="leave-session"
+                    onClick={() => setLeaveConfirm(true)}
+                    className="rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                  >
+                    Leave session
+                  </button>
+                )}
+              </div>
+            ) : null}
+            {openGuestInvites.length > 0 || openCollaboratorInvites.length > 0 ? (
+              <ul className="space-y-1 pt-1" data-testid="open-invites">
+                {openGuestInvites.map((invite) => (
+                  <li key={invite.id} className="text-xs text-[#5C5A55]">
+                    {confirmRevokeId === invite.id ? (
+                      <div
+                        data-testid="confirm-revoke-invite"
+                        className="rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                      >
+                        <p className="text-[#141414]">Revoke this guest link?</p>
+                        <div className="mt-1 flex gap-2">
+                          <button
+                            type="button"
+                            className="text-[#5C5A55]"
+                            onClick={() => setConfirmRevokeId(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="confirm-revoke-guest-invite"
+                            disabled={revokingId === invite.id}
+                            onClick={() =>
+                              void confirmRevokeInvite("guest", invite.id)
+                            }
+                            className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="flex items-center justify-between gap-2">
+                        <span>Guest link · {invite.role.replaceAll("_", " ")}</span>
+                        <button
+                          type="button"
+                          data-testid="revoke-guest-invite"
+                          onClick={() => setConfirmRevokeId(invite.id)}
+                          className="rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                        >
+                          Revoke
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+                {openCollaboratorInvites.map((invite) => (
+                  <li key={invite.id} className="text-xs text-[#5C5A55]">
+                    {confirmRevokeId === invite.id ? (
+                      <div
+                        data-testid="confirm-revoke-invite"
+                        className="rounded-md border border-[#E6E2D9] bg-[#F7F5F0] p-2"
+                      >
+                        <p className="text-[#141414]">Revoke this invite?</p>
+                        <div className="mt-1 flex gap-2">
+                          <button
+                            type="button"
+                            className="text-[#5C5A55]"
+                            onClick={() => setConfirmRevokeId(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="confirm-revoke-collaborator-invite"
+                            disabled={revokingId === invite.id}
+                            onClick={() =>
+                              void confirmRevokeInvite("collaborator", invite.id)
+                            }
+                            className="rounded-[4px] border border-red-300 bg-white px-2 py-0.5 text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate">{invite.email}</span>
+                        <button
+                          type="button"
+                          data-testid="revoke-collaborator-invite"
+                          onClick={() => setConfirmRevokeId(invite.id)}
+                          className="rounded-[4px] border border-[#E6E2D9] px-2 py-0.5 text-[11px] text-red-700 hover:border-red-300 hover:bg-red-50"
+                        >
+                          Revoke
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {workspace?.kind === "team" ? (
+              <p
+                className="text-xs text-[var(--muted-foreground)]"
+                data-testid="team-admin-access-note"
+              >
+                {TEAM_ADMIN_VIEW_NOTE}
+              </p>
+            ) : null}
+            {adminAccessRows ? (
+              <div data-testid="workspace-admin-access" className="space-y-1 pt-1">
+                <p className="text-xs font-medium text-[var(--foreground)]">
+                  Workspace admin access
+                </p>
+                {adminAccessRows.length === 0 ? (
+                  <p className="text-xs text-[var(--muted-foreground)]">None yet.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {adminAccessRows.map((row) => (
+                      <li
+                        key={row.id}
+                        data-testid="workspace-admin-access-row"
+                        className="text-xs text-[var(--muted-foreground)]"
+                      >
+                        {row.viewerName} · {row.action === "export" ? "exported" : "viewed"} ·{" "}
+                        {row.viewedOn}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
           </section>
 
           <Separator className="my-3 bg-[var(--border-subtle)]" />
@@ -3622,7 +4285,20 @@ export default function SessionViewClient({
                 onToggle={() => togglePanel("template")}
               >
                 {showRelatedContext ? (
-                  <RelatedContextPanel events={displayEvents} />
+                  <RelatedContextPanel
+                    events={displayEvents}
+                    sessionId={sessionId}
+                    sessionTitle={session?.title ?? null}
+                    canRequestIssue={
+                      Boolean(permissions?.canRaiseManualCheckpoint) &&
+                      session?.status !== "completed" &&
+                      !isReplaying
+                    }
+                    paused={sessionPaused}
+                    onRequested={async () => {
+                      await loadEvents(0);
+                    }}
+                  />
                 ) : null}
                 {hasOrgCustomTemplate ? (
                   <CustomTemplatePanels

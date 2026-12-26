@@ -1,9 +1,16 @@
 "use client";
 
-import { ArrowUpRight, MessagesSquare, Plus } from "lucide-react";
+import { ArrowUpRight, MessagesSquare, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { PageHeader } from "@/components/page-header";
 import { useToast } from "@/components/app-toast";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +47,7 @@ type SessionRow = {
   visibility?: string | null;
   generalAccess?: string | null;
   createdAt: string | null;
+  unreadCount?: number;
   access?: SessionAccessMeta;
 };
 
@@ -63,19 +71,47 @@ type CustomTemplateInfo = {
   slug: string;
 };
 
+type ListFilter = "all" | "private" | "team" | "mine" | "unread";
+
+type EventSearchHit = {
+  eventId: string;
+  sessionId: string;
+  sessionTitle: string;
+  author: string;
+  createdAt: string;
+  snippet: string;
+};
+
+function formatSearchTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 function sessionInView(
   session: SessionRow,
   listTab: "shared" | "all",
-  listFilter: "all" | "private" | "team" | "mine",
+  listFilter: ListFilter,
   team: boolean
 ) {
-  if (!team) return true;
+  const unread = (session.unreadCount ?? 0) > 0;
+  if (!team) return listFilter === "unread" ? unread : true;
   if (listTab === "shared" && session.access?.source !== "member") return false;
+  if (listFilter === "unread") return unread;
   const general = session.access?.generalAccess;
   if (listFilter === "private" && general !== "private") return false;
   if (listFilter === "team" && general !== "team") return false;
   if (listFilter === "mine" && session.access?.role !== "owner") return false;
   return true;
+}
+
+function activityTime(session: SessionRow) {
+  const raw = session.access?.lastActivity ?? session.createdAt;
+  const time = raw ? new Date(raw).getTime() : 0;
+  return Number.isFinite(time) ? time : 0;
 }
 
 function listControlClass(active: boolean) {
@@ -149,18 +185,67 @@ export default function SessionsPageClient() {
   );
   const [workspace, setWorkspace] = useState<WorkspaceMeta>(null);
   const [listTab, setListTab] = useState<"shared" | "all">("all");
-  const [listFilter, setListFilter] = useState<"all" | "private" | "team" | "mine">(
-    "all"
+  const [listFilter, setListFilter] = useState<ListFilter>("all");
+  const [searchText, setSearchText] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<EventSearchHit[] | null>(
+    null
   );
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchHasMore, setSearchHasMore] = useState(false);
   const [whoCanSee, setWhoCanSee] = useState<"private" | "team">("team");
   const teamList = workspace?.kind === "team";
-  const visibleSessions = useMemo(
+  const unreadSessionCount = useMemo(
     () =>
       sessions.filter((session) =>
-        sessionInView(session, listTab, listFilter, teamList)
-      ),
-    [sessions, listTab, listFilter, teamList]
+        sessionInView(session, listTab, "unread", teamList)
+      ).length,
+    [sessions, listTab, teamList]
   );
+  const visibleSessions = useMemo(() => {
+    const filtered = sessions.filter((session) =>
+      sessionInView(session, listTab, listFilter, teamList)
+    );
+    if (listFilter !== "unread") return filtered;
+    return [...filtered].sort((a, b) => activityTime(b) - activityTime(a));
+  }, [sessions, listTab, listFilter, teamList]);
+
+  async function onSearch(event: FormEvent) {
+    event.preventDefault();
+    const q = searchText.trim();
+    if (!q) {
+      setSearchResults(null);
+      setSearchError(null);
+      setSearchHasMore(false);
+      return;
+    }
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const res = await fetch(`/api/sessions/search?q=${encodeURIComponent(q)}`, {
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => null)) as {
+        results?: EventSearchHit[];
+        hasMore?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setSearchResults(null);
+        setSearchHasMore(false);
+        setSearchError(data?.error ?? `Search failed (${res.status})`);
+        return;
+      }
+      setSearchResults(data?.results ?? []);
+      setSearchHasMore(Boolean(data?.hasMore));
+    } catch {
+      setSearchResults(null);
+      setSearchHasMore(false);
+      setSearchError("Search failed");
+    } finally {
+      setSearching(false);
+    }
+  }
 
   const loadSessions = useCallback(async () => {
     setError(null);
@@ -700,54 +785,152 @@ export default function SessionsPageClient() {
           </div>
         ) : null}
 
-        {!loading && workspace?.kind === "team" ? (
+        {!loading &&
+        (workspace?.kind === "team" || workspace?.kind === "personal") ? (
           <div className="space-y-3">
-            <p className="text-sm text-[#5C5A55]" data-testid="session-access-note">
-              {SESSION_LIST_ACCESS_NOTE}
-            </p>
-            <div className="flex flex-wrap gap-2" data-testid="session-list-tabs">
+            <form onSubmit={onSearch} className="flex flex-wrap items-center gap-2">
+              <label className="relative min-w-[16rem] flex-1">
+                <span className="sr-only">Search messages</span>
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#5C5A55]"
+                />
+                <input
+                  data-testid="event-search"
+                  maxLength={200}
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  placeholder="Search messages"
+                  className="h-10 w-full rounded-[6px] border border-[#E6E2D9] bg-white pr-3 pl-9 text-sm text-[#141414] outline-none placeholder:text-[#8A8780]"
+                />
+              </label>
               <button
-                type="button"
-                data-testid="tab-shared-with-me"
-                className={listControlClass(listTab === "shared")}
-                data-active={listTab === "shared"}
-                aria-pressed={listTab === "shared"}
-                onClick={() => setListTab("shared")}
+                type="submit"
+                data-testid="event-search-submit"
+                disabled={searching}
+                className="rounded-[6px] border border-transparent bg-[#EFEBE3] px-3 py-1.5 text-sm font-medium text-[#141414] disabled:opacity-60"
               >
-                Shared with me
+                {searching ? "Searching…" : "Search"}
               </button>
-              <button
-                type="button"
-                data-testid="tab-all-team-sessions"
-                className={listControlClass(listTab === "all")}
-                data-active={listTab === "all"}
-                aria-pressed={listTab === "all"}
-                onClick={() => setListTab("all")}
-              >
-                All team sessions
-              </button>
-            </div>
+            </form>
+            {searchError ? (
+              <p className="text-sm text-[#B42318]" data-testid="event-search-error">
+                {searchError}
+              </p>
+            ) : null}
+            {searchResults ? (
+              searchResults.length === 0 ? (
+                <p className="text-sm text-[#5C5A55]" data-testid="event-search-empty">
+                  No matching events.
+                </p>
+              ) : (
+                <>
+                {searchHasMore ? (
+                  <p className="text-sm text-[#5C5A55]" data-testid="event-search-more">
+                    Showing the first {searchResults.length} matches. Add a word or a
+                    filter to narrow the search.
+                  </p>
+                ) : null}
+                <ul className="space-y-2" data-testid="event-search-results">
+                  {searchResults.map((hit) => (
+                    <li key={hit.eventId}>
+                      <Link
+                        href={`/sessions/${hit.sessionId}`}
+                        data-testid="event-search-row"
+                        className="app-card block px-4 py-3"
+                      >
+                        <span className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium text-[#141414]">
+                            {hit.sessionTitle}
+                          </span>
+                          <span
+                            className="text-xs text-[#5C5A55]"
+                            data-testid="event-search-time"
+                          >
+                            {formatSearchTime(hit.createdAt)}
+                          </span>
+                        </span>
+                        <span
+                          className="mt-1 block text-xs text-[#5C5A55]"
+                          data-testid="event-search-author"
+                        >
+                          {hit.author}
+                        </span>
+                        <span
+                          className="mt-1 block text-sm text-[#141414]"
+                          data-testid="event-search-snippet"
+                        >
+                          {hit.snippet}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                </>
+              )
+            ) : null}
+            {workspace.kind === "team" ? (
+              <>
+                <p className="text-sm text-[#5C5A55]" data-testid="session-access-note">
+                  {SESSION_LIST_ACCESS_NOTE}
+                </p>
+                <div className="flex flex-wrap gap-2" data-testid="session-list-tabs">
+                  <button
+                    type="button"
+                    data-testid="tab-shared-with-me"
+                    className={listControlClass(listTab === "shared")}
+                    data-active={listTab === "shared"}
+                    aria-pressed={listTab === "shared"}
+                    onClick={() => setListTab("shared")}
+                  >
+                    Shared with me
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tab-all-team-sessions"
+                    className={listControlClass(listTab === "all")}
+                    data-active={listTab === "all"}
+                    aria-pressed={listTab === "all"}
+                    onClick={() => setListTab("all")}
+                  >
+                    All team sessions
+                  </button>
+                </div>
+              </>
+            ) : null}
             <div className="flex flex-wrap gap-2" data-testid="session-list-filters">
-              {(
-                [
-                  ["all", "All"],
-                  ["private", "Private"],
-                  ["team", "Team"],
-                  ["mine", "Mine"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`filter-${id}`}
-                  className={listControlClass(listFilter === id)}
-                  data-active={listFilter === id}
-                  aria-pressed={listFilter === id}
-                  onClick={() => setListFilter(id)}
-                >
-                  {label}
-                </button>
-              ))}
+              {workspace.kind === "team"
+                ? (
+                    [
+                      ["all", "All"],
+                      ["private", "Private"],
+                      ["team", "Team"],
+                      ["mine", "Mine"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`filter-${id}`}
+                      className={listControlClass(listFilter === id)}
+                      data-active={listFilter === id}
+                      aria-pressed={listFilter === id}
+                      onClick={() => setListFilter(id)}
+                    >
+                      {label}
+                    </button>
+                  ))
+                : null}
+              <button
+                type="button"
+                data-testid="filter-unread"
+                className={listControlClass(listFilter === "unread")}
+                data-active={listFilter === "unread"}
+                aria-pressed={listFilter === "unread"}
+                onClick={() => setListFilter("unread")}
+              >
+                Unread {unreadSessionCount}
+              </button>
             </div>
           </div>
         ) : null}
@@ -801,7 +984,11 @@ export default function SessionsPageClient() {
               className="app-card border-dashed border-[var(--border)] px-6 py-16 text-center"
               data-testid="sessions-filter-empty"
             >
-              <p className="text-sm text-[#5C5A55]">No sessions in this view</p>
+              <p className="text-sm text-[#5C5A55]">
+                {listFilter === "unread"
+                  ? "No unread sessions."
+                  : "No sessions in this view"}
+              </p>
             </div>
           ) : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -822,6 +1009,16 @@ export default function SessionsPageClient() {
                           : "🔒"}
                       </span>
                       <StatusBadge status={session.status} />
+                      {session.access?.source !== "guest" &&
+                      session.unreadCount &&
+                      session.unreadCount > 0 ? (
+                        <span
+                          data-testid="unread-count"
+                          className="rounded-[4px] border border-[#E6E2D9] bg-[#F7F5F0] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[#141414]"
+                        >
+                          {session.unreadCount}
+                        </span>
+                      ) : null}
                       <MetaPill tone="muted">
                         <span data-testid="my-access">
                           {myAccessLabel(session.access?.source, session.access?.role)}

@@ -181,3 +181,27 @@ test("another user's palette never lists the session", async ({
   await expect(palette.getByText("No matches.")).toBeVisible();
   await ctx.close();
 });
+
+test("sign-out clears this account's recent items and leaves another account's alone", async ({
+  page,
+}) => {
+  await page.goto("/settings/budget");
+  const ownKey = `mp-recent-items:${clerkIds[0]}`;
+  const otherKey = "mp-recent-items:user_other_account";
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), ownKey))
+    .toContain('"/settings/budget"');
+  await page.evaluate(
+    (key) => localStorage.setItem(key, JSON.stringify([{ href: "/settings/agents", at: 1 }])),
+    otherKey
+  );
+
+  await page.getByTestId("account-switcher").click();
+  await page.getByTestId("account-menu-sign-out").click();
+  await expect(page).toHaveURL(/sign-in/, { timeout: 20000 });
+
+  const remaining = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith("mp-recent-items:"))
+  );
+  expect(remaining).toEqual([otherKey]);
+});

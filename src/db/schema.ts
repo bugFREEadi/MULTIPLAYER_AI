@@ -1,13 +1,16 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
   text,
   timestamp,
+  date,
   integer,
   boolean,
   jsonb,
   numeric,
   unique,
+  uniqueIndex,
   primaryKey,
   index,
   type AnyPgColumn,
@@ -313,6 +316,13 @@ export const connectedTools = pgTable(
     authConfig: jsonb("auth_config").notNull(),
     status: text("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    /** Non-secret connector configuration (migration 0028). */
+    settings: jsonb("settings").notNull().default({}),
+    grantedScopes: text("granted_scopes").array(),
+    lastError: text("last_error"),
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    rateLimitedUntil: timestamp("rate_limited_until", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [
     unique("connected_tools_org_id_tool_name_unique").on(
@@ -641,5 +651,56 @@ export const orgAuditEvents = pgTable(
       table.orgId,
       table.createdAt
     ),
+  ]
+);
+
+/**
+ * Views and audit-CSV exports by a team Owner/Admin who has no session seat.
+ * Not session_events, and not included in the session audit CSV.
+ */
+export const adminSessionViews = pgTable(
+  "admin_session_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    viewerUserId: uuid("viewer_user_id")
+      .notNull()
+      .references(() => users.id),
+    action: text("action").notNull(),
+    /** UTC calendar day. Views are unique per session, viewer, and this day. */
+    viewedOn: date("viewed_on").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  }
+);
+
+/**
+ * Per-user read cursor. A missing row means no unread badge.
+ * Not session_events, and not included in the session audit CSV.
+ * The check and cascade FKs live in drizzle/0020_session_read_markers.sql.
+ */
+export const sessionReadMarkers = pgTable(
+  "session_read_markers",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    lastReadSeq: integer("last_read_seq").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sessionId, table.userId] }),
+    index("session_read_markers_user_id_idx").on(table.userId),
   ]
 );
